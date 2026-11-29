@@ -564,7 +564,10 @@ The aliases `general-chat`, `hr-chat`, `eng-chat`, `premium-chat` and
 federates Microsoft Learn with code samples blocked; `hr-tools` federates the
 synthetic HR server with `hr_update_salary` blocked. The gateway sends the HR
 server a backend key from `New-MhhStablePassword` (a random key per run if the
-helper is unavailable), and the server rejects requests without it.
+helper is unavailable), and the server rejects requests without it. The hook
+passes the key as a plain string because Az.Resources can't serialize a
+`SecureString` in `-TemplateParameterObject`. The template's `@secure()`
+parameter keeps it out of deployment history.
 
 **Spokes.** Up to 16 spoke Foundry accounts without deployments, about twelve
 participants each. Each participant lands in the account picked by a stable
@@ -633,7 +636,9 @@ uv run --python 3.12 --with-requirements labautomation\hr-tools\requirements.txt
 Azure commands: the parameter contracts of both hooks, input validation,
 region, model and quota fallback, existing-hub reruns with stable spoke
 placement, the two-pass guardrail and one-pass convergence once the blocklist
-exists, preflight and job error reporting, failure without dashboard values,
+exists, preflight and job error reporting, deployment parameters that
+Az.Resources can serialize (its deployment doubles reject a `SecureString`
+anywhere, as Az does), failure without dashboard values,
 optional telemetry, and the compiled templates' least-privilege roles, guardrail
 and tool blocks. The Python
 test checks that `hr-tools` rejects calls without the gateway key and that its
