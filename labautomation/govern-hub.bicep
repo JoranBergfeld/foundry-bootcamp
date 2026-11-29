@@ -30,8 +30,19 @@ param capacities object
 @description('Key that the gateway sends to the HR tools backend. The backend rejects calls without it.')
 param hrToolsGatewayKey string
 
+@description('Reference the PII blocklist from the central guardrail. Preflight rejects the reference until the blocklist exists, so global-event-deploy.ps1 deploys a new hub with false first, then again with true.')
+param attachPiiBlocklist bool = true
+
 var catalog = loadJsonContent('govern-catalog.json')
 var piiPatterns = loadJsonContent('govern-pii-patterns.json')
+var piiBlocklistName = 'govern-pii-patterns'
+var piiBlocklists = [
+  {
+    blocklistName: piiBlocklistName
+    blocking: true
+    source: 'Completion'
+  }
+]
 var readerRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'acdd72a7-3385-48ef-bd42-f606fba81ae7')
 var foundryUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '53ca6127-db72-4b80-b1b0-d745d6d5456d')
 var providerName = 'central-foundry'
@@ -109,7 +120,7 @@ resource platformProject 'Microsoft.CognitiveServices/accounts/projects@2025-06-
 // The RAI policy schema documents no PII filter fields, so central PII blocking uses regex blocklist items.
 resource piiBlocklist 'Microsoft.CognitiveServices/accounts/raiBlocklists@2025-06-01' = {
   parent: hubAccount
-  name: 'govern-pii-patterns'
+  name: piiBlocklistName
   properties: {
     description: 'Personal data patterns (email addresses, international phone numbers) blocked in model output.'
   }
@@ -156,13 +167,7 @@ resource guardrail 'Microsoft.CognitiveServices/accounts/raiPolicies@2025-06-01'
         source: 'Completion'
       }
     ])
-    customBlocklists: [
-      {
-        blocklistName: piiBlocklist.name
-        blocking: true
-        source: 'Completion'
-      }
-    ]
+    customBlocklists: attachPiiBlocklist ? piiBlocklists : []
   }
   dependsOn: [
     piiBlocklistItems

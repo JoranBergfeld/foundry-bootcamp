@@ -209,10 +209,58 @@ function Get-GovernDeploymentFailure([string]$ResourceGroupName, [string]$Deploy
     }
 }
 
+# Reads a property of an Az object, a test double or a hashtable without tripping strict mode on absent members.
+function Get-GovernMember($Object, [string]$Name) {
+    if ($null -eq $Object) { return $null }
+    if ($Object -is [Collections.IDictionary]) { return $Object[$Name] }
+    $member = $Object.PSObject.Properties[$Name]
+    if ($member) { $member.Value }
+}
+
+# Flattens Azure Resource Manager errors (Code, Message, Target, nested Details) depth first, one line per error.
+function Format-GovernArmError($Errors, [int]$Depth = 0) {
+    foreach ($item in @($Errors)) {
+        if ($null -eq $item) { continue }
+        if ($item -is [Collections.IEnumerable] -and $item -isnot [string] -and $item -isnot [Collections.IDictionary]) {
+            Format-GovernArmError $item $Depth
+            continue
+        }
+        $code = Get-GovernMember $item 'Code'
+        $text = "$(if ($code) { "$($code): " })$(Get-GovernMember $item 'Message')".Trim()
+        $target = Get-GovernMember $item 'Target'
+        if ($target) { $text += " (target: $target)" }
+        if ($text) { ('> ' * $Depth) + $text }
+        Format-GovernArmError (Get-GovernMember $item 'Details') ($Depth + 1)
+    }
+}
+
+# New-AzResourceGroupDeployment -AsJob reports a rejected submission only in the job's error stream: the job has no
+# child jobs and sets no state reason. Child jobs and reasons are still read, in case a later Az version uses them.
+function Get-GovernJobError($Job) {
+    foreach ($candidate in @($Job) + @(Get-GovernMember $Job 'ChildJobs')) {
+        if ($null -eq $candidate) { continue }
+        $reason = Get-GovernMember (Get-GovernMember $candidate 'JobStateInfo') 'Reason'
+        if ($reason) { "$(Get-GovernMember $reason 'Message')".Trim() }
+        foreach ($record in @(Get-GovernMember $candidate 'Error')) {
+            if ($null -eq $record) { continue }
+            $exception = Get-GovernMember $record 'Exception'
+            "$(if ($exception) { Get-GovernMember $exception 'Message' } else { $record })".Trim()
+        }
+    }
+}
+
 # Submits a long deployment in the background and polls it, refreshing credentials between polls.
 function Invoke-GovernDeployment {
     param([string]$ResourceGroupName, [string]$Name, [string]$TemplateFile, [hashtable]$Parameters, [int]$TimeoutMinutes)
     Update-MhhToken | Out-Null
+    # Preflight first, so a rejected template fails with Azure's full reasons instead of an empty background job.
+    # The cmdlet writes its errors as one list, so they're flattened before formatting.
+    $validation = @(Test-AzResourceGroupDeployment -ResourceGroupName $ResourceGroupName -TemplateFile $TemplateFile `
+        -TemplateParameterObject $Parameters -Mode Incremental | ForEach-Object { $_ })
+    $problems = @(Format-GovernArmError $validation | Where-Object { $_ })
+    if ($problems.Count -gt 0) {
+        throw "Deployment '$Name' in '$ResourceGroupName' failed preflight validation: $($problems -join ' | ')"
+    }
     $job = New-AzResourceGroupDeployment -Name $Name -ResourceGroupName $ResourceGroupName -TemplateFile $TemplateFile `
         -TemplateParameterObject $Parameters -Mode Incremental -AsJob
     $deadline = [DateTime]::UtcNow.AddMinutes($TimeoutMinutes)
@@ -228,8 +276,9 @@ function Invoke-GovernDeployment {
         $state = if ($deployment) { $deployment.ProvisioningState } else { 'NotStarted' }
         if ($state -in @('Succeeded', 'Failed', 'Canceled')) { break }
         if (-not $deployment -and $job.State -in @('Failed', 'Stopped', 'Completed')) {
-            $reasons = @($job.ChildJobs | ForEach-Object { $_.JobStateInfo.Reason } | Where-Object { $_ } | ForEach-Object { $_.Message })
-            throw "Deployment '$Name' in '$ResourceGroupName' was not accepted: $($reasons -join '; ')"
+            $reasons = @(Get-GovernJobError $job | Where-Object { $_ } | Select-Object -Unique)
+            if ($reasons.Count -eq 0) { $reasons = @("the job ended as $($job.State) without an error; check the resource group's deployment history") }
+            throw "Deployment '$Name' in '$ResourceGroupName' was not accepted: $($reasons -join ' | ')"
         }
         if ([DateTime]::UtcNow -ge $deadline) {
             throw "Timed out after $TimeoutMinutes minutes waiting for deployment '$Name' in '$ResourceGroupName'. It continues in Azure; rerun the hook to reconcile."
@@ -373,19 +422,33 @@ try {
     foreach ($character in [Convert]::ToHexString($keyBytes).ToCharArray()) { $hrToolsKey.AppendChar($character) }
     $hrToolsKey.MakeReadOnly()
 }
+$hubParameters = @{
+    location = $selection.Region
+    gatewayName = $names.GatewayName
+    hubAccountName = $names.HubAccountName
+    logAnalyticsName = $names.LogAnalyticsName
+    appInsightsName = $names.AppInsightsName
+    containerEnvironmentName = $names.ContainerEnvironmentName
+    hrToolsAppName = $names.HrToolsAppName
+    readerObjectIds = @($participants.Keys | Where-Object { $_ -notin $existingReaders })
+    capacities = $selection.Capacities
+    hrToolsGatewayKey = $hrToolsKey
+}
+# Preflight rejects a guardrail that references a blocklist that doesn't exist yet, even when the same deployment
+# creates the blocklist first. Until the blocklist exists, the hub deploys once without the reference, then again
+# with it. Once it exists (404 covers a missing account or resource group too), one deployment converges.
+$blocklistPath = "$hubScope/providers/Microsoft.CognitiveServices/accounts/$($names.HubAccountName)/raiBlocklists/govern-pii-patterns?api-version=$cognitiveApi"
+$blocklistReady = [int](Invoke-GovernArm -Path $blocklistPath -AcceptStatus 404).StatusCode -eq 200
+$hubParameters.attachPiiBlocklist = $blocklistReady
 $hub = Invoke-GovernDeployment -ResourceGroupName $names.HubResourceGroupName -Name "govern-hub-$stamp" `
-    -TemplateFile (Join-Path $PSScriptRoot 'govern-hub.bicep') -TimeoutMinutes 90 -Parameters @{
-        location = $selection.Region
-        gatewayName = $names.GatewayName
-        hubAccountName = $names.HubAccountName
-        logAnalyticsName = $names.LogAnalyticsName
-        appInsightsName = $names.AppInsightsName
-        containerEnvironmentName = $names.ContainerEnvironmentName
-        hrToolsAppName = $names.HrToolsAppName
-        readerObjectIds = @($participants.Keys | Where-Object { $_ -notin $existingReaders })
-        capacities = $selection.Capacities
-        hrToolsGatewayKey = $hrToolsKey
-    }
+    -TemplateFile (Join-Path $PSScriptRoot 'govern-hub.bicep') -TimeoutMinutes 90 -Parameters $hubParameters
+if (-not $blocklistReady) {
+    Write-GovernProgress 'Attaching the PII blocklist to the central guardrail, now that the blocklist exists...'
+    $attachParameters = $hubParameters.Clone()
+    $attachParameters.attachPiiBlocklist = $true
+    $hub = Invoke-GovernDeployment -ResourceGroupName $names.HubResourceGroupName -Name "govern-hub-$stamp-pii" `
+        -TemplateFile (Join-Path $PSScriptRoot 'govern-hub.bicep') -TimeoutMinutes 90 -Parameters $attachParameters
+}
 foreach ($key in @('gatewayName', 'gatewayId', 'gatewayLocation', 'gatewayUrl', 'gatewayPrincipalId', 'hubAccountName', 'appInsightsId')) {
     if (-not $hub.ContainsKey($key) -or [string]::IsNullOrWhiteSpace($hub[$key])) {
         throw "The Govern it hub deployment is missing output '$key'. No credentials were published."

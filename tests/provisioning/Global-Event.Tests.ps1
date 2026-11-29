@@ -22,6 +22,7 @@ BeforeAll {
     }
     function Get-AzResourceGroupDeployment { [CmdletBinding()] param($ResourceGroupName, $Name) }
     function Get-AzResourceGroupDeploymentOperation { [CmdletBinding()] param($ResourceGroupName, $DeploymentName) }
+    function Test-AzResourceGroupDeployment { param($ResourceGroupName, $TemplateFile, $TemplateParameterObject, $Mode) }
 
     function New-TestParticipant([int]$Index) { '00000000-0000-0000-0000-{0:D12}' -f $Index }
     function New-ArmResponse($Value, [int]$StatusCode = 200) {
@@ -40,6 +41,10 @@ BeforeAll {
             Warnings = @($output | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object Message)
         }
     }
+    function New-ArmError([string]$Code, [string]$Message, [object[]]$Details = @()) {
+        [pscustomobject]@{ Code = $Code; Message = $Message; Target = $null; Details = [Collections.Generic.List[object]]$Details }
+    }
+    function Get-HubDeployment { $global:GovernTestArm.Deployments | Where-Object { $_.Name -like 'govern-hub-*' } }
     function Get-TestDeployment([string]$Prefix) {
         @($global:GovernTestArm.Deployments | Where-Object { $_.Name -like "$Prefix-*" })[-1]
     }
@@ -62,6 +67,7 @@ Describe 'Govern it global event hook' {
             DefaultOffers = @($catalog.models | ForEach-Object { New-ModelOffer $_.model $_.version })
             Offers = @{}
             ModelStatus = @{}
+            PiiBlocklistExists = $false
             DefaultUsages = @($catalog.models | ForEach-Object { New-Usage $_.model 1000 })
             Usages = @{}
             HubDeployments = $null
@@ -141,6 +147,7 @@ Describe 'Govern it global event hook' {
             @{ ProvisioningState = $state; Outputs = $outputs }
         }
         Mock Get-AzResourceGroupDeploymentOperation { @() }
+        Mock Test-AzResourceGroupDeployment {}
         Mock Invoke-AzRestMethod {
             $arm = $global:GovernTestArm
             if ($Path -match '/locations/([^/]+)/models\?') {
@@ -153,6 +160,10 @@ Describe 'Govern it global event hook' {
                 return New-ArmResponse @{ value = @($usages) }
             }
             if ($Path -match '/deletedAccounts\?') { return New-ArmResponse @{ value = @() } }
+            if ($Path -match '/accounts/govern-hub-971b030dedf61/raiBlocklists/govern-pii-patterns\?') {
+                if ($arm.PiiBlocklistExists) { return New-ArmResponse @{ name = 'govern-pii-patterns' } }
+                return New-ArmResponse @{ error = @{ code = 'ResourceNotFound' } } 404
+            }
             if ($Path -match '/accounts/govern-hub-971b030dedf61/deployments\?') {
                 if ($null -eq $arm.HubDeployments) { return New-ArmResponse @{ error = @{ code = 'ResourceNotFound' } } 404 }
                 return New-ArmResponse @{ value = @($arm.HubDeployments) }
@@ -230,6 +241,17 @@ Describe 'Govern it global event hook' {
         $hub.Parameters.capacities['gpt-5.4'] | Should -Be 10
         $hub.Parameters.hrToolsGatewayKey | Should -BeOfType [securestring]
         Should -Invoke New-MhhStablePassword -Times 1 -Exactly -ParameterFilter { $AsSecureString -and $Length -ge 16 }
+        # Preflight rejects a guardrail that references a blocklist that doesn't exist yet, so a new hub deploys twice.
+        $hubs = @(Get-HubDeployment)
+        $hubs.Count | Should -Be 2
+        $hubs[0].Name | Should -Match '^govern-hub-\d{14}$'
+        $hubs[0].Parameters.attachPiiBlocklist | Should -BeFalse
+        $hubs[1].Name | Should -BeExactly "$($hubs[0].Name)-pii"
+        $hubs[1].Parameters.attachPiiBlocklist | Should -BeTrue
+        Should -Invoke Test-AzResourceGroupDeployment -Times 2 -Exactly -ParameterFilter {
+            $TemplateFile -like '*govern-hub.bicep' -and $ResourceGroupName -eq 'rg-govern-hub' -and $Mode -eq 'Incremental'
+        }
+        Should -Invoke Test-AzResourceGroupDeployment -Times $global:GovernTestArm.Deployments.Count -Exactly
 
         $spokes = Get-TestDeployment 'govern-spokes'
         $spokes.ResourceGroupName | Should -Be 'rg-govern-spokes'
@@ -347,8 +369,14 @@ Describe 'Govern it global event hook' {
         # The hub's own deployments use all the quota in its region.
         $arm.Usages['westeurope'] = @(New-Usage 'gpt-5-mini' 52 52; New-Usage 'gpt-5.1' 26 26; New-Usage 'gpt-5.4' 10 10)
         $script:Inputs.AllowedEntraUserIds = @((New-TestParticipant 40)) + @($first | Sort-Object -Descending)
+        $arm.PiiBlocklistExists = $true
+        $submitted = $arm.Deployments.Count
 
         $result = Invoke-GovernHook $script:Inputs
+
+        $rerunHubs = @($arm.Deployments | Select-Object -Skip $submitted | Where-Object { $_.Name -like 'govern-hub-*' })
+        $rerunHubs.Count | Should -Be 1
+        $rerunHubs[0].Parameters.attachPiiBlocklist | Should -BeTrue
 
         @($result.Warnings | Where-Object { $_ -match "stays in its existing region 'westeurope'" }).Count | Should -Be 1
         Should -Invoke New-AzResourceGroup -Times 2 -Exactly
@@ -380,6 +408,75 @@ Describe 'Govern it global event hook' {
         Should -Invoke New-AzResourceGroup -Times 0 -ParameterFilter { $Name -eq 'rg-govern-hub' }
         ($result.Credentials | Where-Object { $_.HackboxCredential.name -eq 'GovernRegion' }).HackboxCredential.value |
             Should -Be 'swedencentral'
+    }
+
+    It 'converges in one pass on a hub account and PII blocklist that already exist' {
+        # What a failed first run plus a manual blocklist deployment leave behind: the account and the blocklist only.
+        Mock Get-AzResourceGroup {
+            @(@{
+                ResourceGroupName = 'rg-govern-hub'; Location = 'swedencentral'; Tags = @{}
+                ResourceId = '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-govern-hub'
+            })
+        }
+        Mock Get-AzResource {
+            @(@{ ResourceType = 'Microsoft.CognitiveServices/accounts'; Name = 'govern-hub-971b030dedf61'; Location = 'swedencentral' })
+        } -ParameterFilter { $ResourceGroupName -eq 'rg-govern-hub' }
+        $global:GovernTestArm.PiiBlocklistExists = $true
+        $global:GovernTestArm.HubDeployments = @()
+
+        $result = Invoke-GovernHook $script:Inputs
+
+        $hubs = @(Get-HubDeployment)
+        $hubs.Count | Should -Be 1
+        $hubs[0].Name | Should -Match '^govern-hub-\d{14}$'
+        $hubs[0].Parameters.attachPiiBlocklist | Should -BeTrue
+        $hubs[0].Parameters.hubAccountName | Should -Be 'govern-hub-971b030dedf61'
+        $hubs[0].Parameters.location | Should -Be 'swedencentral'
+        Should -Invoke New-AzResourceGroup -Times 0 -ParameterFilter { $Name -eq 'rg-govern-hub' }
+        $result.Credentials.Count | Should -Be 6
+        $global:GovernTestArm.Unexpected | Should -BeNullOrEmpty
+    }
+
+    It 'reports every preflight error with its nested details and submits nothing when validation fails' {
+        Mock Test-AzResourceGroupDeployment {
+            # Az writes all validation errors as one list object.
+            , [Collections.Generic.List[object]]@(
+                New-ArmError 'InvalidTemplateDeployment' 'The template deployment is not valid according to the validation procedure.' @(
+                    New-ArmError 'BadRequest' 'Resource has invalid blocklist reference: One or more of blocklists referenced in this policy are invalid' @(
+                        New-ArmError 'InvalidBlocklist' 'govern-pii-patterns does not exist.'
+                    )
+                )
+            )
+        } -ParameterFilter { $TemplateFile -like '*govern-hub.bicep' }
+        $published = [Collections.Generic.List[object]]::new()
+
+        { & $script:Hook @script:Inputs 3>$null 6>$null | ForEach-Object { $published.Add($_) } } |
+            Should -Throw "*in 'rg-govern-hub' failed preflight validation: InvalidTemplateDeployment: The template deployment is not valid*| > BadRequest: Resource has invalid blocklist reference: One or more of blocklists referenced in this policy are invalid | > > InvalidBlocklist: govern-pii-patterns does not exist."
+        Should -Invoke New-AzResourceGroupDeployment -Times 0
+        $published.Count | Should -Be 0
+    }
+
+    It 'reports the errors from the job error stream when Azure rejects a submitted deployment' {
+        # As Az's long-running job records a rejected submission: in its own error stream, with no child jobs or reason.
+        Mock New-AzResourceGroupDeployment {
+            $errors = [Management.Automation.PSDataCollection[Management.Automation.ErrorRecord]]::new()
+            $errors.Add([Management.Automation.ErrorRecord]::new([Exception]::new(
+                "Error: Code=InvalidTemplateDeployment; Message=Resource has invalid blocklist reference`r`n"), 'Job', 'InvalidOperation', $null))
+            $errors.Add([Management.Automation.ErrorRecord]::new([InvalidOperationException]::new(
+                'Template validation failed.'), 'Job', 'InvalidOperation', $null))
+            [pscustomobject]@{
+                State = 'Failed'
+                JobStateInfo = [pscustomobject]@{ State = 'Failed'; Reason = $null }
+                Error = $errors
+                ChildJobs = [Collections.Generic.List[object]]::new()
+            }
+        } -ParameterFilter { $TemplateFile -like '*govern-hub.bicep' }
+        Mock Get-AzResourceGroupDeployment { throw "Deployment '$Name' could not be found." } -ParameterFilter { $Name -like 'govern-hub-*' }
+        $published = [Collections.Generic.List[object]]::new()
+
+        { & $script:Hook @script:Inputs 3>$null 6>$null | ForEach-Object { $published.Add($_) } } |
+            Should -Throw "*in 'rg-govern-hub' was not accepted: Error: Code=InvalidTemplateDeployment; Message=Resource has invalid blocklist reference | Template validation failed."
+        $published.Count | Should -Be 0
     }
 
     It 'publishes nothing and names the failed operation when the hub deployment fails' {
@@ -509,9 +606,16 @@ Describe 'Govern it templates' {
         $deployments[0].copy.mode | Should -Be 'serial'
         $deployments[0].copy.batchSize | Should -Be 1
         $guardrail = @(Get-TemplateResource 'govern-hub' 'Microsoft.CognitiveServices/accounts/raiPolicies')[0]
-        $guardrail.properties.customBlocklists.Count | Should -Be 1
-        $guardrail.properties.customBlocklists[0].blocking | Should -BeTrue
-        $guardrail.properties.customBlocklists[0].source | Should -Be 'Completion'
+        # The hook's first pass switches the blocklist reference off; every other deployment keeps the default, on.
+        $hubArm = $script:Templates['govern-hub'].Arm
+        $hubArm.parameters.attachPiiBlocklist.defaultValue | Should -BeTrue
+        $guardrail.properties.customBlocklists |
+            Should -BeExactly "[if(parameters('attachPiiBlocklist'), variables('piiBlocklists'), createArray())]"
+        $hubArm.variables.piiBlocklistName | Should -Be 'govern-pii-patterns'
+        $hubArm.variables.piiBlocklists.Count | Should -Be 1
+        $hubArm.variables.piiBlocklists[0].blocklistName | Should -Be "[variables('piiBlocklistName')]"
+        $hubArm.variables.piiBlocklists[0].blocking | Should -BeTrue
+        $hubArm.variables.piiBlocklists[0].source | Should -Be 'Completion'
         $items = @(Get-TemplateResource 'govern-hub' 'Microsoft.CognitiveServices/accounts/raiBlocklists/raiBlocklistItems')[0]
         $items.properties.isRegex | Should -BeTrue
         $patterns = Get-Content (Join-Path $script:LabAutomation 'govern-pii-patterns.json') -Raw | ConvertFrom-Json

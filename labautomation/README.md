@@ -554,6 +554,11 @@ gpt-5.4, all behind the guardrail `govern-central-guardrail`: the default harm
 filters plus the regex blocklist `govern-pii-patterns` on output. The documented
 RAI policy schema has no PII filter fields, and Foundry guardrails in a project
 don't apply to connected models, so this central blocklist is the PII control.
+Preflight rejects a guardrail that references a blocklist that doesn't exist
+yet, even when the same deployment creates the blocklist first. So when the
+hook finds no `govern-pii-patterns` blocklist on the hub account, it deploys
+`govern-hub.bicep` twice: with `attachPiiBlocklist` false, then true. Once the
+blocklist exists, one deployment converges.
 The aliases `general-chat`, `hr-chat`, `eng-chat`, `premium-chat` and
 `budget-chat` carry per-identity token and cost limits. The MCP server `learn`
 federates Microsoft Learn with code samples blocked; `hr-tools` federates the
@@ -597,6 +602,11 @@ component's managed data collection rule (outside the template, because a
 deny assignment protects that resource group) and deploys the exporter, with
 bounded retries and a warning on failure.
 
+**Errors.** Every deployment runs `Test-AzResourceGroupDeployment` first and
+fails with each preflight error's code and message, nested details included,
+before it submits anything. If Azure still rejects a submission, the hook reports
+the errors from the deployment job's error stream.
+
 **Dashboard values.** After both deployments succeed, every participant
 receives `GovernGatewayName`, `GovernGatewayUrl`, `GovernHubSubscriptionId`,
 `GovernHubResourceGroup`, `GovernCentralFoundryName` and `GovernRegion`. None is
@@ -622,8 +632,10 @@ uv run --python 3.12 --with-requirements labautomation\hr-tools\requirements.txt
 `Global-Event.Tests.ps1` runs the global hook against simulated platform and
 Azure commands: the parameter contracts of both hooks, input validation,
 region, model and quota fallback, existing-hub reruns with stable spoke
-placement, failure without dashboard values, optional telemetry, and the
-compiled templates' least-privilege roles, guardrail and tool blocks. The Python
+placement, the two-pass guardrail and one-pass convergence once the blocklist
+exists, preflight and job error reporting, failure without dashboard values,
+optional telemetry, and the compiled templates' least-privilege roles, guardrail
+and tool blocks. The Python
 test checks that `hr-tools` rejects calls without the gateway key and that its
 directory data matches the PII patterns.
 
