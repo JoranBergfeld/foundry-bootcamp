@@ -13,6 +13,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'govern-names.ps1')
 
 $regions = @($PreferredLocation | ForEach-Object { $_ -split ',' } |
     ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
@@ -252,6 +253,20 @@ $credentialValues = [ordered]@{
     BaselineIndexName = $baselineIndexName
 }
 foreach ($key in $evals.Keys) { $credentialValues[$key] = $evals[$key] }
+# Lab 06 projects live in the event-wide hub (global-event-deploy.ps1). Their names derive from the
+# participant's own object ID, so this hook publishes them without calling the hub subscription.
+$governIds = @($AllowedEntraUserIds | ForEach-Object { $_.Trim().ToLowerInvariant() } | Select-Object -Unique)
+if ($governIds.Count -eq 1) {
+    try {
+        $governProjects = (Get-GovernParticipant $governIds[0]).Projects
+        $credentialValues['GovernHrProjectName'] = $governProjects.hr
+        $credentialValues['GovernEngineeringProjectName'] = $governProjects.engineering
+    } catch {
+        Write-Warning "Lab 06 project names were not published: $($_.Exception.Message)"
+    }
+} else {
+    Write-Warning 'Lab 06 project names are published only for single-participant environments.'
+}
 foreach ($name in $credentialValues.Keys) {
     @{ HackboxCredential = @{ name = $name; value = $credentialValues[$name] } }
 }

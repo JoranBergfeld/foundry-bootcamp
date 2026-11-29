@@ -217,7 +217,7 @@ Describe 'MicroHack Foundry provisioning hook' {
             $TemplateParameterObject.existingFoundryAccountNames.Count -eq 0 -and
             $TemplateParameterObject.existingSearchServiceSkus.Count -eq 0
         }
-        $credentials.Count | Should -Be 21
+        $credentials.Count | Should -Be 23
         $values = @{}
         foreach ($credential in $credentials) {
             $credential | Should -BeOfType [hashtable]
@@ -237,6 +237,9 @@ Describe 'MicroHack Foundry provisioning hook' {
         $values.StorageAccountName | Should -Be 'stexample'
         $values.StorageBaselineContainerName | Should -Be 'baseline'
         $values.BaselineIndexName | Should -Be 'bootcamp-baseline-v1'
+        # Pinned: Global-Event.Tests.ps1 expects the hub to create exactly these projects for this participant.
+        $values.GovernHrProjectName | Should -BeExactly 'hr-664acd9432'
+        $values.GovernEngineeringProjectName | Should -BeExactly 'eng-664acd9432'
     }
 
     It 'never calls destructive fallback on a populated RG even with organizer opt-in' {

@@ -31,3 +31,10 @@ Anything a lab requires before its first participant action, whether from the pa
 
 **Shared baseline dataset**:
 The common dataset available and searchable at the start of all six labs, without requiring any lab to be completed first.
+
+**Governance hub**:
+The event-wide environment of Lab 6 (Govern it), run by the organizer as the platform team: an Azure AI Gateway in front of central models and MCP tools, with central policies. MicroHack deploys it once per event, before the participant environments. Participants can read it but not change it.
+_Avoid_: Participant environment (the hub is shared by the whole event)
+
+**Team project**:
+One of a participant's two Lab 6 Foundry projects, HR and Engineering: a spoke of the governance hub, without model deployments of its own, that reaches models and tools only through the gateway.

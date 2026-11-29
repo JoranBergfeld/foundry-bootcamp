@@ -207,6 +207,40 @@ Run ``az login`` first.
         Invoke-Check $root | Should -Contain "Lab 05 (Integrate it): walkthrough/solution-05.md must contain only '# Solution 05: Integrate it' and 'Follow the participant [lab guide](../labs/05-integrate/README.md).'"
     }
 
+    It 'accepts coach material below the title and pointer of a lab that declares a coach guide' {
+        $root = New-ValidPack
+        Add-Content (Join-Path $root 'walkthrough/solution-06.md') "`n## Session plan`n`nPresent the hub, then run the live demo."
+
+        Invoke-Check $root | Should -BeNullOrEmpty
+    }
+
+    It 'reports a coach guide without the participant pointer' {
+        $root = New-ValidPack
+        Write-PackFile $root 'walkthrough/solution-06.md' "# Solution 06: Govern it`n`n## Session plan`n`nPresent the hub."
+
+        Invoke-Check $root | Should -Contain "Lab 06 (Govern it): walkthrough/solution-06.md must start with '# Solution 06: Govern it' and 'Follow the participant [lab guide](../labs/06-govern/README.md).'"
+    }
+
+    It 'reports a link that <Problem>' -ForEach @(
+        @{
+            Problem = 'differs from the file name only in case'; Page = 'labs/01-build-basic/README.md'; Link = 'assets/Products.md'
+            Message = "labs/01-build-basic/README.md: link 'assets/Products.md' does not resolve to a pack file with exactly that case"
+        }
+        @{
+            Problem = 'takes a lab guide outside the Student ZIP'; Page = 'labs/06-govern/README.md'; Link = '../../walkthrough/solution-06.md'
+            Message = "labs/06-govern/README.md: link '../../walkthrough/solution-06.md' leaves the Student ZIP"
+        }
+        @{
+            Problem = 'takes a coach guide to a challenge page'; Page = 'walkthrough/solution-06.md'; Link = '../challenges/challenge-06.md'
+            Message = "walkthrough/solution-06.md: link '../challenges/challenge-06.md' leaves the Coach ZIP"
+        }
+    ) {
+        $root = New-ValidPack
+        Add-Content (Join-Path $root $Page) "`n[Link]($Link)"
+
+        Invoke-Check $root | Should -Contain $Message
+    }
+
     It 'reports walkthrough files beyond the six pointer pages' {
         $root = New-ValidPack
         Write-PackFile $root 'walkthrough/solutions/01-build-basic/answer.py' 'print(1)'
