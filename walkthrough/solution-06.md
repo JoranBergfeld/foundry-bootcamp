@@ -161,7 +161,9 @@ project; both MCP servers allow 30 requests per minute per project.
    Azure's limit of 4,000 per subscription. Keep an event to about 250
    participants.
 5. Deploy at least a day ahead and check the hook's log for warnings. It waits
-   up to 90 minutes for the hub and 240 minutes for the spokes.
+   up to 90 minutes per hub deployment and 240 minutes for the spokes. A first
+   run deploys the hub twice, because the guardrail can reference its PII
+   blocklist only once the blocklist exists.
 6. Confirm that the event tenant has the Azure AI Gateway integration in the
    Foundry portal: connected models must appear in the agent model picker. If
    they don't, run steps 1, 2 and 6 hands-on and present the controls from the
