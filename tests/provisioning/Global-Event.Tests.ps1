@@ -35,14 +35,35 @@ BeforeAll {
         @{ name = @{ value = "OpenAI.GlobalStandard.$Model" }; limit = $Limit; currentValue = $Current }
     }
     function Invoke-GovernHook([hashtable]$Inputs) {
-        $output = @(& $script:Hook @Inputs 3>&1 6>$null)
+        $output = @(& $script:Hook @Inputs 3>&1 6>&1)
         @{
             Credentials = @($output | Where-Object { $_ -is [hashtable] })
             Warnings = @($output | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object Message)
+            Messages = @($output | Where-Object {
+                $_ -is [Management.Automation.WarningRecord] -or $_ -is [Management.Automation.InformationRecord]
+            } | ForEach-Object { "$_" })
         }
     }
     function New-ArmError([string]$Code, [string]$Message, [object[]]$Details = @()) {
         [pscustomobject]@{ Code = $Code; Message = $Message; Target = $null; Details = [Collections.Generic.List[object]]$Details }
+    }
+    # Az.Resources serializes -TemplateParameterObject with PSJsonSerializer: it unwraps PSObjects, recurses into
+    # dictionaries and collections, and throws for any SecureString or non-string dictionary key. The Az deployment
+    # doubles fail the same way, so a parameter that Azure can't receive fails these tests.
+    function Assert-ArmSerializable($Value, [string]$Path = 'TemplateParameterObject') {
+        if ($null -eq $Value) { return }
+        $base = $Value.psobject.BaseObject
+        if ($base -is [securestring]) { throw "Unable to serialize secure string value ($Path)" }
+        if ($base -is [string] -or $base -is [ValueType]) { return }
+        if ($base -is [Collections.IDictionary]) {
+            foreach ($entry in $base.GetEnumerator()) {
+                if ($entry.Key -isnot [string]) { throw "Non-string key in dictionary ($Path)" }
+                Assert-ArmSerializable $entry.Value "$Path.$($entry.Key)"
+            }
+        } elseif ($base -is [Collections.IEnumerable]) {
+            $index = 0
+            foreach ($item in $base) { Assert-ArmSerializable $item "$Path[$index]"; $index++ }
+        }
     }
     function Get-HubDeployment { $global:GovernTestArm.Deployments | Where-Object { $_.Name -like 'govern-hub-*' } }
     function Get-TestDeployment([string]$Prefix) {
@@ -122,11 +143,14 @@ Describe 'Govern it global event hook' {
         Mock Get-AzRoleAssignment { @() }
         Mock New-AzRoleAssignment {}
         Mock New-MhhStablePassword {
+            $plain = 'Stable0HrToolsKey0For0The0Tests0'
+            if (-not $AsSecureString) { return $plain }
             $key = [securestring]::new()
-            foreach ($character in 'Stable0HrToolsKey0For0The0Tests0'.ToCharArray()) { $key.AppendChar($character) }
+            foreach ($character in $plain.ToCharArray()) { $key.AppendChar($character) }
             $key
         }
         Mock New-AzResourceGroupDeployment {
+            Assert-ArmSerializable $TemplateParameterObject
             $global:GovernTestArm.Deployments.Add(@{
                 Name = $Name
                 ResourceGroupName = $ResourceGroupName
@@ -147,7 +171,7 @@ Describe 'Govern it global event hook' {
             @{ ProvisioningState = $state; Outputs = $outputs }
         }
         Mock Get-AzResourceGroupDeploymentOperation { @() }
-        Mock Test-AzResourceGroupDeployment {}
+        Mock Test-AzResourceGroupDeployment { Assert-ArmSerializable $TemplateParameterObject }
         Mock Invoke-AzRestMethod {
             $arm = $global:GovernTestArm
             if ($Path -match '/locations/([^/]+)/models\?') {
@@ -239,8 +263,11 @@ Describe 'Govern it global event hook' {
         $hub.Parameters.capacities['gpt-5-mini'] | Should -Be 30
         $hub.Parameters.capacities['gpt-5.1'] | Should -Be 20
         $hub.Parameters.capacities['gpt-5.4'] | Should -Be 10
-        $hub.Parameters.hrToolsGatewayKey | Should -BeOfType [securestring]
-        Should -Invoke New-MhhStablePassword -Times 1 -Exactly -ParameterFilter { $AsSecureString -and $Length -ge 16 }
+        # A plain string: Az.Resources can't serialize a SecureString. The template declares the parameter @secure().
+        $hub.Parameters.hrToolsGatewayKey | Should -BeExactly 'Stable0HrToolsKey0For0The0Tests0'
+        Should -Invoke New-MhhStablePassword -Times 1 -Exactly -ParameterFilter { -not $AsSecureString -and $Length -ge 16 }
+        $result.Messages.Count | Should -BeGreaterThan 0
+        ($result.Messages -join "`n") | Should -Not -Match 'Stable0HrToolsKey'
         # Preflight rejects a guardrail that references a blocklist that doesn't exist yet, so a new hub deploys twice.
         $hubs = @(Get-HubDeployment)
         $hubs.Count | Should -Be 2
@@ -494,6 +521,42 @@ Describe 'Govern it global event hook' {
             Should -Throw '*ended as Failed*aigateways/aigw-govern-971b030d: GatewayQuotaExceeded*'
         $published.Count | Should -Be 0
         @($global:GovernTestArm.Deployments | Where-Object { $_.Name -like 'govern-spokes-*' }).Count | Should -Be 0
+    }
+
+    It 'makes the Az deployment doubles reject a SecureString anywhere in the parameters, as Az.Resources does' {
+        $secret = [securestring]::new()
+        $secret.AppendChar('x')
+        foreach ($parameters in @(
+            @{ hrToolsGatewayKey = $secret }
+            @{ hrToolsGatewayKey = [psobject]$secret }
+            @{ capacities = [ordered]@{ 'gpt-5-mini' = @(30, [psobject]$secret) } }
+            @{ buckets = [object[]]@(, [object[]]@(@{ projects = [ordered]@{ hr = $secret } })) }
+        )) {
+            { Test-AzResourceGroupDeployment -ResourceGroupName 'rg' -TemplateFile 'x.bicep' -TemplateParameterObject $parameters } |
+                Should -Throw 'Unable to serialize secure string value*'
+            { New-AzResourceGroupDeployment -Name 'x' -ResourceGroupName 'rg' -TemplateFile 'x.bicep' -TemplateParameterObject $parameters } |
+                Should -Throw 'Unable to serialize secure string value*'
+        }
+        $global:GovernTestArm.Deployments.Count | Should -Be 0
+        { Test-AzResourceGroupDeployment -ResourceGroupName 'rg' -TemplateFile 'x.bicep' -TemplateParameterObject @{
+            hrToolsGatewayKey = 'plain'; attachPiiBlocklist = $true; capacities = [ordered]@{ 'gpt-5-mini' = 30 }; ids = @('a', 'b')
+        } } | Should -Not -Throw
+    }
+
+    It 'uses one random plain-string key for both hub passes when the stable password helper is unavailable' {
+        Mock New-MhhStablePassword { throw 'New-MhhStablePassword is not available in this hook.' }
+
+        $result = Invoke-GovernHook $script:Inputs
+
+        @($result.Warnings | Where-Object { $_ -match 'stable HR tools key is unavailable' }).Count | Should -Be 1
+        $hubs = @(Get-HubDeployment)
+        $hubs.Count | Should -Be 2
+        $key = $hubs[0].Parameters.hrToolsGatewayKey
+        $key | Should -BeOfType [string]
+        $key | Should -MatchExactly '^[0-9A-F]{48}$'
+        $hubs[1].Parameters.hrToolsGatewayKey | Should -BeExactly $key
+        ($result.Messages -join "`n") | Should -Not -Match $key
+        $result.Credentials.Count | Should -Be 6
     }
 
     It 'still publishes the hub values when telemetry cannot be configured' {

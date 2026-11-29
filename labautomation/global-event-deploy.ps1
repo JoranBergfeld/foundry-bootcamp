@@ -412,15 +412,16 @@ $hubScope = "/subscriptions/$SubscriptionId/resourceGroups/$($names.HubResourceG
 $existingReaders = @(Get-AzRoleAssignment -Scope $hubScope | Where-Object {
     $_.Scope -eq $hubScope -and ($_.RoleDefinitionId -split '/')[-1] -eq $readerRoleId -and [string]::IsNullOrWhiteSpace($_.Condition)
 } | ForEach-Object { "$($_.ObjectId)".ToLowerInvariant() })
+# The key is a plain string: Az.Resources serializes -TemplateParameterObject to JSON and rejects every SecureString
+# ("Unable to serialize secure string value"). The template's @secure() parameter keeps it out of deployment
+# history and outputs, and the hook never writes it out.
 try {
-    $hrToolsKey = New-MhhStablePassword -Purpose 'govern-hr-tools-gateway' -Length 32 -AsSecureString
+    $hrToolsKey = New-MhhStablePassword -Purpose 'govern-hr-tools-gateway' -Length 32
 } catch {
     Write-Warning 'A stable HR tools key is unavailable; this run uses a new random key for the gateway and the backend.'
     $keyBytes = [byte[]]::new(24)
     [Security.Cryptography.RandomNumberGenerator]::Fill($keyBytes)
-    $hrToolsKey = [Security.SecureString]::new()
-    foreach ($character in [Convert]::ToHexString($keyBytes).ToCharArray()) { $hrToolsKey.AppendChar($character) }
-    $hrToolsKey.MakeReadOnly()
+    $hrToolsKey = [Convert]::ToHexString($keyBytes)
 }
 $hubParameters = @{
     location = $selection.Region
