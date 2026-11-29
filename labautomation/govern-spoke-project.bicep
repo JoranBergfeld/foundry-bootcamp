@@ -24,6 +24,9 @@ var backendModels = toObject(catalog.models, model => model.deployment, model =>
   version: model.version
 })
 var foundryUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '53ca6127-db72-4b80-b1b0-d745d6d5456d')
+// Connection names share one namespace across all projects of a Foundry account, so each starts with its project's
+// name, which is unique there. The connections API allows 3-33 characters matching ^[a-zA-Z0-9][a-zA-Z0-9_-]{2,32}$.
+var modelConnectionName = '${projectName}-gateway'
 
 // The same metadata that Add consuming project writes. The values are strings; two of them are JSON documents.
 var gatewayResource = {
@@ -65,7 +68,7 @@ resource project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
 
 resource modelConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-06-01' = {
   parent: project
-  name: 'ai-gateway'
+  name: modelConnectionName
   properties: {
     category: 'ApiManagement'
     target: '${gatewayUrl}/default/models/openai/v1'
@@ -87,7 +90,7 @@ resource modelConnection 'Microsoft.CognitiveServices/accounts/projects/connecti
 
 resource toolConnections 'Microsoft.CognitiveServices/accounts/projects/connections@2025-09-01' = [for server in team.toolServers: {
   parent: project
-  name: 'gateway-${server}'
+  name: '${projectName}-${server}'
   properties: {
     category: 'RemoteTool'
     target: '${gatewayUrl}/default/toolservers/${server}/mcp'

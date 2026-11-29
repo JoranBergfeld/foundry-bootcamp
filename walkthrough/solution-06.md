@@ -82,7 +82,10 @@ Part 1, at the end of the presentation:
    authentication, and select the aliases `general-chat` and `premium-chat`.
    Otherwise open the project's **Connections** > **Add connection** >
    **Model** > **AI Gateway**, select the event gateway, choose **Managed
-   identity** and select the same aliases.
+   identity** and select the same aliases. If asked for a connection name, use
+   `finance-demo-gateway`: connection names must be unique across all projects
+   in the Foundry account, so the team projects' names all start with the
+   project name.
 3. In the [Azure AI Gateway portal](https://ai.gateway.azure.com/), open
    **Access** > **Add role assignment**, select the managed identity of
    `finance-demo` and, under runtime access, allow it to invoke models. Scope
@@ -96,8 +99,9 @@ Part 1, at the end of the presentation:
      --scope <gateway resource ID>/workspaces/default/aliases/general-chat
    ```
 
-Part 2, at the wrap-up: in `finance-demo`, open `ai-gateway/general-chat` (or
-the connection name you chose) in a playground and send a prompt; it answers.
+Part 2, at the wrap-up: in `finance-demo`, open `finance-demo-gateway/general-chat`
+(or the name the wizard chose, followed by `/general-chat`) in a playground and
+send a prompt; it answers.
 Switch to `premium-chat`; it returns 403. Onboarding a team took a project, a
 connection and one alias-scoped role, with no model deployment and no key.
 
@@ -126,7 +130,7 @@ resources whole. Make lasting changes in those files.
 | Guide step | Expected result | Enforced by |
 |---|---|---|
 | 1. Tour | Five aliases, two MCP servers, alias- and server-scoped roles per project; nothing can be saved | Reader on `rg-govern-hub` |
-| 2. HR project | No deployments; `ai-gateway` lists four aliases; `gateway-learn` and `gateway-hr-tools` | Spoke project template |
+| 2. HR project | No deployments; `<project>-gateway` lists four aliases; `<project>-learn` and `<project>-hr-tools` | Spoke project template |
 | 3. Agent | Leave answer (25 days, up to 5 carried over) from `hr_get_leave_policy`; Learn answer from `learn_microsoft_docs_search` | Models User on `hr-chat`, Tools User on `learn` and `hr-tools` |
 | 4. Personal data | The tool returns contact data; the answer repeating it is blocked by the content filter | Central guardrail blocklist `govern-pii-patterns` on model output |
 | 4. Blocked tool | `hr_update_salary` and `learn_microsoft_code_sample_search` return "blocked by the gateway" | MCP server block lists |
@@ -163,7 +167,9 @@ project; both MCP servers allow 30 requests per minute per project.
 5. Deploy at least a day ahead and check the hook's log for warnings. It waits
    up to 90 minutes per hub deployment and 240 minutes for the spokes. A first
    run deploys the hub twice, because the guardrail can reference its PII
-   blocklist only once the blocklist exists.
+   blocklist only once the blocklist exists. A `NestedDeploymentShortCircuited`
+   warning per team project during the spokes preflight is expected and
+   harmless.
 6. Confirm that the event tenant has the Azure AI Gateway integration in the
    Foundry portal: connected models must appear in the agent model picker. If
    they don't, run steps 1, 2 and 6 hands-on and present the controls from the

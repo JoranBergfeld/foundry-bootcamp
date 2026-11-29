@@ -662,6 +662,43 @@ Describe 'Govern it templates' {
         ($connections | Where-Object { $_.properties.category -eq 'RemoteTool' }).properties.audience | Should -Be 'https://ai.gateway.azure.com'
     }
 
+    It 'names each team project connection after its project, so names are unique in a shared Foundry account' {
+        # All projects in a Foundry account share one namespace of connection names: a fixed name such as 'ai-gateway'
+        # fails for the account's second project. The name formats are read from the compiled template.
+        $arm = $script:Templates['govern-spoke-project'].Arm
+        $connections = @(Get-TemplateResource 'govern-spoke-project' 'Microsoft.CognitiveServices/accounts/projects/connections')
+        $model = @($connections | Where-Object { $_.properties.category -eq 'ApiManagement' })
+        $tools = @($connections | Where-Object { $_.properties.category -eq 'RemoteTool' })
+        $model[0].name | Should -BeLike "*, variables('modelConnectionName'))]"
+        $arm.variables['modelConnectionName'] -match "^\[format\('([^']+)', parameters\('projectName'\)\)\]$" |
+            Should -BeTrue -Because 'the model connection name is built from the project name'
+        $modelFormat = $Matches[1]
+        $tools[0].name -match ", format\('([^']+)', parameters\('projectName'\), variables\('team'\)\.toolServers\[copyIndex\(\)\]\)\)\]$" |
+            Should -BeTrue -Because 'each MCP connection name is built from the project name and its server'
+        $toolFormat = $Matches[1]
+
+        # Two participants share one spoke account, so their four projects' connections share one namespace.
+        . (Join-Path $script:LabAutomation 'govern-names.ps1')
+        $ids = @((New-TestParticipant 2), (New-TestParticipant 3))
+        Get-GovernSpokeAccountCount $ids.Count | Should -Be 1
+        $names = @(foreach ($id in $ids) {
+            $projects = (Get-GovernParticipant $id).Projects
+            foreach ($team in $script:Catalog.teams) {
+                $modelFormat -f $projects[$team.id]
+                foreach ($server in $team.toolServers) { $toolFormat -f $projects[$team.id], $server }
+            }
+        })
+        # The names participant 2's dashboard values lead to (Deploy-Lab.Tests.ps1 pins hr-664acd9432 and eng-664acd9432).
+        $names | Should -Contain 'hr-664acd9432-gateway'
+        $names | Should -Contain 'hr-664acd9432-hr-tools'
+        $names | Should -Contain 'eng-664acd9432-learn'
+        @($names | Sort-Object -Unique).Count | Should -Be $names.Count -Because 'connection names must be unique in the account, ignoring case'
+        foreach ($name in $names) {
+            # LegacyConnectionName, which the 2025-06-01 and 2025-09-01 connections APIs enforce: 3 to 33 characters.
+            $name | Should -MatchExactly '^[a-zA-Z0-9][a-zA-Z0-9_-]{2,32}$'
+        }
+    }
+
     It 'applies the central guardrail and PII blocklist to every central deployment' {
         $deployments = @(Get-TemplateResource 'govern-hub' 'Microsoft.CognitiveServices/accounts/deployments')
         $deployments.Count | Should -Be 1
