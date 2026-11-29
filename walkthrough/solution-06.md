@@ -130,7 +130,7 @@ resources whole. Make lasting changes in those files.
 | Guide step | Expected result | Enforced by |
 |---|---|---|
 | 1. Tour | Five aliases, two MCP servers, alias- and server-scoped roles per project; nothing can be saved | Reader on `rg-govern-hub` |
-| 2. HR project | No deployments; `<project>-gateway` lists four aliases; `<project>-learn` and `<project>-hr-tools` | Spoke project template |
+| 2. HR project | Found by searching for `hr-<lab user>`, such as `hr-labuser-0015`; no deployments; `hr-labuser-0015-gateway` lists four aliases; `hr-labuser-0015-learn` and `hr-labuser-0015-hr-tools` | Spoke project template |
 | 3. Agent | Leave answer (25 days, up to 5 carried over) from `hr_get_leave_policy`; Learn answer from `learn_microsoft_docs_search` | Models User on `hr-chat`, Tools User on `learn` and `hr-tools` |
 | 4. Personal data | The tool returns contact data; the answer repeating it is blocked by the content filter | Central guardrail blocklist `govern-pii-patterns` on model output |
 | 4. Blocked tool | `hr_update_salary` and `learn_microsoft_code_sample_search` return "blocked by the gateway" | MCP server block lists |
@@ -169,7 +169,10 @@ project; both MCP servers allow 30 requests per minute per project.
    run deploys the hub twice, because the guardrail can reference its PII
    blocklist only once the blocklist exists. A `NestedDeploymentShortCircuited`
    warning per team project during the spokes preflight is expected and
-   harmless.
+   harmless. The hook names each participant's projects after their lab user,
+   such as `hr-labuser-0015` and `eng-labuser-0015`, and stops before it
+   deploys anything if a lab user can't be looked up or two would get the same
+   projects.
 6. Confirm that the event tenant has the Azure AI Gateway integration in the
    Foundry portal: connected models must appear in the agent model picker. If
    they don't, run steps 1, 2 and 6 hands-on and present the controls from the
@@ -204,6 +207,9 @@ Only a live run can confirm these:
       automation disables public network access on the hub or spokes.
 - [ ] `New-MhhStablePassword` works in the global hook; otherwise the hook uses
       a random backend key per run, which also works.
+- [ ] `Get-MhhLabUser` resolves every event participant in the global hook, and
+      searching the Foundry project switcher for `hr-<lab user>` finds the
+      participant's project.
 - [ ] Foundry accepts the `RemoteTool` connections with
       `ProjectManagedIdentity` authentication.
 

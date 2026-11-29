@@ -10,6 +10,10 @@ param projectName string
 param teamId string
 
 param participantObjectId string
+
+@description('The participant\'s lab user name, such as labuser-0015, shown in the project\'s display name.')
+param labUserName string
+
 param hubResourceGroupName string
 param gatewayName string
 param gatewayId string
@@ -61,7 +65,7 @@ resource project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
     type: 'SystemAssigned'
   }
   properties: {
-    displayName: '${team.displayName} (${projectName})'
+    displayName: '${team.displayName} (${labUserName})'
     description: 'Govern it spoke project. It has no model deployments: models and tools come from the event AI Gateway.'
   }
 }

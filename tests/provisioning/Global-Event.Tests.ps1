@@ -17,6 +17,7 @@ BeforeAll {
     function Get-AzRoleAssignment { param($ObjectId, $Scope) }
     function New-AzRoleAssignment { param($ObjectId, $RoleDefinitionId, $Scope) }
     function New-MhhStablePassword { param($Purpose, $Length, [switch]$AsSecureString) }
+    function Get-MhhLabUser { param([string[]]$UserId) }
     function New-AzResourceGroupDeployment {
         param($Name, $ResourceGroupName, $TemplateFile, $TemplateParameterObject, $Mode, [switch]$AsJob)
     }
@@ -25,6 +26,11 @@ BeforeAll {
     function Test-AzResourceGroupDeployment { param($ResourceGroupName, $TemplateFile, $TemplateParameterObject, $Mode) }
 
     function New-TestParticipant([int]$Index) { '00000000-0000-0000-0000-{0:D12}' -f $Index }
+    # The same rule as the Get-MhhLabUser double in Deploy-Lab.Tests.ps1: ...-000000000002 is labuser-0002.
+    function New-TestLabUser([string]$UserId) {
+        $number = $UserId.Substring($UserId.Length - 4)
+        [pscustomobject]@{ Id = $UserId; UserPrincipalName = "labuser-$number@contoso.example"; ShortName = "labuser-$number" }
+    }
     function New-ArmResponse($Value, [int]$StatusCode = 200) {
         [pscustomobject]@{ StatusCode = $StatusCode; Content = (ConvertTo-Json -InputObject $Value -Depth 20 -Compress) }
     }
@@ -120,6 +126,7 @@ Describe 'Govern it global event hook' {
 
         Mock Update-MhhToken {}
         Mock Start-Sleep {}
+        Mock Get-MhhLabUser { New-TestLabUser "$UserId" }
         Mock Get-AzContext { @{ Subscription = @{ Id = '00000000-0000-0000-0000-000000000001' } } }
         Mock Get-AzResourceProvider {
             @{
@@ -241,6 +248,43 @@ Describe 'Govern it global event hook' {
         Should -Invoke New-AzResourceGroupDeployment -Times 0
     }
 
+    It 'stops before it deploys anything when a participant''s lab user <Problem>' -ForEach @(
+        @{ Problem = "can't be looked up"; Case = 'throws'; Message = '*was not found in Entra ID*' }
+        @{ Problem = 'is missing'; Case = 'missing'; Message = "*didn't return exactly one lab user*" }
+        @{ Problem = 'has no short name'; Case = 'blank'; Message = '*returned no ShortName*' }
+    ) {
+        switch ($Case) {
+            'throws' {
+                Mock Get-MhhLabUser { throw "Lab user $UserId was not found in Entra ID." } -ParameterFilter {
+                    $UserId -eq '00000000-0000-0000-0000-000000000003'
+                }
+            }
+            'missing' { Mock Get-MhhLabUser {} -ParameterFilter { $UserId -eq '00000000-0000-0000-0000-000000000003' } }
+            'blank' {
+                Mock Get-MhhLabUser { [pscustomobject]@{ Id = "$UserId"; UserPrincipalName = 'someone@contoso.example'; ShortName = '' } } -ParameterFilter {
+                    $UserId -eq '00000000-0000-0000-0000-000000000003'
+                }
+            }
+        }
+
+        { & $script:Hook @script:Inputs 3>$null 6>$null } |
+            Should -Throw ('*The lab user name of participant 00000000-0000-0000-0000-000000000003 could not be resolved*' + $Message)
+        Should -Invoke Get-AzResourceProvider -Times 0
+        Should -Invoke New-AzResourceGroup -Times 0
+        Should -Invoke Test-AzResourceGroupDeployment -Times 0
+        Should -Invoke New-AzResourceGroupDeployment -Times 0
+    }
+
+    It 'refuses to deploy when two lab users would share projects, and names both' {
+        # The same UPN local part in two domains, such as jordan@contoso.example and jordan@fabrikam.example.
+        Mock Get-MhhLabUser { [pscustomobject]@{ Id = "$UserId"; UserPrincipalName = 'jordan@contoso.example'; ShortName = 'jordan' } }
+
+        { & $script:Hook @script:Inputs 3>$null 6>$null } |
+            Should -Throw '*these lab users would share them: hr-jordan, eng-jordan for jordan (00000000-0000-0000-0000-000000000002) and jordan (00000000-0000-0000-0000-000000000003). Give them distinct lab user names.'
+        Should -Invoke Get-AzResourceProvider -Times 0
+        Should -Invoke New-AzResourceGroupDeployment -Times 0
+    }
+
     It 'builds the hub and both team projects per participant, then publishes only public hub values' {
         $global:GovernTestArm.GatewayLocations = @('Sweden Central')
         $script:Inputs.PreferredLocation = @('northeurope,swedencentral')
@@ -285,10 +329,14 @@ Describe 'Govern it global event hook' {
         $spokes.Parameters.gatewayUrl | Should -Be 'https://aigw-govern-971b030d.gateway.example'
         $spokes.Parameters.accountNames | Should -Be @('govern-spoke-00-971b030dedf61')
         $participant = @($spokes.Parameters.buckets[0]) | Where-Object { $_.objectId -eq (New-TestParticipant 2) }
-        # Pinned: deploy-lab.ps1 publishes these names to the same participant (Deploy-Lab.Tests.ps1).
-        $participant.projects.hr | Should -BeExactly 'hr-664acd9432'
-        $participant.projects.engineering | Should -BeExactly 'eng-664acd9432'
+        # Pinned: with the same Get-MhhLabUser double, deploy-lab.ps1 publishes these names to the same participant
+        # (Deploy-Lab.Tests.ps1).
+        $participant.projects.hr | Should -BeExactly 'hr-labuser-0002'
+        $participant.projects.engineering | Should -BeExactly 'eng-labuser-0002'
+        $participant.labUserName | Should -BeExactly 'labuser-0002'
         @($spokes.Parameters.buckets[0]).Count | Should -Be 2
+        Should -Invoke Get-MhhLabUser -Times 2 -Exactly
+        Should -Invoke Get-MhhLabUser -Times 1 -Exactly -ParameterFilter { $UserId -eq '00000000-0000-0000-0000-000000000002' }
 
         Should -Invoke New-AzRoleAssignment -Times 1 -Exactly
         Should -Invoke New-AzRoleAssignment -Times 1 -Exactly -ParameterFilter {
@@ -677,26 +725,39 @@ Describe 'Govern it templates' {
             Should -BeTrue -Because 'each MCP connection name is built from the project name and its server'
         $toolFormat = $Matches[1]
 
-        # Two participants share one spoke account, so their four projects' connections share one namespace.
+        # Three participants share one spoke account, so their projects' connections share one namespace. One has the
+        # longest lab user name used as is, one a long dotted name that falls back.
         . (Join-Path $script:LabAutomation 'govern-names.ps1')
-        $ids = @((New-TestParticipant 2), (New-TestParticipant 3))
-        Get-GovernSpokeAccountCount $ids.Count | Should -Be 1
-        $names = @(foreach ($id in $ids) {
-            $projects = (Get-GovernParticipant $id).Projects
+        $participants = @(
+            Get-GovernParticipant -ObjectId (New-TestParticipant 2) -LabUserName 'labuser-0002'
+            Get-GovernParticipant -ObjectId (New-TestParticipant 3) -LabUserName 'labuser-0015-contoso'
+            Get-GovernParticipant -ObjectId (New-TestParticipant 4) -LabUserName 'jordan.alexander.lee-contractor'
+        )
+        Get-GovernSpokeAccountCount $participants.Count | Should -Be 1
+        $names = @(foreach ($participant in $participants) {
             foreach ($team in $script:Catalog.teams) {
-                $modelFormat -f $projects[$team.id]
-                foreach ($server in $team.toolServers) { $toolFormat -f $projects[$team.id], $server }
+                $modelFormat -f $participant.Projects[$team.id]
+                foreach ($server in $team.toolServers) { $toolFormat -f $participant.Projects[$team.id], $server }
             }
         })
-        # The names participant 2's dashboard values lead to (Deploy-Lab.Tests.ps1 pins hr-664acd9432 and eng-664acd9432).
-        $names | Should -Contain 'hr-664acd9432-gateway'
-        $names | Should -Contain 'hr-664acd9432-hr-tools'
-        $names | Should -Contain 'eng-664acd9432-learn'
+        # The names participant 2's dashboard values lead to (Deploy-Lab.Tests.ps1 pins hr-labuser-0002 and eng-labuser-0002).
+        $names | Should -Contain 'hr-labuser-0002-gateway'
+        $names | Should -Contain 'hr-labuser-0002-hr-tools'
+        $names | Should -Contain 'eng-labuser-0002-learn'
+        $names | Should -Contain 'eng-labuser-0015-contoso-gateway'
+        $names | Should -Contain 'hr-labuser-0015-contoso-hr-tools'
         @($names | Sort-Object -Unique).Count | Should -Be $names.Count -Because 'connection names must be unique in the account, ignoring case'
         foreach ($name in $names) {
             # LegacyConnectionName, which the 2025-06-01 and 2025-09-01 connections APIs enforce: 3 to 33 characters.
             $name | Should -MatchExactly '^[a-zA-Z0-9][a-zA-Z0-9_-]{2,32}$'
         }
+
+        # The lab user budget: 33 characters less the longest team prefix and the longest connection suffix.
+        $longestPrefix = ($GovernProjectPrefixes.Values | ForEach-Object { "$_-".Length } | Measure-Object -Maximum).Maximum
+        $suffixes = @($modelFormat -f '') + @($script:Catalog.teams | ForEach-Object { $_.toolServers } | ForEach-Object { $toolFormat -f '', $_ })
+        $longestSuffix = ($suffixes | ForEach-Object { $_.Length } | Measure-Object -Maximum).Maximum
+        $longestSuffix | Should -Be '-hr-tools'.Length
+        $GovernMaxLabUserLength | Should -BeLessOrEqual (33 - $longestPrefix - $longestSuffix)
     }
 
     It 'applies the central guardrail and PII blocklist to every central deployment' {
@@ -744,5 +805,41 @@ Describe 'Govern it templates' {
         $projects.Count | Should -Be 1
         $projects[0].copy.mode | Should -Be 'serial'
         $projects[0].copy.batchSize | Should -Be 1
+    }
+}
+
+Describe 'Govern it project names' {
+    BeforeAll {
+        . (Join-Path $script:LabAutomation 'govern-names.ps1')
+        $script:ObjectId = '00000000-0000-0000-0000-000000000015'
+        $script:Code = (Get-GovernHash "govern-it/participant/$script:ObjectId").Substring(0, 4)
+    }
+
+    It 'names the projects after a lab user name that is already valid' {
+        $participant = Get-GovernParticipant -ObjectId $script:ObjectId -LabUserName 'labuser-0015'
+        $participant.Projects.hr | Should -BeExactly 'hr-labuser-0015'
+        $participant.Projects.engineering | Should -BeExactly 'eng-labuser-0015'
+        $participant.LabUserName | Should -BeExactly 'labuser-0015'
+    }
+
+    It 'shortens a lab user name with <Case> to a sanitised prefix and 4 hex characters of the object ID hash' -ForEach @(
+        @{ Case = 'dots'; LabUserName = 'jordan.lee'; Part = 'jordan-lee' }
+        @{ Case = 'upper case'; LabUserName = 'Labuser-0015'; Part = 'labuser-0015' }
+        @{ Case = 'more than 20 characters'; LabUserName = 'labuser-0015-contractor'; Part = 'labuser-0015-co' }
+        @{ Case = 'a hyphen where it is cut'; LabUserName = 'maria-josefina-garcia'; Part = 'maria-josefina' }
+        @{ Case = 'repeated and edge separators'; LabUserName = '-jordan..lee_'; Part = 'jordan-lee' }
+        @{ Case = 'only non-ASCII letters'; LabUserName = "$([char]0xC5)$([char]0xD8)"; Part = 'user' }
+        @{ Case = 'a trailing line break'; LabUserName = "labuser-0015`n"; Part = 'labuser-0015' }
+    ) {
+        $participant = Get-GovernParticipant -ObjectId $script:ObjectId -LabUserName $LabUserName
+        $participant.Projects.hr | Should -BeExactly "hr-$Part-$script:Code"
+        $participant.Projects.engineering | Should -BeExactly "eng-$Part-$script:Code"
+        "$Part-$script:Code".Length | Should -BeLessOrEqual $GovernMaxLabUserLength
+        $participant.LabUserName | Should -BeExactly $LabUserName
+    }
+
+    It 'keeps a participant in the spoke account their object ID picks, whatever their lab user name' {
+        (Get-GovernParticipant -ObjectId $script:ObjectId -LabUserName 'renamed.user').BucketSeed |
+            Should -Be (Get-GovernParticipant -ObjectId $script:ObjectId -LabUserName 'labuser-0015').BucketSeed
     }
 }
