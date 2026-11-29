@@ -6,6 +6,6 @@
         @{ N = '03'; Name = 'Evaluate it'; Dir = '03-evaluate' }
         @{ N = '04'; Name = 'Deploy it'; Dir = '04-deploy' }
         @{ N = '05'; Name = 'Integrate it'; Dir = '05-integrate' }
-        @{ N = '06'; Name = 'Govern it'; Dir = '06-govern' }
+        @{ N = '06'; Name = 'Govern it'; Dir = '06-govern'; CoachGuide = $true }
     )
 }

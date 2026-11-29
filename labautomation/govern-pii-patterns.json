@@ -1,0 +1,10 @@
+[
+  {
+    "name": "email-address",
+    "pattern": "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
+  },
+  {
+    "name": "international-phone-number",
+    "pattern": "\\+[0-9]{1,3}[ 0-9]{6,15}[0-9]"
+  }
+]

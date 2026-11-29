@@ -1,0 +1,80 @@
+{
+  "models": [
+    {
+      "deployment": "gpt-5-mini",
+      "model": "gpt-5-mini",
+      "version": "2025-08-07",
+      "capacityPerParticipant": 4,
+      "minimumCapacity": 30,
+      "maximumCapacity": 1000,
+      "description": "Default chat model, shared by general-chat, hr-chat and budget-chat."
+    },
+    {
+      "deployment": "gpt-5.1",
+      "model": "gpt-5.1",
+      "version": "2025-11-13",
+      "capacityPerParticipant": 2,
+      "minimumCapacity": 20,
+      "maximumCapacity": 500,
+      "description": "Engineering chat model behind eng-chat."
+    },
+    {
+      "deployment": "gpt-5.4",
+      "model": "gpt-5.4",
+      "version": "2026-03-05",
+      "capacityPerParticipant": 0,
+      "minimumCapacity": 10,
+      "maximumCapacity": 10,
+      "description": "Premium model behind premium-chat. No team is granted it."
+    }
+  ],
+  "aliases": [
+    {
+      "name": "general-chat",
+      "backend": "gpt-5-mini",
+      "description": "Organization-wide chat model. Every team project may call it, with a per-project token limit and daily budget.",
+      "tokensPerMinute": 20000,
+      "costLimit": { "id": "general-chat-daily", "amountUsd": "1", "period": "day" }
+    },
+    {
+      "name": "hr-chat",
+      "backend": "gpt-5-mini",
+      "description": "HR team model. Only HR projects hold AI Gateway Models User on this alias.",
+      "tokensPerMinute": 40000
+    },
+    {
+      "name": "eng-chat",
+      "backend": "gpt-5.1",
+      "description": "Engineering team model. Only Engineering projects hold AI Gateway Models User on this alias.",
+      "tokensPerMinute": 40000
+    },
+    {
+      "name": "premium-chat",
+      "backend": "gpt-5.4",
+      "description": "Premium model, restricted by policy: no project is granted access, so every call returns 403.",
+      "tokensPerMinute": 5000
+    },
+    {
+      "name": "budget-chat",
+      "backend": "gpt-5-mini",
+      "description": "Spend-control demo. Each project gets a deliberately tiny hourly budget, then 403 LlmCostQuotaExceeded.",
+      "costLimit": { "id": "budget-chat-hourly", "amountUsd": "0.01", "period": "hour" }
+    }
+  ],
+  "teams": [
+    {
+      "id": "hr",
+      "displayName": "HR team",
+      "aliases": ["general-chat", "hr-chat", "budget-chat"],
+      "visibleAliases": ["general-chat", "hr-chat", "budget-chat", "premium-chat"],
+      "toolServers": ["learn", "hr-tools"]
+    },
+    {
+      "id": "engineering",
+      "displayName": "Engineering team",
+      "aliases": ["general-chat", "eng-chat", "budget-chat"],
+      "visibleAliases": ["general-chat", "eng-chat", "budget-chat", "premium-chat", "hr-chat"],
+      "toolServers": ["learn"]
+    }
+  ]
+}

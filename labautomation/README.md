@@ -5,7 +5,8 @@ by all six labs. It is not a participant setup/reset script. It retains the
 platform's five parameters: `DeploymentType`, `SubscriptionId`,
 `ResourceGroupName`, `PreferredLocation`, and `AllowedEntraUserIds`.
 There is no per-lab provisioning entry point or shared subscription-level
-Foundry account. Each participant environment receives two independent Foundry
+Foundry account, apart from Lab 06's event-wide governance hub (see
+[Lab 06 governance hub](#lab-06-governance-hub-global-hook)). Each participant environment receives two independent Foundry
 accounts/projects with deployed models, plus AI Search, Storage
 and Application Insights tracing (#16), plus the pre-indexed baseline dataset
 (#17) and prepared evaluation assets (#31).
@@ -480,7 +481,7 @@ supported way to recover an environment.
 ## Participant values
 
 Only after complete successful deployment, baseline verification and evaluation
-asset verification, the hook emits twenty-one separate
+asset verification, the hook emits twenty-three separate
 `HackboxCredential` **hashtables**, each with `name` and `value`:
 
 | Name | Value |
@@ -506,6 +507,13 @@ asset verification, the hook emits twenty-one separate
 | `EvalsToolboxVersion` | Prepared immutable toolbox version |
 | `EvalsAgentName` | `bootcamp-support-agent` |
 | `EvalsAgentVersion` | Prepared baseline version, not necessarily the latest participant version |
+| `GovernHrProjectName` | The participant's Lab 06 HR project, `hr-<key>` |
+| `GovernEngineeringProjectName` | The participant's Lab 06 Engineering project, `eng-<key>` |
+
+The two Lab 06 names derive from the participant's own object ID with
+`govern-names.ps1`, the same function the global hook uses to create the
+projects, so the hook never calls the hub subscription. They are published only
+when the environment has exactly one participant ID.
 
 `FoundryProjectResourceId` is an internal ARM output used by the hook to resolve
 project isolation and configure the toolbox connection; it is not published
@@ -513,6 +521,90 @@ as a dashboard credential.
 
 `labautomation` is not participant download material. Guides consume these
 dashboard values; they must not direct participants to run provisioning.
+
+## Lab 06 governance hub (global hook)
+
+Lab 06 needs one hub for the whole event, which the organizer runs as the
+platform team, and two team projects per participant. MicroHack's optional
+`global-event-deploy.ps1` hook builds both. It is enabled because
+`lab-defaults.json` sets `estimatedGlobalDeploymentDailyCostsUsd` above 5;
+re-import the pack after changing that file. The platform runs the hook once
+per event, before every shared hook and `deploy-lab.ps1`, in the event's
+lowest-GUID subscription, with the object IDs of every participant. If it
+fails, the whole event deployment fails, so the hook validates its inputs and
+probes regions, models and quota before it changes anything, never deletes a
+resource group and converges on rerun.
+
+| File | Purpose |
+|---|---|
+| `global-event-deploy.ps1` | Orchestration: inputs, provider registration, region and quota selection, deployments, telemetry, dashboard values |
+| `govern-names.ps1` | Deterministic names, shared with `deploy-lab.ps1` |
+| `govern-catalog.json` | Central models and capacities, aliases and their policies, teams with their aliases and MCP servers |
+| `govern-pii-patterns.json` | Regex blocklist for personal data in model output |
+| `govern-hub.bicep` | `rg-govern-hub`: AI Gateway, central Foundry account, guardrail, aliases, MCP servers, `hr-tools`, monitoring |
+| `govern-spokes.bicep`, `govern-spoke-account.bicep`, `govern-spoke-project.bicep`, `govern-gateway-roles.bicep` | `rg-govern-spokes`: spoke Foundry accounts and the HR and Engineering projects, with their connections and roles |
+| `govern-telemetry.bicep` | The gateway's OpenTelemetry exporter to Application Insights |
+| `hr-tools/` | Synthetic HR MCP server, embedded in its Container App like `mcp-time` |
+
+**Hub.** An Azure AI Gateway (`Microsoft.ApiManagement/aigateways@2026-11-01`,
+general availability; the Bicep type index lacks it, so BCP081 is suppressed on
+those declarations) with a system-assigned identity that alone holds Foundry User
+on the central Foundry account. The account deploys gpt-5-mini, gpt-5.1 and
+gpt-5.4, all behind the guardrail `govern-central-guardrail`: the default harm
+filters plus the regex blocklist `govern-pii-patterns` on output. The documented
+RAI policy schema has no PII filter fields, and Foundry guardrails in a project
+don't apply to connected models, so this central blocklist is the PII control.
+The aliases `general-chat`, `hr-chat`, `eng-chat`, `premium-chat` and
+`budget-chat` carry per-identity token and cost limits. The MCP server `learn`
+federates Microsoft Learn with code samples blocked; `hr-tools` federates the
+synthetic HR server with `hr_update_salary` blocked. The gateway sends the HR
+server a backend key from `New-MhhStablePassword` (a random key per run if the
+helper is unavailable), and the server rejects requests without it.
+
+**Spokes.** Up to 16 spoke Foundry accounts without deployments, about twelve
+participants each. Each participant lands in the account picked by a stable
+hash of their object ID; the account count is fixed on the first run and kept
+in the `govern-spoke-accounts` tag, so reruns never move a project. Projects in
+one account deploy one at a time; accounts deploy in parallel. Each project has
+a system-assigned identity, the `ai-gateway` model connection
+(`ApiManagement`, kind `AiGateway`, project managed identity, Responses
+upstream) listing its team's visible aliases, and one `RemoteTool` connection
+per team MCP server.
+
+**Access.** Participants get Reader on `rg-govern-hub` and on their spoke
+account, and Foundry User on their own two projects. They get no Owner,
+Contributor, User Access Administrator or RBAC Administrator on any Lab 06
+resource. Each project identity gets AI Gateway Models User on single aliases
+and AI Gateway Tools User on single MCP servers; nobody gets `premium-chat`.
+Reader exposes no secret: the HR key is a secure deployment parameter, a
+write-only gateway header and a Container App secret, and Application
+Insights and Log Analytics accept no local keys. About 13 role assignments per
+participant land in the hub subscription, within Azure's limit of 4,000 per
+subscription.
+
+**Regions and quota.** The hook takes the supplied regions in order and skips,
+with a warning, any region without Azure AI Gateway, without GlobalStandard
+offers of the catalog models, or with less free quota than each model's minimum.
+It sizes each deployment per participant up to the free quota. The models are
+separate quota pools from the base labs' models. Once hub resources exist, the
+hub never moves, because every spoke connection holds the gateway URL; a hub
+resource group that an earlier failed run left empty doesn't pin the region.
+The hook purges soft-deleted Foundry accounts with its names before deploying.
+
+**Telemetry.** Optional and non-fatal. Once Application Insights reports its
+OTLP endpoints, the hook grants the gateway Monitoring Metrics Publisher on the
+component's managed data collection rule (outside the template, because a
+deny assignment protects that resource group) and deploys the exporter, with
+bounded retries and a warning on failure.
+
+**Dashboard values.** After both deployments succeed, every participant
+receives `GovernGatewayName`, `GovernGatewayUrl`, `GovernHubSubscriptionId`,
+`GovernHubResourceGroup`, `GovernCentralFoundryName` and `GovernRegion`. None is
+secret, and none uses a platform-reserved name. `deploy-lab.ps1` adds each
+participant's project names.
+
+The presenter's live demos, the pre-event checklist, the pilot checklist, costs
+and cleanup are in the Lab 06 coach guide, `walkthrough/solution-06.md`.
 
 ## Local validation and outstanding acceptance
 
@@ -522,8 +614,18 @@ From the repository root, with PowerShell 7, Pester 6 and Azure CLI/Bicep:
 $result = Invoke-Pester -Path tests\provisioning -Output Detailed -PassThru
 if ($result.Result -ne 'Passed') { throw 'Provisioning tests failed' }
 az bicep lint --file labautomation\foundry-core.bicep
+Get-ChildItem labautomation\govern-*.bicep | ForEach-Object { az bicep lint --file $_.FullName }
 uv run --python 3.12 --with-requirements labautomation\mcp-time\requirements.txt python -B -m unittest discover -s tests\provisioning -p test_mcp_time.py
+uv run --python 3.12 --with-requirements labautomation\hr-tools\requirements.txt python -B -m unittest discover -s tests\provisioning -p test_hr_tools.py
 ```
+
+`Global-Event.Tests.ps1` runs the global hook against simulated platform and
+Azure commands: the parameter contracts of both hooks, input validation,
+region, model and quota fallback, existing-hub reruns with stable spoke
+placement, failure without dashboard values, optional telemetry, and the
+compiled templates' least-privilege roles, guardrail and tool blocks. The Python
+test checks that `hr-tools` rejects calls without the gateway key and that its
+directory data matches the PII patterns.
 
 Tests invoke the real hook, substituting only platform/Azure external commands,
 including a simulated Storage/Search/Foundry data plane, and compile/inspect the ARM

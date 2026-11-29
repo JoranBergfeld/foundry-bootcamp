@@ -49,14 +49,19 @@ foreach ($lab in $labs) {
         if (-not $text.Contains("]($guideLink)")) { "${label}: $challenge must link to $guideLink" }
     } else { "${label}: missing $challenge" }
 
-    # MicroHack discovery requires walkthrough/solution-NN.md; keep them as pointers to the shared lab guide.
+    # MicroHack discovery requires walkthrough/solution-NN.md. Most are pointers to the shared lab guide; a lab that
+    # declares CoachGuide keeps the same title and pointer and adds presenter material below them.
     $solution = "walkthrough/solution-$($lab.N).md"
     $solutionPath = Join-Path $Root $solution
     if (Test-Path -LiteralPath $solutionPath) {
         $solutionTitle = "# Solution $($lab.N): $($lab.Name)"
         $solutionPointer = "Follow the participant [lab guide](../labs/$($lab.Dir)/README.md)."
         $lines = @(Get-Content -LiteralPath $solutionPath | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-        if ($lines.Count -ne 2 -or $lines[0] -cne $solutionTitle -or $lines[1] -cne $solutionPointer) {
+        if ($lab['CoachGuide']) {
+            if ($lines.Count -lt 2 -or $lines[0] -cne $solutionTitle -or $lines[1] -cne $solutionPointer) {
+                "${label}: $solution must start with '$solutionTitle' and '$solutionPointer'"
+            }
+        } elseif ($lines.Count -ne 2 -or $lines[0] -cne $solutionTitle -or $lines[1] -cne $solutionPointer) {
             "${label}: $solution must contain only '$solutionTitle' and '$solutionPointer'"
         }
     } else { "${label}: missing $solution" }
@@ -111,3 +116,46 @@ $files | Where-Object { $_ -match '^walkthrough/' -and $_ -notin $expectedSoluti
 $expectedChallenges = $labs | ForEach-Object { "challenges/challenge-$($_.N).md" }
 $files | Where-Object { $_ -match '^challenges/[^/]+\.md$' -and $_ -notin $expectedChallenges } |
     ForEach-Object { "Unexpected challenge page: $_" }
+
+# Relative links in published pages must resolve with exact case (Windows and macOS hide case mistakes), and must
+# stay inside the copy that ships them: lab guides only reach Student ZIP content; coach pages never reach challenges/
+# or labautomation/, which the Coach ZIP leaves out.
+$fileSet = [Collections.Generic.HashSet[string]]::new([string[]]$files, [StringComparer]::Ordinal)
+$directorySet = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+$studentSet = [Collections.Generic.HashSet[string]]::new([string[]]$studentZip, [StringComparer]::Ordinal)
+foreach ($file in $files) {
+    $shipsToStudents = $studentSet.Contains($file)
+    for ($parent = ($file -replace '/[^/]+$', ''); $parent -and $parent -ne $file; $parent = ($parent -replace '/?[^/]+$', '')) {
+        $null = $directorySet.Add($parent)
+        if ($shipsToStudents) { $null = $studentSet.Add($parent) }
+    }
+}
+foreach ($page in $files | Where-Object { $_ -ceq 'Readme.md' -or $_ -match '^(labs|challenges|walkthrough)/.*\.md$' }) {
+    $text = Get-Content -LiteralPath (Join-Path $rootFull $page) -Raw
+    if (-not $text) { continue }
+    $folder = if ($page -match '/') { $page -replace '/[^/]+$', '' } else { '' }
+    foreach ($match in [regex]::Matches($text, '\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)')) {
+        $link = $match.Groups[1].Value
+        if ($link -match '^[A-Za-z][A-Za-z0-9+.-]*:' -or $link.StartsWith('#')) { continue }
+        $relative = [Uri]::UnescapeDataString(($link -split '[#?]')[0])
+        $segments = [Collections.Generic.List[string]]::new()
+        if ($folder) { $segments.AddRange([string[]]($folder -split '/')) }
+        $escapes = $false
+        foreach ($segment in $relative -split '/') {
+            if ($segment -eq '..') {
+                if ($segments.Count -eq 0) { $escapes = $true; break }
+                $segments.RemoveAt($segments.Count - 1)
+            } elseif ($segment -and $segment -ne '.') {
+                $segments.Add($segment)
+            }
+        }
+        $target = $segments -join '/'
+        if ($escapes -or -not ($fileSet.Contains($target) -or $directorySet.Contains($target))) {
+            "${page}: link '$link' does not resolve to a pack file with exactly that case"
+        } elseif ($page -match '^labs/' -and -not $studentSet.Contains($target)) {
+            "${page}: link '$link' leaves the Student ZIP"
+        } elseif ($page -match '^walkthrough/' -and $target -match '^(challenges|labautomation)(/|$)') {
+            "${page}: link '$link' leaves the Coach ZIP"
+        }
+    }
+}
