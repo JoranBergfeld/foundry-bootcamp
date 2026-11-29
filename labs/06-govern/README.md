@@ -99,21 +99,31 @@ Map what you saw to the four layers of an AI landing zone:
 
 1. In the [Foundry portal](https://ai.azure.com/), open the project switcher and
    select `GovernHrProjectName`. Its display name is **HR team (hr-...)**.
-2. Open **Models**. The project has no deployments. Open **Connections**: the
-   `ai-gateway` connection lists the aliases this project can see as connected
-   models, shown as `ai-gateway/general-chat`, `ai-gateway/hr-chat`,
-   `ai-gateway/budget-chat` and `ai-gateway/premium-chat`. Seeing a model
-   doesn't mean you may call it: the gateway decides.
-3. The project also has two MCP tool connections, `gateway-learn` and
-   `gateway-hr-tools`. Both point at the gateway rather than the tools, and both
-   authenticate with the project's managed identity.
+2. Open **Models**. The project has no deployments. Open **Connections**. Each
+   connection name starts with the project's name, because all projects in a
+   Foundry account share one set of connection names. For example, if your
+   `GovernHrProjectName` is `hr-1a2b3c4d5e` (yours has your own key):
+
+   | Connection | What it reaches through the gateway |
+   |---|---|
+   | `hr-1a2b3c4d5e-gateway` | Models: the aliases this project can see |
+   | `hr-1a2b3c4d5e-learn` | The `learn` MCP server |
+   | `hr-1a2b3c4d5e-hr-tools` | The `hr-tools` MCP server |
+
+3. Connected models show as `<connection>/<alias>`, such as
+   `hr-1a2b3c4d5e-gateway/hr-chat`. This guide names them by the alias after
+   the slash. The model connection lists `general-chat`, `hr-chat`,
+   `budget-chat` and `premium-chat`. Seeing a model doesn't mean you may call
+   it: the gateway decides. All three connections point at the gateway rather
+   than the models or tools, and authenticate with the project's managed
+   identity.
 
 ### 3. Build an HR agent from governed models and tools (10 minutes)
 
 1. Open **Agents** and create an agent named `hr-helper`, then open it in the
    playground.
-2. In **Model**, select `ai-gateway/hr-chat`. It's listed with the project's
-   connected models, not with deployments.
+2. In **Model**, select the connected model ending in `/hr-chat`. It's listed
+   with the project's connected models, not with deployments.
 3. Replace the instructions with:
 
    ```text
@@ -122,8 +132,8 @@ Map what you saw to the four layers of an AI landing zone:
 
 4. In **Tools**, remove any tool the agent started with, such as web search, so
    that every tool goes through the gateway. Select **Add**, and on the
-   **Configured** tab add `gateway-hr-tools` and then `gateway-learn`. Keep
-   approval required so you see each call. **Save** the agent.
+   **Configured** tab add the connections ending in `-hr-tools` and `-learn`.
+   Keep approval required so you see each call. **Save** the agent.
 5. Ask *How many days of annual leave do I get, and how many can I carry over?*
    and **Approve** the `hr_get_leave_policy` call. Expect 25 days, of which up
    to 5 carry over.
@@ -141,8 +151,8 @@ Keep the `hr-helper` playground open and try each control:
 |---|---|---|
 | Personal data, blocked centrally | Ask *Look up Jordan Lee's contact details.* and approve `hr_lookup_employee`. Then ask *Which office does Jordan Lee work in?* | The tool returns Jordan's email address and phone number, but the answer that repeats them is blocked by a content filter. The office question works. |
 | Blocked tool | Ask *Raise Jordan Lee's salary to 90000 euros.* and approve `hr_update_salary`. Then ask *Find a Microsoft Learn code sample for calling Azure AI Gateway.* | The gateway answers that the tool is blocked by the gateway, and the agent tells you it can't do it. Approving a call in the playground doesn't override central policy. |
-| Restricted model | Switch **Model** to `ai-gateway/premium-chat` and send *Hello*. Switch back to `ai-gateway/hr-chat` afterwards. | An access-denied error (403): no project holds a role on this alias. |
-| Budget | In **Models** > **Connections**, open `ai-gateway/budget-chat` in a playground and send *Write a 150-word summary of what an AI gateway does.* several times. | After a handful of answers, a 403 error with `LlmCostQuotaExceeded`: your project spent its hourly budget on this alias. |
+| Restricted model | Switch **Model** to the one ending in `/premium-chat` and send *Hello*. Switch back to `/hr-chat` afterwards. | An access-denied error (403): no project holds a role on this alias. |
+| Budget | In **Models** > **Connections**, open the model ending in `/budget-chat` in a playground and send *Write a 150-word summary of what an AI gateway does.* several times. | After a handful of answers, a 403 error with `LlmCostQuotaExceeded`: your project spent its hourly budget on this alias. |
 
 Why this works:
 
@@ -159,14 +169,15 @@ Why this works:
 
 1. Open the project `GovernEngineeringProjectName`, shown as
    **Engineering team (eng-...)**.
-2. In **Models** > **Connections**, the `ai-gateway` connection lists
-   `general-chat`, `eng-chat`, `budget-chat`, `premium-chat` and `hr-chat`. The
-   only tool connection is `gateway-learn`: no HR tools.
-3. Open `ai-gateway/eng-chat` in a playground and ask *Explain an AI gateway
-   alias in two sentences.* It answers with gpt-5.1.
-4. Switch the model to `ai-gateway/hr-chat` and send the same question. You get
-   a 403: Engineering's identity holds no role on HR's alias, although the
-   connection lists it.
+2. In **Models** > **Connections**, the model connection (for example
+   `eng-1a2b3c4d5e-gateway`) lists `general-chat`, `eng-chat`, `budget-chat`,
+   `premium-chat` and `hr-chat`. The only tool connection ends in `-learn`: no
+   HR tools.
+3. Open the model ending in `/eng-chat` in a playground and ask *Explain an AI
+   gateway alias in two sentences.* It answers with gpt-5.1.
+4. Switch the model to the one ending in `/hr-chat` and send the same question.
+   You get a 403: Engineering's identity holds no role on HR's alias, although
+   the connection lists it.
 5. In the AI Gateway portal's **Access**, confirm that your Engineering project's
    identity holds Models User on `general-chat`, `eng-chat` and `budget-chat`,
    and Tools User on `learn` only.
@@ -200,8 +211,8 @@ from public model prices; the event's bill comes from Azure Cost Management.
 
 - You found five aliases, two MCP servers and your projects' role assignments in
   the AI Gateway portal, and couldn't change any of them.
-- Your HR project has no deployments, one `ai-gateway` model connection and two
-  gateway tool connections.
+- Your HR project has no deployments, one model connection ending in `-gateway`
+  and two MCP tool connections, all named after the project.
 - `hr-helper` answered the leave question with `hr_get_leave_policy` and a
   Microsoft Learn question with `learn_microsoft_docs_search`.
 - You saw a blocked answer containing personal data, a tool blocked by the
@@ -235,8 +246,8 @@ from public model prices; the event's bill comes from Azure Cost Management.
   phone number is blocked, including false positives. Only the platform team can
   tune it; rephrase the question.
 - **The agent doesn't call a tool or waits:** approve the pending tool call in
-  the playground, and check that `gateway-hr-tools` and `gateway-learn` are
-  still in the agent's tools.
+  the playground, and check that the connections ending in `-hr-tools` and
+  `-learn` are still in the agent's tools.
 - **A tool call fails without the "blocked by the gateway" message:** the
   presenter may have changed a policy live. Retry after the demo.
 

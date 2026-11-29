@@ -574,10 +574,12 @@ participants each. Each participant lands in the account picked by a stable
 hash of their object ID; the account count is fixed on the first run and kept
 in the `govern-spoke-accounts` tag, so reruns never move a project. Projects in
 one account deploy one at a time; accounts deploy in parallel. Each project has
-a system-assigned identity, the `ai-gateway` model connection
+a system-assigned identity, the model connection `<project>-gateway`
 (`ApiManagement`, kind `AiGateway`, project managed identity, Responses
 upstream) listing its team's visible aliases, and one `RemoteTool` connection
-per team MCP server.
+`<project>-<server>` per team MCP server. Connection names share one namespace
+across all projects in a Foundry account, so each starts with its project's
+name, which is unique there; the connections API allows 3 to 33 characters.
 
 **Access.** Participants get Reader on `rg-govern-hub` and on their spoke
 account, and Foundry User on their own two projects. They get no Owner,
@@ -608,7 +610,10 @@ bounded retries and a warning on failure.
 **Errors.** Every deployment runs `Test-AzResourceGroupDeployment` first and
 fails with each preflight error's code and message, nested details included,
 before it submits anything. If Azure still rejects a submission, the hook reports
-the errors from the deployment job's error stream.
+the errors from the deployment job's error stream. The spokes preflight warns
+`NestedDeploymentShortCircuited` once per team project; that's expected and
+harmless, because the role modules take each project's managed identity, which
+only exists at run time.
 
 **Dashboard values.** After both deployments succeed, every participant
 receives `GovernGatewayName`, `GovernGatewayUrl`, `GovernHubSubscriptionId`,
@@ -639,8 +644,9 @@ placement, the two-pass guardrail and one-pass convergence once the blocklist
 exists, preflight and job error reporting, deployment parameters that
 Az.Resources can serialize (its deployment doubles reject a `SecureString`
 anywhere, as Az does), failure without dashboard values,
-optional telemetry, and the compiled templates' least-privilege roles, guardrail
-and tool blocks. The Python
+optional telemetry, and the compiled templates' least-privilege roles, guardrail,
+tool blocks, and connection names that are unique and valid across the
+projects of one Foundry account. The Python
 test checks that `hr-tools` rejects calls without the gateway key and that its
 directory data matches the PII patterns.
 
