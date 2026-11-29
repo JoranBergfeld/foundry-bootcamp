@@ -1,0 +1,21 @@
+[project]
+name = "Lab-5-demos"
+version = "0.1.0"
+description = "Notebook for testing existing Microsoft Foundry agents and generating traffic"
+requires-python = ">=3.12"
+dependencies = [
+    "azure-ai-projects>=2.11.0",
+    "azure-identity>=1.27.0",
+    "ipykernel>=7.4.0",
+    "python-dotenv>=1.2.4",
+    "microsoft-agents-authentication-msal>=1.9,<2",
+    "microsoft-agents-hosting-aiohttp>=1.9,<2",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+exclude = ["vendor", "agents/vendor"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]

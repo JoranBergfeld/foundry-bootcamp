@@ -1,0 +1,102 @@
+---
+article_id: POL-DEX-001
+version: 1
+title: Version-aware export limits, execution and download handling
+product_area: data_export
+applies_to_versions: Version-specific; see each section
+status: current
+---
+
+# Version-aware export limits, execution and download handling
+
+Synthetic workshop policy for the fictional bootcamp product. This is not a
+Microsoft product limit or a real customer contract. Use KB-DEX-005 and the
+KB-DEX-006 version matching the customer's actual product version.
+
+## Establish the version before recommending a format
+
+Ask for the product version and whether the customer uses web, desktop or API.
+Do not interpret a KB article's publication date or revision number as the
+customer's product version. KB-DEX-006 v1 applies to versions 3.0-4.1 even though
+it is archived. KB-DEX-006 v2 and KB-DEX-005 apply to version 4.2 and later.
+Do not apply current features or larger limits to version 4.1.
+
+## Limits for version 4.2 and later
+
+Both row count and file size must satisfy the selected format's limits.
+
+| Format | Maximum rows per file | Maximum file size |
+|---|---|---|
+| CSV | 5,000,000 | 2 GB |
+| Excel (.xlsx) | 1,000,000 | 500 MB |
+| JSON | 2,000,000 | 1 GB |
+| Parquet | 20,000,000 | 5 GB |
+
+A file exactly at a stated limit is within that limit, provided the other limit
+also passes. Wide text columns can exceed a size limit before a row limit is
+reached. Parquet is supported from version 4.2; it is not a remedy for version 4.1.
+
+## Execution and completion
+
+Exports of up to and including 250,000 rows run directly, with a 30-minute time
+limit. Exports above 250,000 rows run in the background, with a four-hour time
+limit. Follow progress in Data > Exports > History. A background job being
+accepted is not evidence that the export completed.
+
+For the v2 API, create an export with POST /v2/exports, retain the returned ID,
+and inspect GET /v2/exports/{id}. Download only after status is completed.
+The export.completed and export.failed events can replace polling when the
+customer already has an authorized webhook integration.
+
+Opening a link before completion can produce a partial file. Check actual
+history status, row count and error code before claiming a successful export.
+Never repeatedly retry a failing export without understanding its failure.
+
+## Splitting and calculations
+
+Version 4.2 and later supports Advanced > Split output, by month or by a chosen
+row count. Every part must satisfy both format limits. Use ceiling rounding
+for the number of files: divide total rows by a valid rows-per-file value and
+round upward. Do not use a row-based calculation to ignore a file-size limit.
+
+For example, 12,000,000 rows split into CSV files of at most 5,000,000 rows
+requires at least three files by row count. More files may be needed because
+of file size. State the size assumption rather than inventing a compression
+ratio or exact number of bytes per row.
+
+## Download expiry and destinations
+
+Download links remain valid for 72 hours after completion. Compute expiry
+from the completion timestamp, not request submission, and use the stated
+time zone. If the link has expired, run the export again; the assistant cannot
+extend a link or promise that an expired link will work.
+
+Email attachments are limited to 25 MB; larger exports use a download link.
+Supported destinations include SharePoint, Azure Blob Storage and Amazon S3
+when the customer's approved connection has write permission. Do not request
+that a customer paste credentials into chat or disable destination security.
+Files delivered to a destination follow that destination's storage rules.
+
+## Legacy versions 3.0-4.1 and the v1 API
+
+CSV, Excel and JSON each have a 1,000,000-row limit. Exports run directly and
+must finish within 30 minutes. There is no Parquet, background execution or
+automatic split-output feature in these versions.
+
+Reduce the date range or columns and split manually into non-overlapping
+filtered exports below the limit. Keep the browser/desktop connection active.
+Do not imply that switching between legacy formats increases the row limit.
+The deprecated /v1/export API also has its 1,000,000-row direct-export limit.
+
+## Failure investigation and escalation
+
+EXP-1001 indicates timeout; check the version-specific time limit and workload.
+EXP-1004 indicates a row or size limit breach. EXP-2002 indicates changed data
+structure; inspect the scheduled column selection. EXP-3001 indicates denied
+destination access; verify the approved connection rather than broadening access.
+EXP-3007 indicates destination capacity/quota. Record the export ID for support.
+
+An export question is not automatically urgent, including on weekends.
+Determine actual business impact, available workarounds and security/data risk
+using the support policy. Never label every time-sensitive export as an urgent
+security or organization-wide outage.

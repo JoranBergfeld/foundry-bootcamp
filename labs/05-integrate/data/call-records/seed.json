@@ -1,0 +1,282 @@
+[
+  {
+    "customer_id": "demo-alex", "call_id": "CALL-1001",
+    "title": "Export incomplete on version 1",
+    "description": "Synthetic customer reported an incomplete CSV export on product version 1. Support checked the archived export limits.",
+    "status": "closed", "resolution": "Split the export into smaller date ranges using the version-1 policy.",
+    "created_at": "2026-09-14T09:00:00+00:00", "updated_at": "2026-09-14T11:30:00+00:00"
+  },
+  {
+    "customer_id": "demo-alex", "call_id": "CALL-1002",
+    "title": "MFA recovery after replacing phone",
+    "description": "Synthetic customer replaced a phone and could no longer complete MFA. No credentials were collected.",
+    "status": "resolved", "resolution": "Followed the administrator-assisted MFA recovery procedure in KB-LOG-002.",
+    "created_at": "2026-10-06T13:00:00+00:00", "updated_at": "2026-10-06T14:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-alex", "call_id": "CALL-1003",
+    "title": "Scheduled export fails after upgrade",
+    "description": "Synthetic customer is now on version 2 and a scheduled export fails. The archived version-1 limit must not be reused.",
+    "status": "open", "resolution": "",
+    "created_at": "2026-11-20T10:00:00+00:00", "updated_at": "2026-11-20T10:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-sam", "call_id": "CALL-2001",
+    "title": "Invoice after seat change",
+    "description": "Synthetic customer asked why the invoice changed after adding seats midway through the billing period.",
+    "status": "closed", "resolution": "Explained the prorated seat charge using KB-BIL-003; no refund was promised.",
+    "created_at": "2026-10-12T08:00:00+00:00", "updated_at": "2026-10-12T10:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-sam", "call_id": "CALL-2002",
+    "title": "Weekend coverage question",
+    "description": "Synthetic customer asked about support availability on Saturday.",
+    "status": "resolved", "resolution": "Provided the documented weekend coverage and escalation policy.",
+    "created_at": "2026-11-07T12:00:00+00:00", "updated_at": "2026-11-07T12:30:00+00:00"
+  },
+  {
+    "customer_id": "demo-robin", "call_id": "CALL-3001",
+    "title": "API rate-limit responses",
+    "description": "Synthetic integration received HTTP 429 during a batch synchronization. API tokens were not stored.",
+    "status": "in_progress", "resolution": "Investigating retry-after handling and exponential backoff using KB-API-009.",
+    "created_at": "2026-11-18T15:00:00+00:00", "updated_at": "2026-11-19T09:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-robin", "call_id": "CALL-3002",
+    "title": "Webhook delivery retry",
+    "description": "Synthetic customer reported missing webhook notifications after a temporary receiver outage.",
+    "status": "closed", "resolution": "Checked delivery logs and receiver responses using KB-API-010.",
+    "created_at": "2026-09-23T14:00:00+00:00", "updated_at": "2026-09-24T08:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-sam", "call_id": "CALL-2003",
+    "title": "Dashboard timeout",
+    "description": "Synthetic customer reported a slow dashboard with a large time range.",
+    "status": "open", "resolution": "",
+    "created_at": "2026-11-25T09:00:00+00:00", "updated_at": "2026-11-25T09:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-sam", "call_id": "CALL-2004",
+    "title": "Feature request for a new report format",
+    "description": "Synthetic customer wants a new output format while the existing export works as documented.",
+    "status": "resolved", "resolution": "Explained search, voting and submission through Help > Feature requests using KB-GEN-015; no release date was promised.",
+    "created_at": "2026-11-26T10:00:00+00:00", "updated_at": "2026-11-26T11:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-robin", "call_id": "CALL-3003",
+    "title": "OAuth token expires during synchronization",
+    "description": "Synthetic integration reports API-4011 after running for about an hour on product 4.2. No tokens are included.",
+    "status": "resolved", "resolution": "Configured token renewal following KB-API-009 and confirmed a successful synthetic synchronization.",
+    "created_at": "2026-11-21T08:00:00+00:00", "updated_at": "2026-11-21T10:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-robin", "call_id": "CALL-3004",
+    "title": "Webhook signing verification failure",
+    "description": "Synthetic receiver returns WHK-401 after parsing and reserializing the JSON payload before signature verification.",
+    "status": "in_progress", "resolution": "Reviewing raw-body HMAC verification with KB-API-010; successful delivery is not yet confirmed.",
+    "created_at": "2026-11-24T13:00:00+00:00", "updated_at": "2026-11-25T09:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-robin", "call_id": "CALL-3005",
+    "title": "Integration scope missing after role change",
+    "description": "Synthetic customer sees API-4031 on an export endpoint after changing integration permissions.",
+    "status": "open", "resolution": "",
+    "created_at": "2026-11-27T14:00:00+00:00", "updated_at": "2026-11-27T14:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-jensen", "call_id": "CALL-4001",
+    "title": "Standard weekend sign-in outage",
+    "description": "Synthetic Standard-plan organisation reported that all users could not sign in on a Sunday after an SSO change.",
+    "status": "resolved", "resolution": "Documented urgent on-call routing using POL-SUP-001 and KB-LOG-002. The synthetic customer later confirmed restoration by its administrator.",
+    "created_at": "2026-11-22T09:00:00+00:00", "updated_at": "2026-11-23T08:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-jensen", "call_id": "CALL-4002",
+    "title": "Dashboard query timeout",
+    "description": "Synthetic product-4.2 dashboard shows DSH-408 with an all-time date range and several slow visuals.",
+    "status": "in_progress", "resolution": "Reviewing narrower filters and simpler visual queries using KB-ANA-007; customer confirmation is pending.",
+    "created_at": "2026-11-24T09:30:00+00:00", "updated_at": "2026-11-25T10:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-jensen", "call_id": "CALL-4003",
+    "title": "Invoice still shows previous plan",
+    "description": "Synthetic customer downgraded midway through the billing period and asked why the invoice still shows the previous plan.",
+    "status": "closed", "resolution": "Explained next-period downgrade timing and invoice period using KB-BIL-003 and KB-BIL-004; no account changes or refund were performed.",
+    "created_at": "2026-10-28T11:00:00+00:00", "updated_at": "2026-10-28T12:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-jensen", "call_id": "CALL-4004",
+    "title": "Push notifications stopped after reinstall",
+    "description": "Synthetic Android app 4.2 reports NOT-210 after reinstalling. In-app notifications still appear.",
+    "status": "open", "resolution": "",
+    "created_at": "2026-11-27T08:00:00+00:00", "updated_at": "2026-11-27T08:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-mathieu", "call_id": "CALL-5001",
+    "title": "Legacy export procedure on product 4.1",
+    "description": "Synthetic customer on product 4.1 asked whether the current Parquet and automatic-splitting instructions apply.",
+    "status": "resolved", "resolution": "Used archived KB-DEX-006 v1 for product 3.0-4.1 and explained manual filtered batches; current 4.2 features were not assumed.",
+    "created_at": "2026-10-20T09:00:00+00:00", "updated_at": "2026-10-20T10:30:00+00:00"
+  },
+  {
+    "customer_id": "demo-mathieu", "call_id": "CALL-5002",
+    "title": "MFA recovery without backup codes",
+    "description": "Synthetic product-4.2 customer replaced a phone and sees LOG-202 without saved backup codes.",
+    "status": "in_progress", "resolution": "Explained identity-verified administrator recovery using KB-LOG-002; recovery has not been confirmed and no codes were collected.",
+    "created_at": "2026-11-25T12:00:00+00:00", "updated_at": "2026-11-26T09:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-mathieu", "call_id": "CALL-5003",
+    "title": "Viewer access without public dashboard link",
+    "description": "Synthetic customer wants a colleague to view a 4.2 dashboard but the administrator disabled public links.",
+    "status": "closed", "resolution": "Explained sharing to an explicit user or group as Viewer using KB-ANA-008; no public access or permission change was performed.",
+    "created_at": "2026-11-12T14:00:00+00:00", "updated_at": "2026-11-12T15:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-mathieu", "call_id": "CALL-5004",
+    "title": "Webhook handler delays acknowledgment",
+    "description": "Synthetic product-4.2 receiver downloads export files before replying and reports WHK-504.",
+    "status": "open", "resolution": "",
+    "created_at": "2026-11-28T08:30:00+00:00", "updated_at": "2026-11-28T08:30:00+00:00"
+  },
+  {
+    "customer_id": "demo-taylor", "call_id": "CALL-6001",
+    "title": "Account locked after password attempts",
+    "description": "Synthetic customer sees LOG-102 after repeated failed attempts; only one user is affected and no compromise is suspected.",
+    "status": "resolved", "resolution": "Followed KB-LOG-001 lockout guidance; synthetic customer confirmed access after the unlock interval.",
+    "created_at": "2026-11-03T08:00:00+00:00", "updated_at": "2026-11-03T09:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-taylor", "call_id": "CALL-6002",
+    "title": "Payment retry shows two bank entries",
+    "description": "Synthetic customer sees a pending bank entry and a completed payment after a retry. No payment-card details were supplied.",
+    "status": "closed", "resolution": "Explained completed-charge versus temporary-hold distinctions from KB-BIL-003; did not promise or issue a refund.",
+    "created_at": "2026-11-10T13:00:00+00:00", "updated_at": "2026-11-10T14:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-taylor", "call_id": "CALL-6003",
+    "title": "Mobile sync blocked by work-profile policy",
+    "description": "Synthetic Android app 4.2 in a managed work profile reports MOB-777 and cannot sync in the background.",
+    "status": "in_progress", "resolution": "Requested authorised IT review using KB-MOB-011; no policy bypass or destructive storage clearing was recommended.",
+    "created_at": "2026-11-24T10:00:00+00:00", "updated_at": "2026-11-25T10:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-taylor", "call_id": "CALL-6004",
+    "title": "Scheduled export fails with manual workaround",
+    "description": "Synthetic Standard-plan customer on product 4.2 reports a failed scheduled export while manual export works.",
+    "status": "open", "resolution": "",
+    "created_at": "2026-11-27T09:00:00+00:00", "updated_at": "2026-11-27T09:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-jordan", "call_id": "CALL-7001",
+    "title": "Suspected sign-in compromise",
+    "description": "Synthetic Standard-plan customer reported an unrecognised device sign-in on a weekend; no credentials or identifying device details are stored.",
+    "status": "in_progress", "resolution": "Explained urgent security routing using KB-SEC-013 and POL-INC-001; administrator investigation is pending, not confirmed resolved.",
+    "created_at": "2026-11-28T09:00:00+00:00", "updated_at": "2026-11-28T10:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-jordan", "call_id": "CALL-7002",
+    "title": "API request throttling",
+    "description": "Synthetic product-4.2 integration received API-4291 when scheduled jobs started together.",
+    "status": "resolved", "resolution": "Applied Retry-After handling and staggered jobs using KB-API-009; a subsequent synthetic run completed.",
+    "created_at": "2026-11-16T15:00:00+00:00", "updated_at": "2026-11-17T09:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-jordan", "call_id": "CALL-7003",
+    "title": "Export download link expired",
+    "description": "Synthetic product-4.2 export was completed Friday at 09:00 UTC and the customer attempted download Tuesday at 09:00 UTC.",
+    "status": "closed", "resolution": "Explained the 96-hour elapsed interval versus 72-hour validity using KB-DEX-005; customer was advised to run a new export.",
+    "created_at": "2026-11-17T09:00:00+00:00", "updated_at": "2026-11-17T10:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-jordan", "call_id": "CALL-7004",
+    "title": "Notification email suppressed",
+    "description": "Synthetic customer sees NOT-120 after a full mailbox rejected earlier notification messages.",
+    "status": "open", "resolution": "",
+    "created_at": "2026-11-26T13:00:00+00:00", "updated_at": "2026-11-26T13:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-casey", "call_id": "CALL-8001",
+    "title": "Seat limit blocks colleague invitation",
+    "description": "Synthetic customer sees BIL-401 when adding a colleague and asks whether a whole-plan upgrade is required.",
+    "status": "resolved", "resolution": "Explained seat management and prorated additions from KB-BIL-004; no subscription mutation was performed.",
+    "created_at": "2026-11-05T11:00:00+00:00", "updated_at": "2026-11-05T12:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-casey", "call_id": "CALL-8002",
+    "title": "Dashboard filters change other viewers",
+    "description": "Synthetic product-4.2 customer asks whether an unlocked filter selection is saved for everyone.",
+    "status": "closed", "resolution": "Explained session-specific viewer filters and personal duplication using KB-ANA-008.",
+    "created_at": "2026-11-13T10:00:00+00:00", "updated_at": "2026-11-13T11:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-casey", "call_id": "CALL-8003",
+    "title": "Export size unknown for Parquet",
+    "description": "Synthetic product-4.2 customer needs a single 15-million-row export but has not estimated the final file size.",
+    "status": "in_progress", "resolution": "Confirmed conditional row compatibility from KB-DEX-005; waiting for size evidence before confirming the 5 GB constraint.",
+    "created_at": "2026-11-23T14:00:00+00:00", "updated_at": "2026-11-24T09:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-casey", "call_id": "CALL-8004",
+    "title": "General troubleshooting evidence request",
+    "description": "Synthetic team reports simultaneous product-4.2 symptoms without exact error codes or confirmed incident status.",
+    "status": "open", "resolution": "",
+    "created_at": "2026-11-27T15:00:00+00:00", "updated_at": "2026-11-27T15:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-morgan", "call_id": "CALL-9001",
+    "title": "Mandatory security notification setting",
+    "description": "Synthetic customer asks why the security notification toggle is locked on product 4.2.",
+    "status": "resolved", "resolution": "Explained administrator-enforced mandatory notifications using KB-NOT-012; no setting was weakened.",
+    "created_at": "2026-11-06T09:00:00+00:00", "updated_at": "2026-11-06T10:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-morgan", "call_id": "CALL-9002",
+    "title": "Refund timing and original payment method",
+    "description": "Synthetic customer reports a recently approved refund and asks for a guaranteed next-day transfer to another payment method.",
+    "status": "closed", "resolution": "Explained original-method and 5-10 business-day guidance from KB-BIL-003; payment state and exact arrival were not independently verified.",
+    "created_at": "2026-11-11T12:00:00+00:00", "updated_at": "2026-11-11T13:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-morgan", "call_id": "CALL-9003",
+    "title": "Mobile cache versus offline dashboard data",
+    "description": "Synthetic Android customer on app 4.2 asks whether clearing all storage is safe while investigating a crash.",
+    "status": "in_progress", "resolution": "Explained cache versus storage and offline-dashboard loss using KB-MOB-011; awaiting the customer's diagnostic reference.",
+    "created_at": "2026-11-24T08:00:00+00:00", "updated_at": "2026-11-25T08:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-morgan", "call_id": "CALL-9004",
+    "title": "Question about publishing ticket history",
+    "description": "Synthetic customer asks to upload support-call history and golden answers into the shared product knowledge base.",
+    "status": "open", "resolution": "",
+    "created_at": "2026-11-28T11:00:00+00:00", "updated_at": "2026-11-28T11:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-riley", "call_id": "CALL-10001",
+    "title": "SSO certificate expiry",
+    "description": "Synthetic product-4.2 customer sees LOG-303 after the identity-provider signing certificate expired.",
+    "status": "resolved", "resolution": "Authorised administrator followed KB-LOG-002 certificate guidance and the synthetic customer confirmed sign-in.",
+    "created_at": "2026-11-09T08:00:00+00:00", "updated_at": "2026-11-09T10:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-riley", "call_id": "CALL-10002",
+    "title": "Disabled webhook missed export events",
+    "description": "Synthetic product-4.2 customer reports WHK-410 and asks whether re-enabling replays all missed events.",
+    "status": "closed", "resolution": "Explained repair, enable/test and export-history reconciliation using KB-API-010; automatic replay was not promised.",
+    "created_at": "2026-11-19T13:00:00+00:00", "updated_at": "2026-11-20T09:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-riley", "call_id": "CALL-10003",
+    "title": "Dashboard feature enhancement proposal",
+    "description": "Synthetic customer wants a new chart type while existing product-4.2 visuals work as documented.",
+    "status": "open", "resolution": "",
+    "created_at": "2026-11-26T10:00:00+00:00", "updated_at": "2026-11-26T10:00:00+00:00"
+  },
+  {
+    "customer_id": "demo-riley", "call_id": "CALL-10004",
+    "title": "Current export exceeds file-size limit",
+    "description": "Synthetic product-4.2 Parquet estimate is 15 million rows and 6 GB, within the row limit but above the single-file size limit.",
+    "status": "in_progress", "resolution": "Reviewed both constraints and conditional splitting using KB-DEX-005; actual output size remains to be confirmed.",
+    "created_at": "2026-11-27T11:00:00+00:00", "updated_at": "2026-11-28T09:00:00+00:00"
+  }
+]
