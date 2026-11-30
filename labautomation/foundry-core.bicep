@@ -23,6 +23,9 @@ param existingFoundryAccountNames array
 @description('Provision the integrated lab5 project and support-call dependencies. Organizers may explicitly skip it.')
 param enableLab5 bool = true
 
+@description('Provision the lab4 dev and test projects for the hosted-agent release loop. Organizers may explicitly skip it.')
+param enableLab4 bool = true
+
 @description('Existing Function tags, preserved by the hook when reconciling lab5.')
 param existingFunctionAppTags object = {}
 
@@ -50,6 +53,7 @@ var storageName = 'st${uniqueString(resourceGroup().id)}'
 var logsName = 'log-${uniqueString(resourceGroup().id)}'
 var insightsName = 'appi-${uniqueString(resourceGroup().id)}'
 var lab5FunctionName = 'lab5-support-calls-${suffix}'
+var lab4Environments = ['dev', 'test']
 // Azure AI User is now displayed as Foundry User; the built-in role ID is unchanged.
 var azureAiUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '53ca6127-db72-4b80-b1b0-d745d6d5456d')
 var monitoringMetricsPublisherRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '3913510d-42f4-4e42-8a64-420c390055eb')
@@ -159,6 +163,7 @@ resource chat 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
   dependsOn: [
     project
     lab5Project
+    lab4Projects
   ]
 }
 
@@ -959,6 +964,69 @@ resource lab5Telemetry 'Microsoft.CognitiveServices/accounts/projects/connection
   }
 }
 
+// Lab 4 release loop: separate dev and test projects that share the account's bootcamp-chat deployment.
+// Projects are created one at a time because the provider rejects concurrent updates on the parent account.
+@batchSize(1)
+resource lab4Projects 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = [for environment in lab4Environments: if (enableLab4) {
+  parent: account
+  name: 'lab4-${environment}'
+  location: location
+  identity: { type: 'SystemAssigned' }
+  properties: {
+    displayName: 'Lab 4 - Deploy it (${environment})'
+    description: 'Hosted-agent ${environment} environment for the deploy, validate, promote and roll back release loop.'
+  }
+  dependsOn: [project, lab5Project]
+}]
+
+// The hosted agent runs as the project identity and calls the shared chat deployment on the account.
+resource lab4ProjectFoundryAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for (environment, i) in lab4Environments: if (enableLab4) {
+  name: guid(account.id, lab4Projects[i].id, azureAiUserRoleId)
+  scope: account
+  properties: {
+    roleDefinitionId: azureAiUserRoleId
+    principalId: lab4Projects[i].identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}]
+
+resource lab4ProjectTelemetryAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for (environment, i) in lab4Environments: if (enableLab4) {
+  name: guid(insights.id, lab4Projects[i].id, monitoringMetricsPublisherRoleId)
+  scope: insights
+  properties: {
+    roleDefinitionId: monitoringMetricsPublisherRoleId
+    principalId: lab4Projects[i].identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}]
+
+resource lab4ProjectTraceReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for (environment, i) in lab4Environments: if (enableLab4) {
+  name: guid(insights.id, lab4Projects[i].id, monitoringReaderRoleId)
+  scope: insights
+  properties: {
+    roleDefinitionId: monitoringReaderRoleId
+    principalId: lab4Projects[i].identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}]
+
+resource lab4Telemetry 'Microsoft.CognitiveServices/accounts/projects/connections@2025-10-01-preview' = [for (environment, i) in lab4Environments: if (enableLab4) {
+  parent: lab4Projects[i]
+  name: 'lab4-${environment}-telemetry'
+  properties: {
+    category: 'AppInsights'
+    authType: 'ProjectManagedIdentity'
+    audience: 'https://monitor.azure.com/'
+    target: insights.id
+    isSharedToAll: true
+    metadata: {
+      ApiType: 'Azure'
+      ResourceId: insights.id
+      ApplicationInsightsConnectionString: insights.properties.ConnectionString
+    }
+  }
+}]
+
 resource lab5KnowledgeConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-10-01-preview' = if (enableLab5) {
   parent: lab5Project
   name: 'lab5-support-knowledge'
@@ -980,6 +1048,10 @@ output Lab5FunctionAppResourceId string = enableLab5 ? lab5Function!.id : ''
 output Lab5CallsMcpEndpoint string = enableLab5 ? 'https://${lab5Function!.properties.defaultHostName}/runtime/webhooks/mcp' : ''
 output Lab5KnowledgeMcpEndpoint string = enableLab5 ? lab5KnowledgeConnection!.properties.target : ''
 output Lab5GuardrailResourceId string = enableLab5 ? lab5Guardrail!.id : ''
+output Lab4DevProjectEndpoint string = enableLab4 ? uri(account.properties.endpoints['AI Foundry API'], 'api/projects/lab4-dev') : ''
+output Lab4DevProjectResourceId string = enableLab4 ? lab4Projects[0].id : ''
+output Lab4TestProjectEndpoint string = enableLab4 ? uri(account.properties.endpoints['AI Foundry API'], 'api/projects/lab4-test') : ''
+output Lab4TestProjectResourceId string = enableLab4 ? lab4Projects[1].id : ''
 output FoundryAccountName string = account.name
 output StorageAccountResourceId string = storage.id
 output FoundryProjectEndpoint string = uri(account.properties.endpoints['AI Foundry API'], 'api/projects/${project.name}')

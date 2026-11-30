@@ -55,6 +55,10 @@ $followAlong
             'knowledge/KB-DEX-005_exporting-data-formats-limits-and-scheduling.md', 'optional/foundry-evals.yml') {
             Write-PackFile $root "labs/03-evaluate/$file" 'Lab asset'
         }
+        foreach ($file in 'lab.ps1', 'azure.yaml', '.agentignore', 'evals/simple_evals.tsv', 'src/demo_agent/main.py',
+            'src/demo_agent/requirements.txt', 'src/demo_agent/pyproject.toml') {
+            Write-PackFile $root "labs/04-deploy/$file" 'Lab asset'
+        }
         $root
     }
 

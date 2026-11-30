@@ -94,6 +94,15 @@ $requiredParticipantFiles = [ordered]@{
         'labs/03-evaluate/knowledge/KB-DEX-005_exporting-data-formats-limits-and-scheduling.md'
         'labs/03-evaluate/optional/foundry-evals.yml'
     )
+    '04' = @(
+        'labs/04-deploy/lab.ps1'
+        'labs/04-deploy/azure.yaml'
+        'labs/04-deploy/.agentignore'
+        'labs/04-deploy/evals/simple_evals.tsv'
+        'labs/04-deploy/src/demo_agent/main.py'
+        'labs/04-deploy/src/demo_agent/requirements.txt'
+        'labs/04-deploy/src/demo_agent/pyproject.toml'
+    )
 }
 foreach ($n in $requiredParticipantFiles.Keys) {
     $requiredParticipantFiles[$n] | Where-Object { $_ -notin $studentZip } |

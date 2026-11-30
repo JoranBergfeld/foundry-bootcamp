@@ -54,6 +54,26 @@ The public, nonsecret lab5 endpoints and generated index names are returned
 alongside the original platform credentials. Copy them to
 `labs/05-integrate/.env` using its example file; never add MCP keys.
 
+Lab4 is also included by default. Provisioning prepares only the starting
+state of the release loop; participants deploy, activate and roll back
+themselves:
+
+| Provisioned by the hook | Deployed by participants during the lab |
+|---|---|
+| Projects `lab4-dev` and `lab4-test` on Sir Prompts-a-Lot, both using `bootcamp-chat` (no extra model deployment) | azd environments `deploy-it-dev` and `deploy-it-test` in their workstation copy |
+| Connections `lab4-<env>-telemetry` (AppInsights, project managed identity) | Candidate hosted-agent versions (`candidate-release`) |
+| Project identities: Azure AI User on the account, Monitoring Metrics Publisher and Monitoring Reader on Application Insights | Portal activation, rollback and log monitoring |
+| Hosted agents `demo-agent-dev` and `demo-agent-test`, baseline version (`baseline-release`) active | |
+
+`lab4/agent` is the provisioning copy of the participant agent in
+`labs/04-deploy` (MicroHack stages only `labautomation`); a test keeps them
+byte-identical. `lab4/provision-lab4.ps1` lists each agent's versions. If one
+exists, it reports the lowest as the baseline and changes nothing, so
+participant versions and routing survive reruns. Otherwise it copies the
+agent to a temp directory, runs `azd deploy` there and waits until the new
+version is active. Each deploy runs a remote container build. Set
+`BOOTCAMP_SKIP_LAB4=true` to skip this; existing lab4 resources are kept.
+
 The core deployment assigns two built-in **Azure Policies at resource-group
 scope**, using the following settings:
 
@@ -370,6 +390,8 @@ idempotent):
 | Provisioner | Search Service Contributor, Search Index Data Reader | Search | Create the indexer and verify queries |
 | Provisioner | Foundry User | Primary Foundry account | Upload evaluation files and create dataset, toolbox and prompt-agent versions |
 | Foundry project MI | Storage Blob Data Contributor | Storage | Read the private golden dataset and create File Search backing blobs |
+| `lab4-dev` and `lab4-test` project MIs | Azure AI User | Primary Foundry account | Hosted agents call `bootcamp-chat` |
+| `lab4-dev` and `lab4-test` project MIs | Monitoring Metrics Publisher, Monitoring Reader | Application Insights | Trace ingestion and `azd ai agent monitor` |
 
 If the provisioner is also a supplied participant, its participant roles
 already cover these operations and duplicate role assignments are avoided.
@@ -641,7 +663,8 @@ supported way to recover an environment.
 
 Only after complete successful deployment, baseline verification and evaluation
 asset verification, the hook emits twenty-one separate
-`HackboxCredential` **hashtables**, each with `name` and `value`:
+`HackboxCredential` **hashtables** (twenty-nine with lab4 enabled), each with
+`name` and `value`:
 
 | Name | Value |
 |---|---|
@@ -666,6 +689,13 @@ asset verification, the hook emits twenty-one separate
 | `EvalsToolboxVersion` | Prepared immutable toolbox version |
 | `EvalsAgentName` | `bootcamp-support-agent` |
 | `EvalsAgentVersion` | Prepared baseline version, not necessarily the latest participant version |
+| `Lab4DevProjectEndpoint`, `Lab4TestProjectEndpoint` | `lab4-dev` and `lab4-test` Foundry API project URLs |
+| `Lab4DevProjectResourceId`, `Lab4TestProjectResourceId` | ARM IDs of those projects, used to configure azd |
+| `Lab4DevAgentName`, `Lab4TestAgentName` | `demo-agent-dev`, `demo-agent-test` |
+| `Lab4DevBaselineVersion`, `Lab4TestBaselineVersion` | Provisioned baseline version, the participants' rollback target |
+
+When lab4 is enabled, the eight lab4 values are added (lab5 adds its own
+values as described above).
 
 `FoundryProjectResourceId` is an internal ARM output used by the hook to resolve
 project isolation and configure the toolbox connection; it is not published

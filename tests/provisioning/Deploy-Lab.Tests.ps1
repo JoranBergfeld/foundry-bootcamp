@@ -28,7 +28,7 @@ BeforeAll {
             $TemplateParameterObject, $DeploymentNamePrefix)
     }
     function Get-CompiledCore {
-        param([switch]$IncludeLab5)
+        param([switch]$IncludeLab5, [switch]$IncludeLab4)
         $compiled = Join-Path $TestDrive "core-$([guid]::NewGuid()).json"
         & az bicep build --file (Join-Path $PSScriptRoot '..\..\labautomation\foundry-core.bicep') --outfile $compiled --only-show-errors
         if ($LASTEXITCODE -ne 0) { throw 'Bicep compilation failed' }
@@ -36,6 +36,9 @@ BeforeAll {
         $arm = $text | ConvertFrom-Json -AsHashtable
         if (-not $IncludeLab5) {
             $arm.resources = @($arm.resources | Where-Object { $_['condition'] -notmatch "parameters\('enableLab5'\)" })
+        }
+        if (-not $IncludeLab4) {
+            $arm.resources = @($arm.resources | Where-Object { $_['condition'] -notmatch "parameters\('enableLab4'\)" })
         }
         @{ Text = $text; Arm = $arm }
     }
@@ -212,6 +215,8 @@ Describe 'MicroHack Foundry provisioning hook' {
         $script:PreviousOptIn = $env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING
         $script:PreviousSkipLab5 = $env:BOOTCAMP_SKIP_LAB5
         $env:BOOTCAMP_SKIP_LAB5 = 'true'
+        $script:PreviousSkipLab4 = $env:BOOTCAMP_SKIP_LAB4
+        $env:BOOTCAMP_SKIP_LAB4 = 'true'
         $env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING = 'true'
         $script:Inputs = @{
             DeploymentType = 'resourcegroup'
@@ -310,6 +315,7 @@ Describe 'MicroHack Foundry provisioning hook' {
     AfterEach {
         $env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING = $script:PreviousOptIn
         $env:BOOTCAMP_SKIP_LAB5 = $script:PreviousSkipLab5
+        $env:BOOTCAMP_SKIP_LAB4 = $script:PreviousSkipLab4
         Remove-Variable -Name ProvisioningTestDataPlane -Scope Global -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath Function:\global:azd -ErrorAction SilentlyContinue
     }
@@ -387,6 +393,90 @@ $global:Lab5ProvisionCount++
         } finally {
             Remove-Variable Lab5ProvisionCount -Scope Global
         }
+    }
+
+    It 'provisions the lab4 baseline once and publishes its participant values' {
+        $env:BOOTCAMP_SKIP_LAB4 = $null
+        function global:azd {}
+        $staged = Join-Path $TestDrive 'single-lab4'
+        Copy-Item (Join-Path $PSScriptRoot '..\..\labautomation') $staged -Recurse
+        $global:Lab4ProvisionInputs = @()
+        Set-Content (Join-Path $staged 'lab4\provision-lab4.ps1') @'
+param($Outputs, $SubscriptionId, $ResourceGroupName)
+$global:Lab4ProvisionInputs += $Outputs
+@{
+    Lab4DevProjectEndpoint = $Outputs.Lab4DevProjectEndpoint; Lab4DevProjectResourceId = $Outputs.Lab4DevProjectResourceId
+    Lab4DevAgentName = 'demo-agent-dev'; Lab4DevBaselineVersion = '1'
+    Lab4TestProjectEndpoint = $Outputs.Lab4TestProjectEndpoint; Lab4TestProjectResourceId = $Outputs.Lab4TestProjectResourceId
+    Lab4TestAgentName = 'demo-agent-test'; Lab4TestBaselineVersion = '1'
+}
+'@
+        Mock Invoke-MhhDeploymentWithRegionFallback {
+            @{
+                Success = $true; LocationUsed = 'region-first'
+                Outputs = @{
+                    FoundryProjectEndpoint = 'https://foundry.example/api/projects/bootcamp'
+                    FoundryProjectResourceId = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/bootcamp'
+                    ChatDeploymentName = 'bootcamp-chat'; JudgeDeploymentName = 'bootcamp-judge'
+                    EmbeddingDeploymentName = 'bootcamp-embedding'
+                    SecondaryFoundryProjectEndpoint = 'https://foundry-alt.example/api/projects/bootcamp'
+                    SecondaryChatDeploymentName = 'bootcamp-chat-nano'
+                    McpServerUrl = 'https://mcp.example/mcp'; McpConnectionName = 'bootcamp-date-time'
+                    SearchEndpoint = 'https://srch.example.search.windows.net'
+                    StorageAccountName = 'stexample'; StorageBaselineContainerName = 'baseline'
+                    FoundryAccountName = 'foundry'
+                    Lab4DevProjectEndpoint = 'https://foundry.example/api/projects/lab4-dev'
+                    Lab4DevProjectResourceId = '/lab4-dev'
+                    Lab4TestProjectEndpoint = 'https://foundry.example/api/projects/lab4-test'
+                    Lab4TestProjectResourceId = '/lab4-test'
+                }
+            }
+        }
+        try {
+            $credentials = @(& (Join-Path $staged 'deploy-lab.ps1') @script:Inputs)
+            $global:Lab4ProvisionInputs.Count | Should -Be 1
+            $global:Lab4ProvisionInputs[0].Region | Should -Be 'region-first'
+            Should -Invoke Invoke-MhhDeploymentWithRegionFallback -Times 1 -Exactly -ParameterFilter {
+                $TemplateParameterObject.enableLab4 -eq $true
+            }
+            foreach ($pair in @(@('Lab4DevAgentName', 'demo-agent-dev'), @('Lab4TestBaselineVersion', '1'),
+                @('Lab4TestProjectEndpoint', 'https://foundry.example/api/projects/lab4-test'))) {
+                ($credentials | Where-Object { $_.HackboxCredential.name -eq $pair[0] }).HackboxCredential.value |
+                    Should -Be $pair[1]
+            }
+        } finally {
+            Remove-Variable Lab4ProvisionInputs -Scope Global
+        }
+    }
+
+    It 'keeps the provisioning copy of the lab4 agent identical to the participant lab' {
+        $participant = Join-Path $PSScriptRoot '..\..\labs\04-deploy'
+        $provisioning = Join-Path $PSScriptRoot '..\..\labautomation\lab4\agent'
+        $files = @(Get-ChildItem $provisioning -Recurse -File -Force |
+            ForEach-Object { [IO.Path]::GetRelativePath($provisioning, $_.FullName) })
+        $files | Sort-Object | Should -Be (@('azure.yaml', '.agentignore', 'src/demo_agent/main.py',
+            'src/demo_agent/requirements.txt', 'src/demo_agent/pyproject.toml', 'src/demo_agent/.azdignore') |
+            ForEach-Object { $_.Replace('/', [IO.Path]::DirectorySeparatorChar) } | Sort-Object)
+        foreach ($file in $files) {
+            (Get-FileHash (Join-Path $provisioning $file)).Hash |
+                Should -Be (Get-FileHash (Join-Path $participant $file)).Hash -Because $file
+        }
+    }
+
+    It 'adds two lab4 projects that reuse the shared chat deployment' {
+        $compiled = Get-CompiledCore -IncludeLab4
+        $arm = $compiled.Arm
+        $projects = @($arm.resources | Where-Object {
+            $_.type -eq 'Microsoft.CognitiveServices/accounts/projects' -and $_['condition'] -match 'enableLab4'
+        })
+        $projects.Count | Should -Be 1
+        $projects[0].copy.count | Should -Match 'lab4Environments'
+        @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/deployments').Count |
+            Should -Be @((Get-CompiledCore).Arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/deployments').Count
+        foreach ($output in 'Lab4DevProjectEndpoint', 'Lab4DevProjectResourceId', 'Lab4TestProjectEndpoint', 'Lab4TestProjectResourceId') {
+            $arm.outputs.Keys | Should -Contain $output
+        }
+        $compiled.Text | Should -Not -Match 'Lab4[A-Za-z]*ConnectionString'
     }
 
     It 'adds lab5 without duplicating shared services or model deployments' {
@@ -1325,7 +1415,7 @@ $global:Lab5ProvisionCount++
         }
         ($account.name | Select-Object -Unique).Count | Should -Be 2
         $project = @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/projects')
-        $project.Count | Should -Be 3
+        $project.Count | Should -Be 4
         foreach ($item in $project) { $item.identity.type | Should -Be 'SystemAssigned' }
         @($project | Where-Object { $_.properties.displayName -eq 'Sir Prompts-a-Lot' }).Count | Should -Be 1
         @($project | Where-Object { $_.properties.displayName -eq 'Count Tokenstein' }).Count | Should -Be 1
