@@ -17,8 +17,15 @@ It adds project `lab5` to Sir Prompts-a-Lot, `lab5-support-agent` and
 existing Storage, Search and monitoring. It adds `bootcamp-chat-test`, OpenAI
 `gpt-6.1-terra` version `2026-10-26`, only for `lab5-support-agent-copilot`.
 The standard support agent stays on `bootcamp-chat`; no extra account is
-created. Register `Microsoft.Web`, provide authenticated Azure CLI and azd
-with the Foundry extensions, and check regional Flex quota before allocation.
+created. Register `Microsoft.Web`, provide authenticated Azure CLI, and check
+regional Flex quota before allocation. The MicroHack runner image has no azd, so
+`azd-bootstrap.ps1` installs pinned azd 1.40.0 (SHA-256 verified from its GitHub
+release) and the `azure.ai.agents`, `azure.ai.projects`, `azure.ai.skills` and
+`azure.ai.toolboxes` extensions into a per-run temp directory. That azd uses the
+platform's lab-isolated Azure CLI login (`auth.useAzCliAuth`), so the runner
+needs outbound HTTPS to GitHub releases and the azd extension registry. An azd
+already on `PATH`, such as an organizer's, is used unchanged and must have its
+own login and those extensions.
 The Function uses managed identity for shared Storage and a system-key-protected
 MCP endpoint. The key stays in its Foundry connection, never in hook outputs.
 The lab5 project identity needs Storage Blob Data Contributor on the shared
