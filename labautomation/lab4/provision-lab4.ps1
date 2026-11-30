@@ -71,6 +71,7 @@ function Wait-Lab4Version([string]$Endpoint, [string]$AgentName, [string]$Versio
 function Deploy-Lab4Baseline([hashtable]$Environment) {
     $existing = Get-Lab4Baseline $Environment.Endpoint $Environment.AgentName
     if ($existing) {
+        $null = Wait-Lab4Version $Environment.Endpoint $Environment.AgentName ([string]$existing.version)
         Write-Host "Lab4 $($Environment.Name): '$($Environment.AgentName)' already exists; baseline version $($existing.version) is kept."
         return [string]$existing.version
     }
