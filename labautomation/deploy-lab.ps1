@@ -13,7 +13,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-. (Join-Path $PSScriptRoot 'govern-names.ps1')
 
 $regions = @($PreferredLocation | ForEach-Object { $_ -split ',' } |
     ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
@@ -22,6 +21,15 @@ if ($regions.Count -eq 0) {
 }
 if ($AllowedEntraUserIds.Count -eq 0 -or @($AllowedEntraUserIds | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
     throw 'AllowedEntraUserIds must contain the participant Entra object IDs.'
+}
+$enableLab5 = $env:BOOTCAMP_SKIP_LAB5 -cne 'true'
+if ($enableLab5) {
+    $null = Get-Command az -ErrorAction Stop
+    if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'dataset\lab5-assets-v1.zip') -PathType Leaf)) {
+        throw 'The packaged lab5 dataset is missing. No resources were changed.'
+    }
+    . (Join-Path $PSScriptRoot 'azd-bootstrap.ps1')
+    Initialize-BootcampAzd
 }
 if ($DeploymentType -eq 'subscription') {
     $stableHash = Get-MhhStableHash ($AllowedEntraUserIds | Sort-Object -Unique) -Length 24
@@ -88,7 +96,11 @@ $existingFoundryAccountNames = @($resources | Where-Object {
 })
 $existingStorageAccountTags = @{}
 $existingSearchServiceSkus = @{}
+$existingFunctionAppTags = @{}
 foreach ($resource in $resources) {
+    if ($resource.ResourceType -eq 'Microsoft.Web/sites') {
+        $existingFunctionAppTags[$resource.Name] = $(if ($null -ne $resource.Tags) { $resource.Tags } else { @{} })
+    }
     if ($resource.ResourceType -eq 'Microsoft.Search/searchServices') {
         if ([string]::IsNullOrWhiteSpace($resource.Name)) {
             throw 'Search service inventory contains a resource without a name.'
@@ -118,6 +130,8 @@ $parameters = @{
     existingStorageAccountTags = $existingStorageAccountTags
     existingSearchServiceSkus = $existingSearchServiceSkus
     existingFoundryAccountNames = $existingFoundryAccountNames
+    enableLab5 = $enableLab5
+    existingFunctionAppTags = $existingFunctionAppTags
 }
 
 # The MicroHack helper can delete the entire RG on recycle, including same-region retries.
@@ -203,6 +217,11 @@ $requiredOutputs = @(
     'SecondaryFoundryProjectEndpoint', 'SecondaryChatDeploymentName', 'McpServerUrl', 'McpConnectionName'
     'JudgeDeploymentName', 'FoundryProjectResourceId'
 )
+if ($enableLab5) {
+    $requiredOutputs += @('Lab5ProjectEndpoint', 'Lab5ProjectResourceId', 'Lab5FunctionAppName',
+        'Lab5FunctionAppResourceId', 'Lab5CallsMcpEndpoint', 'Lab5KnowledgeMcpEndpoint',
+        'FoundryAccountName', 'StorageAccountResourceId', 'Lab5CopilotChatDeploymentName')
+}
 foreach ($key in $requiredOutputs) {
     if (-not $coreDeployment.Outputs.ContainsKey($key) -or [string]::IsNullOrWhiteSpace($coreDeployment.Outputs[$key])) {
         throw "Foundry core deployment is missing required output '$key'. No credentials were published."
@@ -222,6 +241,10 @@ if ([string]::IsNullOrWhiteSpace($baselineIndexName)) {
     throw 'Baseline indexing did not return an index name. No credentials were published.'
 }
 
+& (Join-Path $PSScriptRoot 'provision-articles.ps1') `
+    -StorageAccountName $coreDeployment.Outputs.StorageAccountName `
+    -ContainerName $coreDeployment.Outputs.StorageBaselineContainerName
+
 $evals = & (Join-Path $PSScriptRoot 'provision-evals.ps1') `
     -ProjectEndpoint $coreDeployment.Outputs.FoundryProjectEndpoint `
     -ProjectResourceId $coreDeployment.Outputs.FoundryProjectResourceId `
@@ -233,6 +256,25 @@ foreach ($key in @('EvalsDatasetName', 'EvalsDatasetVersion', 'EvalsVectorStoreI
     'EvalsToolboxVersion', 'EvalsAgentName', 'EvalsAgentVersion')) {
     if (-not $evals.ContainsKey($key) -or [string]::IsNullOrWhiteSpace($evals[$key])) {
         throw "Evaluation provisioning is missing '$key'. No credentials were published."
+    }
+}
+
+$lab5Values = @{}
+if ($enableLab5) {
+    $lab5Outputs = $coreDeployment.Outputs.Clone()
+    $lab5Outputs.Region = $coreDeployment.LocationUsed
+    $lab5Values = & (Join-Path $PSScriptRoot 'lab5\provision-lab5.ps1') `
+        -Outputs $lab5Outputs -SubscriptionId $SubscriptionId -ResourceGroupName $ResourceGroupName
+    if ($lab5Values -isnot [hashtable]) { throw 'Lab5 provisioning returned no verified outputs. No credentials were published.' }
+    foreach ($key in @('Lab5SupportAgentName', 'Lab5SupportAgentVersion', 'Lab5CopilotAgentName',
+        'Lab5CopilotAgentVersion', 'Lab5CopilotChatDeploymentName', 'Lab5ToolboxName', 'Lab5ToolboxVersion',
+        'Lab5ToolboxMcpEndpoint', 'Lab5KbIndexName', 'Lab5PolicyIndexName',
+        'Lab5FunctionAppName', 'Lab5KnowledgeMcpEndpoint', 'Lab5CallsMcpEndpoint',
+        'Lab5SupportEvaluationId', 'Lab5SupportEvaluationRuleId',
+        'Lab5CopilotEvaluationStatus', 'Lab5EvaluationJudgeDeploymentName')) {
+        if (-not $lab5Values.ContainsKey($key) -or [string]::IsNullOrWhiteSpace($lab5Values[$key])) {
+            throw "Lab5 provisioning is missing '$key'. No credentials were published."
+        }
     }
 }
 
@@ -253,20 +295,18 @@ $credentialValues = [ordered]@{
     BaselineIndexName = $baselineIndexName
 }
 foreach ($key in $evals.Keys) { $credentialValues[$key] = $evals[$key] }
-# Lab 06 projects live in the event-wide hub (global-event-deploy.ps1), named after the participant's lab user, such
-# as hr-labuser-0015. This hook derives the same names, without calling the hub subscription, and a failed lookup
-# only leaves out these two values.
-$governIds = @($AllowedEntraUserIds | ForEach-Object { $_.Trim().ToLowerInvariant() } | Select-Object -Unique)
-if ($governIds.Count -eq 1) {
-    try {
-        $governProjects = (Resolve-GovernParticipant -ObjectId $governIds[0]).Projects
-        $credentialValues['GovernHrProjectName'] = $governProjects.hr
-        $credentialValues['GovernEngineeringProjectName'] = $governProjects.engineering
-    } catch {
-        Write-Warning "Lab 06 project names were not published: $($_.Exception.Message)"
-    }
-} else {
-    Write-Warning 'Lab 06 project names are published only for single-participant environments.'
+foreach ($key in $lab5Values.Keys) { $credentialValues[$key] = $lab5Values[$key] }
+# Lab 06 connects the dev (primary) and prod (secondary) bootcamp projects to the governance hub that
+# shared-deploy-lab.ps1 deploys once per subscription. It only reads the hub, and can't fail this hook: anything that
+# fails, including a hub that isn't ready, only leaves out the Lab 06 values.
+try {
+    $governValues = & (Join-Path $PSScriptRoot 'provision-govern.ps1') -SubscriptionId $SubscriptionId `
+        -ResourceGroupName $ResourceGroupName -DevProjectResourceId $coreDeployment.Outputs.FoundryProjectResourceId `
+        -ProdProjectEndpoint $coreDeployment.Outputs.SecondaryFoundryProjectEndpoint
+    if ($governValues -isnot [Collections.IDictionary]) { throw 'it returned no dashboard values.' }
+    foreach ($key in $governValues.Keys) { $credentialValues[$key] = $governValues[$key] }
+} catch {
+    Write-Warning "Lab 06 (Govern it): the dev and prod projects were not connected to the governance hub: $($_.Exception.Message) Labs 01-05 are unaffected."
 }
 foreach ($name in $credentialValues.Keys) {
     @{ HackboxCredential = @{ name = $name; value = $credentialValues[$name] } }

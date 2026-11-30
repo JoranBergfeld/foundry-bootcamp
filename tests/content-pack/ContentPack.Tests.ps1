@@ -24,6 +24,7 @@ BeforeAll {
             contentPreparation = @{ studentZipExclusions = @('docs', 'AGENTS.md', 'GLOSSARY.md', 'tests') }
         } | ConvertTo-Json -Depth 5)
         foreach ($lab in $script:Labs) {
+            $followAlong = if ($lab.FollowAlongHeading) { $lab.FollowAlongHeading } else { '## Follow-along (40-45 minutes)' }
             Write-PackFile $root "challenges/challenge-$($lab.N).md" "# Challenge $($lab.N): $($lab.Name)`n`n[Lab guide](../labs/$($lab.Dir)/README.md)"
             Write-PackFile $root "walkthrough/solution-$($lab.N).md" "# Solution $($lab.N): $($lab.Name)`n`nFollow the participant [lab guide](../labs/$($lab.Dir)/README.md)."
             Write-PackFile $root "labs/$($lab.Dir)/README.md" @"
@@ -33,7 +34,7 @@ BeforeAll {
 
 - Access to the participant environment.
 
-## Follow-along (40-45 minutes)
+$followAlong
 
 1. Step.
 
@@ -108,6 +109,17 @@ Describe 'Content pack structural check' {
         (Get-Content $guide -Raw) -replace '## Troubleshooting', '## Help' | Set-Content $guide
 
         Invoke-Check $root | Should -Contain "Lab 03 (Evaluate it): labs/03-evaluate/README.md is missing section '## Troubleshooting'"
+    }
+
+    It 'requires the configured Lab 05 heading without changing other labs durations' {
+        $root = New-ValidPack
+        $guide = Join-Path $root 'labs/05-integrate/README.md'
+        (Get-Content $guide -Raw) -replace '## Follow-along \(55-60 minutes, plus background job time\)',
+            '## Follow-along (40-45 minutes)' | Set-Content $guide
+
+        Invoke-Check $root | Should -Be @(
+            "Lab 05 (Integrate it): labs/05-integrate/README.md is missing section '## Follow-along (55-60 minutes, plus background job time)'"
+        )
     }
 
     It 'reports a lab guide whose first section is not prerequisites' {

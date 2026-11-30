@@ -1,19 +1,19 @@
 <#
 .SYNOPSIS
-Deploys the event-wide governance hub for Lab 06 (Govern it).
+Deploys the governance hub of one subscription for Lab 06 (Govern it).
 .DESCRIPTION
-MicroHack runs this opt-in hook once per event, in the event's lowest-GUID subscription, with
-the object IDs of every event participant, before any shared or per-participant hook. It builds
-the platform team's hub (Azure AI Gateway, central Foundry models and guardrail, a synthetic HR
-MCP server) and one HR and one Engineering spoke project per participant. Participants get Reader
-on the hub and on their spoke account, and Foundry User on their own two projects only.
-A failure here stops the whole event's deployment, so the hook probes regions, models and quota
-before it deploys anything, never deletes resources, and converges on rerun.
+Only shared-deploy-lab.ps1 runs this script: once per subscription, before any deploy-lab.ps1, with the object IDs of
+every participant in the subscription. It builds the platform team's hub: Azure AI Gateway, central Foundry models
+behind a standard and a production guardrail, the platform project, a synthetic support cases MCP server and
+monitoring. Participants get Reader on the hub resource group only. deploy-lab.ps1 later connects each participant's
+dev and prod projects, once this script has tagged the hub ready. The script probes regions, models and quota before
+it deploys anything, never deletes resources and converges on rerun. It throws on any failure, which
+shared-deploy-lab.ps1 turns into a warning, so Lab 06 can never stop Labs 01-05 from deploying.
 #>
 param(
-    [Parameter(Mandatory=$true)] [string]$SubscriptionId,
-    [Parameter(Mandatory=$true)] [string[]]$PreferredLocation = @(),
-    [Parameter(Mandatory=$false)] [string[]]$AllowedEntraUserIds = @()
+    [string]$SubscriptionId,
+    [string[]]$PreferredLocation = @(),
+    [string[]]$AllowedEntraUserIds = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,6 +31,7 @@ $readerRoleId = 'acdd72a7-3385-48ef-bd42-f606fba81ae7'
 $metricsPublisherRoleId = '3913510d-42f4-4e42-8a64-420c390055eb'
 $cognitiveApi = '2025-06-01'
 $catalog = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'govern-catalog.json') -Raw | ConvertFrom-Json -AsHashtable
+$pii = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'govern-pii.json') -Raw | ConvertFrom-Json -AsHashtable
 
 $regions = @($PreferredLocation | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLowerInvariant() } |
     Where-Object { $_ } | Select-Object -Unique)
@@ -40,7 +41,7 @@ if ($regions.Count -eq 0) {
 $participantIds = @($AllowedEntraUserIds | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
     ForEach-Object { ConvertTo-GovernObjectId $_ } | Select-Object -Unique)
 if ($participantIds.Count -eq 0) {
-    throw 'AllowedEntraUserIds must contain the Entra object IDs of the event participants.'
+    throw 'AllowedEntraUserIds must contain the Entra object IDs of the participants in this subscription.'
 }
 
 Update-MhhToken | Out-Null
@@ -49,22 +50,6 @@ if (-not $context -or $context.Subscription.Id -ne $SubscriptionId) {
     throw 'The authenticated subscription must match SubscriptionId. MicroHack must supply the authenticated context.'
 }
 
-# Team projects are named after each participant's lab user (hr-labuser-0015), so every name must resolve, and be
-# unique, before anything is deployed. deploy-lab.ps1 derives the same names for its own participant.
-$participants = [ordered]@{}
-foreach ($id in $participantIds) {
-    try {
-        $participants[$id] = Resolve-GovernParticipant -ObjectId $id
-    } catch {
-        throw "The lab user name of participant $id could not be resolved, so their Govern it project names can't be derived: $($_.Exception.Message)"
-    }
-}
-$clashes = @($participants.Values | Group-Object { @($_.Projects.Values) -join ', ' } | Where-Object Count -gt 1 | ForEach-Object {
-    "$($_.Name) for $(($_.Group | ForEach-Object { "$($_.LabUserName) ($($_.ObjectId))" }) -join ' and ')"
-})
-if ($clashes.Count -gt 0) {
-    throw "Every participant needs their own Govern it projects, but these lab users would share them: $($clashes -join '; '). Give them distinct lab user names."
-}
 $names = Get-GovernHubName -SubscriptionId $SubscriptionId
 $stamp = [DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
 
@@ -165,7 +150,7 @@ function Get-GovernCapacityPlan([string]$Region, [hashtable]$ExistingCapacities)
     }
     $capacities = [ordered]@{}
     foreach ($model in $catalog.models) {
-        $desired = [Math]::Min($model.maximumCapacity, [Math]::Max($model.minimumCapacity, $model.capacityPerParticipant * $participants.Count))
+        $desired = [Math]::Min($model.maximumCapacity, [Math]::Max($model.minimumCapacity, $model.capacityPerParticipant * $participantIds.Count))
         $existing = if ($ExistingCapacities.ContainsKey($model.deployment)) { [int]$ExistingCapacities[$model.deployment] } else { 0 }
         $usage = if ($null -ne $usages) { $usages["OpenAI.GlobalStandard.$($model.model)"] } else { $null }
         if ($null -eq $usage) {
@@ -178,7 +163,7 @@ function Get-GovernCapacityPlan([string]$Region, [hashtable]$ExistingCapacities)
             return @{ Sufficient = $false; Reason = "$($model.model) has quota for $capacity of at least $($model.minimumCapacity) capacity units" }
         }
         if ($capacity -lt $desired) {
-            Write-Warning "$($model.model) in '$Region' gets $capacity capacity units instead of $desired for $($participants.Count) participants; request more GlobalStandard quota for heavy use."
+            Write-Warning "$($model.model) in '$Region' gets $capacity capacity units instead of $desired for $($participantIds.Count) participants; request more GlobalStandard quota for heavy use."
         }
         $capacities[$model.deployment] = [int]$capacity
     }
@@ -356,7 +341,7 @@ function Connect-GovernTelemetry([hashtable]$Hub) {
     }
 }
 
-Write-GovernProgress "Preparing the Govern it hub for $($participants.Count) participants in subscription $SubscriptionId..."
+Write-GovernProgress "Preparing the Govern it hub for $($participantIds.Count) participants in subscription $SubscriptionId..."
 Register-GovernResourceProvider
 $gatewayRegions = @(Get-GovernGatewayRegion)
 
@@ -365,7 +350,7 @@ $existingCapacities = @{}
 $candidates = $regions
 $placed = $null
 if ($hubGroup) {
-    # Hub resources never move: the gateway URL is in every spoke connection. A group that an earlier failed run
+    # Hub resources never move: the gateway URL is in every dev and prod connection. A group that an earlier failed run
     # left empty doesn't pin the region, because a resource group's location is only metadata.
     $placed = @(Get-AzResource -ResourceGroupName $names.HubResourceGroupName |
         Where-Object { $_.Location -and $_.Location -ne 'global' } |
@@ -413,12 +398,15 @@ if (-not $selection) {
 }
 Write-GovernProgress "Govern it hub region: $($selection.Region)."
 
-Invoke-GovernDeletedAccountPurge -AccountNames (@($names.HubAccountName) + @(0..($GovernMaxSpokeAccounts - 1) | ForEach-Object {
-    Get-GovernSpokeAccountName -Suffix $names.Suffix -Index $_
-}))
+Invoke-GovernDeletedAccountPurge -AccountNames @($names.HubAccountName)
 
+# Until this run finishes, deploy-lab.ps1 leaves participants' projects unconnected rather than connect them to a hub
+# that is only partly deployed.
 if (-not $hubGroup) {
-    $null = New-AzResourceGroup -Name $names.HubResourceGroupName -Location $selection.Region -Tag @{ workload = 'govern-it' }
+    $hubGroup = New-AzResourceGroup -Name $names.HubResourceGroupName -Location $selection.Region `
+        -Tag @{ workload = 'govern-it'; $names.StateTag = 'deploying' }
+} else {
+    $null = Update-AzTag -ResourceId $hubGroup.ResourceId -Tag @{ $names.StateTag = 'deploying' } -Operation Merge
 }
 $hubScope = "/subscriptions/$SubscriptionId/resourceGroups/$($names.HubResourceGroupName)"
 # Reader grants that already exist, ours or anyone's, are left alone so a rerun can't collide with them.
@@ -429,12 +417,12 @@ $existingReaders = @(Get-AzRoleAssignment -Scope $hubScope | Where-Object {
 # ("Unable to serialize secure string value"). The template's @secure() parameter keeps it out of deployment
 # history and outputs, and the hook never writes it out.
 try {
-    $hrToolsKey = New-MhhStablePassword -Purpose 'govern-hr-tools-gateway' -Length 32
+    $supportCasesKey = New-MhhStablePassword -Purpose 'govern-support-cases-gateway' -Length 32
 } catch {
-    Write-Warning 'A stable HR tools key is unavailable; this run uses a new random key for the gateway and the backend.'
+    Write-Warning 'A stable support cases key is unavailable; this run uses a new random key for the gateway and the backend.'
     $keyBytes = [byte[]]::new(24)
     [Security.Cryptography.RandomNumberGenerator]::Fill($keyBytes)
-    $hrToolsKey = [Convert]::ToHexString($keyBytes)
+    $supportCasesKey = [Convert]::ToHexString($keyBytes)
 }
 $hubParameters = @{
     location = $selection.Region
@@ -443,93 +431,48 @@ $hubParameters = @{
     logAnalyticsName = $names.LogAnalyticsName
     appInsightsName = $names.AppInsightsName
     containerEnvironmentName = $names.ContainerEnvironmentName
-    hrToolsAppName = $names.HrToolsAppName
-    readerObjectIds = @($participants.Keys | Where-Object { $_ -notin $existingReaders })
+    supportCasesAppName = $names.SupportCasesAppName
+    readerObjectIds = @($participantIds | Where-Object { $_ -notin $existingReaders })
     capacities = $selection.Capacities
-    hrToolsGatewayKey = $hrToolsKey
+    supportCasesGatewayKey = $supportCasesKey
 }
 # Preflight rejects a guardrail that references a blocklist that doesn't exist yet, even when the same deployment
 # creates the blocklist first. Until the blocklist exists, the hub deploys once without the reference, then again
-# with it. Once it exists (404 covers a missing account or resource group too), one deployment converges.
-$blocklistPath = "$hubScope/providers/Microsoft.CognitiveServices/accounts/$($names.HubAccountName)/raiBlocklists/govern-pii-patterns?api-version=$cognitiveApi"
-$blocklistReady = [int](Invoke-GovernArm -Path $blocklistPath -AcceptStatus 404).StatusCode -eq 200
+# with it. Once it exists (404 covers a missing account or resource group too), one deployment converges. With the
+# PII guardrail switched off in govern-pii.json, the hub deploys once, without the blocklist.
+$blocklistReady = $false
+if ($pii.enabled) {
+    $blocklistPath = "$hubScope/providers/Microsoft.CognitiveServices/accounts/$($names.HubAccountName)/raiBlocklists/$($pii.blocklistName)?api-version=$cognitiveApi"
+    $blocklistReady = [int](Invoke-GovernArm -Path $blocklistPath -AcceptStatus 404).StatusCode -eq 200
+}
 $hubParameters.attachPiiBlocklist = $blocklistReady
 $hub = Invoke-GovernDeployment -ResourceGroupName $names.HubResourceGroupName -Name "govern-hub-$stamp" `
     -TemplateFile (Join-Path $PSScriptRoot 'govern-hub.bicep') -TimeoutMinutes 90 -Parameters $hubParameters
-if (-not $blocklistReady) {
-    Write-GovernProgress 'Attaching the PII blocklist to the central guardrail, now that the blocklist exists...'
+if ($pii.enabled -and -not $blocklistReady) {
+    Write-GovernProgress 'Attaching the PII blocklist to the production guardrail, now that the blocklist exists...'
     $attachParameters = $hubParameters.Clone()
     $attachParameters.attachPiiBlocklist = $true
     $hub = Invoke-GovernDeployment -ResourceGroupName $names.HubResourceGroupName -Name "govern-hub-$stamp-pii" `
         -TemplateFile (Join-Path $PSScriptRoot 'govern-hub.bicep') -TimeoutMinutes 90 -Parameters $attachParameters
 }
-foreach ($key in @('gatewayName', 'gatewayId', 'gatewayLocation', 'gatewayUrl', 'gatewayPrincipalId', 'hubAccountName', 'appInsightsId')) {
+foreach ($key in @('gatewayName', 'gatewayId', 'gatewayLocation', 'gatewayUrl', 'gatewayPrincipalId', 'hubAccountName',
+    'platformProjectName', 'appInsightsId')) {
     if (-not $hub.ContainsKey($key) -or [string]::IsNullOrWhiteSpace($hub[$key])) {
         throw "The Govern it hub deployment is missing output '$key'. No credentials were published."
     }
 }
 
-# The account count is fixed on first run and kept in a tag, so later runs never move a participant's projects.
-$spokesGroup = Get-AzResourceGroup | Where-Object { $_.ResourceGroupName -eq $names.SpokesResourceGroupName }
-$accountCount = 0
-if ($spokesGroup -and $spokesGroup.Tags -and $spokesGroup.Tags.ContainsKey('govern-spoke-accounts')) {
-    $null = [int]::TryParse("$($spokesGroup.Tags['govern-spoke-accounts'])", [ref]$accountCount)
-}
-if ($accountCount -lt 1 -or $accountCount -gt $GovernMaxSpokeAccounts) {
-    $accountCount = Get-GovernSpokeAccountCount $participants.Count
-    if ($spokesGroup) {
-        $indexes = @(Get-AzResource -ResourceGroupName $names.SpokesResourceGroupName | ForEach-Object {
-            if ($_.ResourceType -eq 'Microsoft.CognitiveServices/accounts' -and $_.Name -match "^govern-spoke-(\d{2})-$($names.Suffix)$") {
-                [int]$Matches[1]
-            }
-        })
-        if ($indexes.Count -gt 0) { $accountCount = ($indexes | Measure-Object -Maximum).Maximum + 1 }
-    }
-}
-if (-not $spokesGroup) {
-    $null = New-AzResourceGroup -Name $names.SpokesResourceGroupName -Location $selection.Region `
-        -Tag @{ workload = 'govern-it'; 'govern-spoke-accounts' = "$accountCount" }
-} elseif (-not $spokesGroup.Tags -or -not $spokesGroup.Tags.ContainsKey('govern-spoke-accounts') -or
-    $spokesGroup.Tags['govern-spoke-accounts'] -ne "$accountCount") {
-    $null = Update-AzTag -ResourceId $spokesGroup.ResourceId -Tag @{ 'govern-spoke-accounts' = "$accountCount" } -Operation Merge
-}
-
-$buckets = [Collections.Generic.List[object]]::new()
-for ($i = 0; $i -lt $accountCount; $i++) { $buckets.Add([Collections.Generic.List[object]]::new()) }
-foreach ($participant in $participants.Values) {
-    $buckets[[int]($participant.BucketSeed % $accountCount)].Add(@{
-        objectId = $participant.ObjectId
-        labUserName = $participant.LabUserName
-        projects = $participant.Projects
-    })
-}
-# 250 projects per Foundry resource: two per participant, with headroom for organizer demo projects.
-$largest = ($buckets | ForEach-Object { $_.Count } | Measure-Object -Maximum).Maximum
-if ($largest -gt 120) {
-    throw "A spoke account would hold $largest participants; at most 120 fit. Remove the 'govern-spoke-accounts' tag and the empty spoke resource group, or split the event."
-}
-$null = Invoke-GovernDeployment -ResourceGroupName $names.SpokesResourceGroupName -Name "govern-spokes-$stamp" `
-    -TemplateFile (Join-Path $PSScriptRoot 'govern-spokes.bicep') -TimeoutMinutes 240 -Parameters @{
-        location = $selection.Region
-        hubResourceGroupName = $names.HubResourceGroupName
-        gatewayName = $hub.gatewayName
-        gatewayId = $hub.gatewayId
-        gatewayUrl = $hub.gatewayUrl
-        gatewayLocation = $hub.gatewayLocation
-        accountNames = [object[]]@(for ($i = 0; $i -lt $accountCount; $i++) { Get-GovernSpokeAccountName -Suffix $names.Suffix -Index $i })
-        buckets = [object[]]@(foreach ($bucket in $buckets) { , [object[]]$bucket.ToArray() })
-    }
-
 if (Connect-GovernTelemetry -Hub $hub) { Write-GovernProgress 'The AI Gateway exports metrics, logs and traces to the hub Application Insights.' }
-Write-GovernProgress "Govern it hub ready: $($hub.gatewayName) with $($participants.Count) participants in $accountCount spoke accounts."
+$null = Update-AzTag -ResourceId $hubGroup.ResourceId -Tag @{ $names.StateTag = 'ready' } -Operation Merge
+Write-GovernProgress "Govern it hub ready: $($hub.gatewayName) for $($participantIds.Count) participants. deploy-lab.ps1 connects their dev and prod projects."
 
 $credentials = [ordered]@{
-    GovernGatewayName = @($hub.gatewayName, 'Lab 06: the event-wide Azure AI Gateway. Select it in the gateway switcher at https://ai.gateway.azure.com.')
-    GovernGatewayUrl = @($hub.gatewayUrl, 'Lab 06: runtime URL that your projects'' connections call. You never need a key.')
-    GovernHubSubscriptionId = @($SubscriptionId, 'Lab 06: subscription of the governance hub. You have Reader on its hub resource group.')
+    GovernGatewayName = @($hub.gatewayName, 'Lab 06: your subscription''s Azure AI Gateway. Select it in the gateway switcher at https://ai.gateway.azure.com.')
+    GovernGatewayUrl = @($hub.gatewayUrl, 'Lab 06: runtime URL that your dev and prod connections call. You never need a key.')
     GovernHubResourceGroup = @($names.HubResourceGroupName, 'Lab 06: the platform team''s hub resources, read-only for you.')
-    GovernCentralFoundryName = @($hub.hubAccountName, 'Lab 06: central Foundry account with the models and the guardrail behind the gateway.')
-    GovernRegion = @($selection.Region, 'Lab 06: region of the governance hub and the team projects.')
+    GovernCentralFoundryName = @($hub.hubAccountName, 'Lab 06: central Foundry account with the models, the guardrails and the platform project.')
+    GovernPlatformProject = @($hub.platformProjectName, 'Lab 06: the platform team''s project in GovernCentralFoundryName, with the full catalogue. Read-only for you.')
+    GovernRegion = @($selection.Region, 'Lab 06: region of the governance hub.')
 }
 foreach ($name in $credentials.Keys) {
     @{ HackboxCredential = @{ name = $name; value = $credentials[$name][0]; note = $credentials[$name][1] } }

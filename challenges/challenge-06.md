@@ -1,9 +1,9 @@
 # Challenge 06: Govern it
 
-Build an agent in your team's Foundry project from models and MCP tools that a
-central platform team governs through Azure AI Gateway, then trigger the
-central controls: personal-data blocking, a blocked tool, a restricted model, a
-spending limit and team-scoped access.
+Build a service desk agent in your dev project from models and MCP tools that a
+central platform team governs through Azure AI Gateway, then promote it to
+prod and compare the central controls: blocked tools, restricted models, a
+spending limit, environment-scoped access and blocked customer contact details.
 
 This lab is independent and does not require work from another lab. Download and
 extract the Student ZIP, then read the

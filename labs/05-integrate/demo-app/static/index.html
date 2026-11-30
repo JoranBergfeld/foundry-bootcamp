@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Support call | Agent demo</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/sources.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header><strong>Support call</strong><span>Foundry integration demo</span><span id="connection">Connecting...</span></header>
+  <main>
+    <aside>
+      <p class="eyebrow">SIMULATION</p>
+      <h1>Who is on the line?</h1>
+      <label for="caller">Demo caller</label>
+      <select id="caller" disabled></select>
+      <p id="caller-info">Selected by the operator; not identity verification.</p>
+      <label for="agent">Assisting agent</label>
+      <select id="agent" disabled></select>
+      <p id="agent-info"></p>
+      <button id="reset" type="button" disabled>New conversation</button>
+      <hr>
+      <h2>Try a question</h2>
+      <button class="example" data-prompt="Show previous support calls for the selected caller using the actual history tool. Include the call IDs and status exactly as returned. Do not change any records.">Real call history</button>
+      <button class="example" data-prompt="I have Standard support. It's Saturday and I see a sign-in I don't recognize. Could my account be compromised? Do I have to wait until Monday?">Suspicious sign-in</button>
+      <button class="example" data-prompt="I downgraded mid-month. Why does my invoice still show the old plan?">Billing after downgrade</button>
+      <p class="notice">All callers are synthetic. Real agent and tool calls, no mock answers. Write actions are never automatically approved.</p>
+      <a href="/privacy">Usage &amp; privacy</a>
+    </aside>
+    <section class="workspace" aria-label="Agent conversation">
+      <div class="workspace-title"><h2>Support during the call</h2><span id="active-caller"></span></div>
+      <div id="messages" role="log" aria-live="polite"><p class="empty">Select a caller and ask a question. Changing the caller or agent starts a new conversation.</p></div>
+      <p id="status" role="status"></p>
+      <form id="chat">
+        <label for="question" class="sr-only">Question for the agent</label>
+        <textarea id="question" rows="3" maxlength="4000" placeholder="What is the caller saying? How can the agent help?" required></textarea>
+        <button id="send" type="submit" disabled>Ask agent</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

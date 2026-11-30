@@ -4,77 +4,115 @@
       "deployment": "gpt-5-mini",
       "model": "gpt-5-mini",
       "version": "2025-08-07",
+      "guardrail": "standard",
       "capacityPerParticipant": 4,
       "minimumCapacity": 30,
       "maximumCapacity": 1000,
-      "description": "Default chat model, shared by general-chat, hr-chat and budget-chat."
+      "description": "Cheaper model behind dev-chat and budget-chat, with the standard guardrail."
     },
     {
       "deployment": "gpt-5.1",
       "model": "gpt-5.1",
       "version": "2025-11-13",
+      "guardrail": "production",
       "capacityPerParticipant": 2,
       "minimumCapacity": 20,
       "maximumCapacity": 500,
-      "description": "Engineering chat model behind eng-chat."
+      "description": "Production model behind prod-chat, with the production guardrail."
     },
     {
       "deployment": "gpt-5.4",
       "model": "gpt-5.4",
       "version": "2026-03-05",
+      "guardrail": "production",
       "capacityPerParticipant": 0,
       "minimumCapacity": 10,
       "maximumCapacity": 10,
-      "description": "Premium model behind premium-chat. No team is granted it."
+      "description": "Premium model behind premium-chat. Only the platform project may call it."
     }
   ],
   "aliases": [
     {
-      "name": "general-chat",
+      "name": "dev-chat",
       "backend": "gpt-5-mini",
-      "description": "Organization-wide chat model. Every team project may call it, with a per-project token limit and daily budget.",
+      "description": "Dev model: a cheaper model with a small token limit and a daily budget per project.",
       "tokensPerMinute": 20000,
-      "costLimit": { "id": "general-chat-daily", "amountUsd": "1", "period": "day" }
+      "costLimit": { "id": "dev-chat-daily", "amountUsd": "1", "period": "day" }
     },
     {
-      "name": "hr-chat",
-      "backend": "gpt-5-mini",
-      "description": "HR team model. Only HR projects hold AI Gateway Models User on this alias.",
-      "tokensPerMinute": 40000
-    },
-    {
-      "name": "eng-chat",
+      "name": "prod-chat",
       "backend": "gpt-5.1",
-      "description": "Engineering team model. Only Engineering projects hold AI Gateway Models User on this alias.",
+      "description": "Production support model behind the production guardrail, which blocks customer contact details in answers.",
       "tokensPerMinute": 40000
-    },
-    {
-      "name": "premium-chat",
-      "backend": "gpt-5.4",
-      "description": "Premium model, restricted by policy: no project is granted access, so every call returns 403.",
-      "tokensPerMinute": 5000
     },
     {
       "name": "budget-chat",
       "backend": "gpt-5-mini",
-      "description": "Spend-control demo. Each project gets a deliberately tiny hourly budget, then 403 LlmCostQuotaExceeded.",
+      "description": "Spend-control demo for dev: a deliberately tiny hourly budget per project, then 403 LlmCostQuotaExceeded.",
       "costLimit": { "id": "budget-chat-hourly", "amountUsd": "0.01", "period": "hour" }
-    }
-  ],
-  "teams": [
-    {
-      "id": "hr",
-      "displayName": "HR team",
-      "aliases": ["general-chat", "hr-chat", "budget-chat"],
-      "visibleAliases": ["general-chat", "hr-chat", "budget-chat", "premium-chat"],
-      "toolServers": ["learn", "hr-tools"]
     },
     {
-      "id": "engineering",
-      "displayName": "Engineering team",
-      "aliases": ["general-chat", "eng-chat", "budget-chat"],
-      "visibleAliases": ["general-chat", "eng-chat", "budget-chat", "premium-chat", "hr-chat"],
-      "toolServers": ["learn"]
+      "name": "premium-chat",
+      "backend": "gpt-5.4",
+      "description": "Premium model, restricted by policy: only the platform project holds a role on it, so dev and prod get 403.",
+      "tokensPerMinute": 5000
+    }
+  ],
+  "toolServers": [
+    {
+      "name": "learn",
+      "backend": "learn",
+      "displayName": "Microsoft Learn",
+      "description": "Microsoft Learn documentation search and fetch, an external server. Code samples are blocked centrally, and production doesn't get it.",
+      "allowList": ["learn_microsoft_docs_search", "learn_microsoft_docs_fetch", "learn_microsoft_code_sample_search"],
+      "blockList": ["*code_sample*"]
+    },
+    {
+      "name": "cases",
+      "backend": "support-cases",
+      "displayName": "Support cases (full catalogue)",
+      "description": "Every tool of the synthetic support cases system. Only the platform project uses it.",
+      "allowList": ["support_*"],
+      "blockList": []
+    },
+    {
+      "name": "cases-dev",
+      "backend": "support-cases",
+      "displayName": "Support cases (dev)",
+      "description": "The support tools for dev on synthetic data, including the contact lookup. The bulk contact export is blocked.",
+      "allowList": ["support_*"],
+      "blockList": ["support_export_contacts"]
+    },
+    {
+      "name": "cases-prod",
+      "backend": "support-cases",
+      "displayName": "Support cases (prod)",
+      "description": "Only the support tools approved for production: knowledge articles, the case list and case details. The contact lookup and the bulk export are blocked.",
+      "allowList": ["support_*"],
+      "blockList": ["support_get_case_contact", "support_export_contacts"]
+    }
+  ],
+  "environments": [
+    {
+      "id": "dev",
+      "displayName": "Dev",
+      "aliases": ["dev-chat", "budget-chat"],
+      "visibleAliases": ["dev-chat", "budget-chat", "prod-chat", "premium-chat"],
+      "toolServers": ["cases-dev", "learn"]
+    },
+    {
+      "id": "prod",
+      "displayName": "Prod",
+      "aliases": ["prod-chat"],
+      "visibleAliases": ["prod-chat", "premium-chat"],
+      "toolServers": ["cases-prod"]
+    },
+    {
+      "id": "platform",
+      "displayName": "Platform",
+      "aliases": ["dev-chat", "prod-chat", "budget-chat", "premium-chat"],
+      "visibleAliases": ["dev-chat", "prod-chat", "budget-chat", "premium-chat"],
+      "toolServers": ["cases", "learn"]
     }
   ]
 }

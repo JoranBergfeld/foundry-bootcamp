@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/MicroHack/refs/heads/main/lab-defaults-schema.json",
   "contentPreparation": {
-    "studentZipExclusions": ["AGENTS.md", "GLOSSARY.md", "docs", "tests", ".github"],
+    "studentZipExclusions": ["AGENTS.md", "GLOSSARY.md", "docs", "tests", ".github", ".azure", ".venv", ".ruff_cache"],
     "banners": {
       "solutions": {
         "download": false,
@@ -9,6 +9,6 @@
       }
     }
   },
-  "estimatedGlobalDeploymentDailyCostsUsd": 35.0,
+  "estimatedSharedDeploymentDailyCostsUsd": 20.0,
   "Quality": "Testing"
 }
