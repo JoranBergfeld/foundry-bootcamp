@@ -11,6 +11,140 @@ accounts/projects with deployed models, plus AI Search, Storage
 and Application Insights tracing (#16), plus the pre-indexed baseline dataset
 (#17) and prepared evaluation assets (#31).
 
+Lab5 is included by default in the same `foundry-core.bicep` deployment and hook.
+It adds project `lab5` to Sir Prompts-a-Lot, `lab5-support-agent` and
+`lab5-support-agent-copilot`, three version-pinned service-desk skills, and
+`lab5-support-calls-<suffix>` on Python 3.13 Flex Consumption. It reuses the
+existing Storage, Search and monitoring. It adds `bootcamp-chat-test`, OpenAI
+`gpt-6.1-terra` version `2026-10-26`, only for `lab5-support-agent-copilot`.
+The standard support agent stays on `bootcamp-chat`; no extra account is
+created. Register `Microsoft.Web`, provide authenticated Azure CLI and azd
+with the Foundry extensions, and check regional Flex quota before allocation.
+The Function uses managed identity for shared Storage and a system-key-protected
+MCP endpoint. The key stays in its Foundry connection, never in hook outputs.
+The lab5 project identity needs Storage Blob Data Contributor on the shared
+Storage account so Foundry can persist skill assets, matching the existing
+bootcamp project's backing-blob access.
+
+`dataset/lab5-assets-v1.zip` contains the supplied KB/policies, license and
+40 synthetic calls, excluding `support-call-tests.jsonl`. The hook uploads
+private blobs, prepares native knowledge sources and vector indexes, and seeds
+the shared `SupportCalls` Table through the Function. Support-call history and
+CRUD use only the `lab5-support-calls` MCP service and Table Storage, never a
+Search index. Reruns preserve existing Table records and reuse matching
+agent/skill versions and Function packages.
+New skill content requires an explicitly reviewed new version, not replacing v1.
+Read tools need no approval; create/update/delete always need approval.
+Native ingestion, retrieval, skills and Function use incur Azure charges.
+
+Set `BOOTCAMP_SKIP_LAB5=true` only for a deliberate core-only deployment.
+This skips lab5 provisioning; it does not delete existing lab5 resources.
+The public, nonsecret lab5 endpoints and generated index names are returned
+alongside the original platform credentials. Copy them to
+`labs/05-integrate/.env` using its example file; never add MCP keys.
+
+The core deployment assigns two built-in **Azure Policies at resource-group
+scope**, using the following settings:
+
+- **Foundry model deployments should meet eligibility requirements**:
+  `Deny`, no preview models, and only models distributed directly from Azure.
+- **Foundry model deployments should only use approved models**:
+  `Audit`, publishers `OpenAI` and `Mistral AI`, with no asset-ID exceptions.
+  Unapproved models are reported rather than blocked by this assignment.
+
+Use the publisher identifier **`OpenAI`**, not the `Open AI` label used in the
+reference assignment. The latter blocked the actual GPT deployments during
+testing. Microsoft's [model deployment policy guide](https://learn.microsoft.com/azure/foundry/how-to/model-deployment-policy)
+also uses `OpenAI`. The eligibility policy stays on `Deny`; the approved-model
+policy audits the unchanged publisher allowlist without adding exceptions.
+
+The stable assignment names are `foundry-model-eligibility` and
+`foundry-approved-models`. They are created before either Foundry account, reused
+on reruns, and apply even when lab5 is skipped. The deployment identity needs
+permission to assign Azure Policy (for example, Owner or Resource Policy
+Contributor); participant permissions are not expanded. These policies use
+`Microsoft.CognitiveServices.Data` mode. Allow for service-side propagation:
+assignment creation does not prove immediate enforcement, and existing deployed
+models are not disabled or replaced. After changing assignment parameters, allow
+at least **15 minutes** for propagation before retrying a policy-blocked
+deployment. Do not weaken the eligibility policy to work around the delay.
+
+After both agents are deployed, the hook enables **continuous evaluation** for
+`lab5-support-agent`. Its rule `lab5-support-agent-continuous` runs on `responseCompleted`, with
+**coherence** and **fluency** using the existing `bootcamp-judge` deployment.
+It samples **100%** of matching responses, capped at **2 evaluation runs per
+hour**. These judge calls incur model charges. The lab5 project
+identity's existing account-scoped Foundry User role provides model access.
+
+Evaluation setup always runs, independently of `BOOTCAMP_VERIFY_LAB5`.
+Deployment checks judge availability, the evaluator catalogue, ownership,
+criteria and enabled rule readback; a missing or mismatched rule fails the hook.
+Unchanged reruns reuse the evaluation IDs. A changed judge or criteria creates
+a new evaluation and preserves historical results; participant-owned rules are
+never overwritten. The hook returns `Lab5SupportEvaluationId`,
+`Lab5SupportEvaluationRuleId`, `Lab5CopilotEvaluationStatus` and
+`Lab5EvaluationJudgeDeploymentName`.
+Generate fresh traffic after deployment to populate scores; configuration
+readback alone does not prove that a judge run completed successfully.
+
+The managed Copilot harness does **not support evaluation rules** in the current
+Foundry service. Deployment deliberately does not create one for
+`lab5-support-agent-copilot`; it reports
+`Lab5CopilotEvaluationStatus=NotSupportedManagedHarness`. Copilot traffic,
+conversations, traces, monitoring and cost views remain available. Missing
+Copilot quality scores are expected, not a judge failure or a missing deployment
+step. Neither the notebook nor the traffic script tries to bypass this limit.
+
+Standard lab5 deployment performs no live retrieval, MCP tool-schema, call-ID
+or skill-download smoke tests and does not wait for knowledge ingestion.
+Set `BOOTCAMP_VERIFY_LAB5=true` only when those slower checks are explicitly
+wanted. Azure deployment errors, Function remote-build failures, resource
+ownership and version-pin checks still stop provisioning. The Function packages
+the call seed and imports missing Table rows on first MCP use; existing rows
+are never replaced.
+
+Both lab5 agents attach two MCP services directly, in order: `support-calls`
+through `lab5-support-calls`, then `knowledge-base` through
+`lab5-support-knowledge`. No support toolbox is created or attached.
+Code Interpreter remains a separate arithmetic tool. Read tools require no
+approval; call creation, updates and deletion retain mandatory approval.
+The clock connection remains available but is not attached to either agent.
+
+The lab5 knowledge base uses `bootcamp-judge` (`gpt-5.4-nano`) for retrieval
+planning, separating those requests from the standard agent's `bootcamp-chat`
+and Copilot's `bootcamp-chat-test` deployments.
+Vector ingestion still uses `bootcamp-embedding` (`text-embedding-3-small`).
+Retrieval shares the judge deployment's quota with continuous evaluations;
+this change does not eliminate rate limits or increase model quota.
+New environments receive the direct tools. Reruns create matching new agent
+versions without deleting old versions, toolboxes or participant records.
+The hook also prepares the unused `support-toolbox`: knowledge, support-calls
+and date-time with their authenticated project connections and write approvals.
+It publishes/reuses the saved version and emits `Lab5ToolboxName`,
+`Lab5ToolboxVersion` and `Lab5ToolboxMcpEndpoint`, but neither agent attaches
+or invokes it.
+
+Both connected Foundry project identities (`bootcamp` and `lab5`) receive
+**Monitoring Reader** on the shared Application Insights resource, in addition
+to their existing **Monitoring Metrics Publisher** role. Publishing telemetry
+does not grant trace-reading access. Newly granted permissions can take a few
+minutes to propagate; no subscription-wide reader role or polling is added.
+
+All standard lab5 traffic, evaluation and optimization exercises target
+`lab5-support-agent`. Copilot consumes more tokens and is retained only for
+optional manual comparison; a separate 10000-TPM deployment isolates its quota,
+but does not guarantee that a Copilot turn fits that limit. The traffic script
+requires `-IncludeCopilot` to run its optional two-turn comparison.
+
+`customer-support-guardrail` blocks detected PII in lab5 agent output using the
+native protection controls and synchronous filtering. It is attached only to
+the two lab5 agents; shared model deployments and other agents keep their existing
+policies. Detection is probabilistic, not a guarantee against every possible
+PII disclosure. Verify enforcement with synthetic data before relying on it.
+The Copilot service also declares the policy in `azure.yaml` under
+`policies[].raiPolicyName`; the CLI does not preserve a JSON-only `rai_config`.
+Provisioning checks the actual policy and both published agent definitions.
+
 ## Operator prerequisites
 
 - MicroHack must authenticate its provisioner, set the subscription context and
@@ -47,8 +181,8 @@ and Application Insights tracing (#16), plus the pre-indexed baseline dataset
   before allocation; for example, Sweden Central supports all three Search features,
   while West Europe and North Europe do not currently offer Serverless. The hook
   does not silently substitute Basic when Serverless is unavailable.
-- Validate access, model availability, deployment type and quota for **all four deployments**
-  models in the actual event subscriptions and preferred regions before
+- Validate access, model availability, deployment type and quota for **all five
+  model deployments** when lab5 is enabled, in the actual event subscriptions and preferred regions before
   participant allocation. For each region, organizer read-only preflight can
   use `az cognitiveservices model list --location <region> --subscription <id>`
   and `az cognitiveservices usage list --location <region> --subscription <id>`.
@@ -82,6 +216,7 @@ The RG-scoped `foundry-core.bicep` declares these choices, using the stable
 | Secondary Foundry account | **Count Tokenstein**: `AIServices`, S0, `foundry-count-tokenstein-<RG-derived uniqueString>` |
 | Projects | `bootcamp`, one non-hub project per account, with matching display names; original lab project/endpoints retained |
 | Chat | Deployment `bootcamp-chat`; OpenAI `gpt-5.4-mini`, version `2026-03-17`; GlobalStandard; capacity **10** |
+| Optional lab5 Copilot chat | Deployment `bootcamp-chat-test`; OpenAI `gpt-6.1-terra`, version `2026-10-26`; GlobalStandard; capacity **10** (10000 TPM) |
 | Evaluation judge (primary) | Deployment `bootcamp-judge`; OpenAI `gpt-5.4-nano`, version `2026-03-17`; GlobalStandard; capacity **10** |
 | Embedding | Deployment `bootcamp-embedding`; OpenAI `text-embedding-3-small`, version `1`; GlobalStandard; capacity **10**; default **1536** dimensions |
 | Secondary chat | Deployment `bootcamp-chat-nano`; OpenAI `gpt-5.4-nano`, version `2026-03-17`; GlobalStandard; capacity **10** |
@@ -92,7 +227,8 @@ mapping, minimum/step size and subscription quota in the chosen regions.
 The original chat and embedding models were deployed in a Sweden Central MicroHack validation environment.
 This does not establish availability or quota in other subscriptions, regions
 or subsequent events. The new secondary model requires event-subscription preflight;
-reserve capacity for two accounts and four deployments per participant.
+reserve capacity for two accounts and five deployments per participant when
+lab5 is enabled (four when `BOOTCAMP_SKIP_LAB5=true`).
 Nano needs **20 capacity units per participant** across the primary judge and
 secondary chat deployments. The primary agent and judge are different models
 in the same account, so the evaluation wizard can select both; the existing
@@ -117,7 +253,7 @@ As checked on 2026-11-25, the Microsoft retirement schedule lists the chat model
 as GA through 2027-09-21 and the embedding model as GA through 2028-02-09.
 The secondary `gpt-5.4-nano` model is also GA with a listed retirement date of
 2027-09-21 in the [current retirement schedule](https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/model-retirement-schedule).
-All four deployments use `NoAutoUpgrade` to avoid unexpected version changes;
+All deployments use `NoAutoUpgrade` to avoid unexpected version changes;
 organizers must review lifecycle dates and update/revalidate before later
 events. Deployments are serialized to avoid concurrent account model updates.
 The project is deployed before the models to avoid concurrent account
@@ -372,6 +508,18 @@ The shards stay below the [Search Basic blob-indexer limit](https://learn.micros
 They are uploaded under `baseline/dataset-v1/`. Reserve that prefix for this
 dataset: unexpected blobs there stop provisioning rather than being indexed or
 deleted. Other container paths are untouched.
+
+The hook also uploads all 17 Markdown articles from the supplied
+`dataset/it-support-articles.zip` to the same Storage account under
+`baseline/it-support-articles/`, preserving the filenames and original bytes.
+This runs even with `BOOTCAMP_SKIP_LAB5=true`; no manual upload is needed.
+The packaged archive is pinned to SHA-256
+`f5dc308a5a8208c241f6e8c53129f0b21259d927180e59a175b3632ebb3f9707`.
+Article blobs use `text/markdown; charset=utf-8` and the existing Entra-authenticated,
+create-only upload helper: reruns reuse matching blobs and fail rather than
+overwriting changed content. Upload failures stop the hook before credentials
+are published. These workshop source documents are not added to the ticket
+index or substituted for the separate Lab5 knowledge assets.
 
 `bootcamp-baseline-v1` is a full-text index containing all 20 source columns
 as strings, with `ticket_id` as the stable document key. The data source
@@ -697,6 +845,80 @@ retention of participant work across a live rerun. Whether the event's tenant
 controls honor the Storage tag and permit access also remains unverified. These
 require explicit authorization for an organizer-owned disposable environment.
 Do not equate the local tests or a content-pack import with those acceptance checks.
+
+## Test a lab deployment (organizers only)
+
+Run from the **repository root** in **PowerShell 7.2 or later (`pwsh`)**,
+using an organizer-owned disposable environment. This is a real, paid Azure
+deployment, not a dry run. Meet the [operator prerequisites](#operator-prerequisites)
+first: Az.Accounts, Az.Resources, Azure CLI, Bicep, azd with the Foundry
+extensions, registered resource providers, sufficient regional quota and the
+platform-supplied MicroHack helper cmdlets loaded in the same PowerShell session.
+The deployment account needs subscription Owner permissions. Participant IDs
+are Entra **user object IDs in the target tenant**, not application/client IDs
+or necessarily the organizer's sign-in ID.
+
+Fill in these values; `foundry-lab007` and `swedencentral` are examples:
+
+```powershell
+$TenantId = '<tenant-id>'
+$SubscriptionId = '<subscription-id>'
+$ResourceGroupName = 'foundry-lab007'
+$PreferredLocation = @('swedencentral')
+$AllowedEntraUserIds = @('<participant-user-object-id>')
+```
+
+Sign in interactively with the organizer/admin account in each tool. Do not
+put passwords, access tokens or client secrets in the command or this README:
+
+```powershell
+Connect-AzAccount -Tenant $TenantId -Subscription $SubscriptionId
+Set-AzContext -Tenant $TenantId -Subscription $SubscriptionId
+az login --tenant $TenantId
+az account set --subscription $SubscriptionId
+azd auth login --tenant-id $TenantId
+
+Get-AzContext | Select-Object Account, Tenant, Subscription
+az account show --query '{tenant:tenantId,subscription:id,user:user.name}' --output json
+```
+
+Confirm both contexts match the chosen tenant/subscription. The hook checks
+**`Get-AzContext`**, so signing in with Azure CLI alone does not satisfy its
+subscription-context check. Use the same organizer identity for Az, Azure CLI
+and azd.
+
+Deploy the complete environment (lab5 is included by default):
+
+```powershell
+.\labautomation\deploy-lab.ps1 `
+    -DeploymentType 'resourcegroup' `
+    -SubscriptionId $SubscriptionId `
+    -ResourceGroupName $ResourceGroupName `
+    -PreferredLocation $PreferredLocation `
+    -AllowedEntraUserIds $AllowedEntraUserIds
+```
+
+For a full lab5 smoke test, set `$env:BOOTCAMP_VERIFY_LAB5 = 'true'` **before**
+running the command. Ensure `BOOTCAMP_SKIP_LAB5` is not `true`. The verification
+adds live retrieval, MCP and skill checks, ingestion waits and Azure charges.
+After this test, use `Remove-Item Env:\BOOTCAMP_VERIFY_LAB5` to restore the default.
+Do not run concurrent deployments against the same resource group.
+
+Only treat the test as successful when the hook finishes without an exception
+and emits its participant values. Check the resource group's **Deployments**
+in Azure Portal for failed ARM operations, then follow the lab guides to verify
+the returned endpoints, tools and a real agent response. ARM success alone does
+not prove that every post-deployment data-plane step succeeded.
+
+If deployment reports `Failed to validate policies for model
+gpt-5.4-mini/2026-03-17` with `InvalidResourceProperties`, inspect the failed
+deployment operation's detailed error and effective model policies at resource
+group, subscription and management-group scope. This message alone does not
+identify which policy rejected the model. After an authorized policy assignment
+change, allow at least **15 minutes** for propagation before retrying the same
+deployment. Retain the error's correlation ID for troubleshooting; do not
+disable the eligibility policy or assume a new resource-group name bypasses
+inherited policies.
 
 ## Primary-source contract
 

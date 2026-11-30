@@ -1,0 +1,110 @@
+---
+article_id: POL-BIL-001
+version: 1
+title: Billing changes, payment evidence, disputes and refunds
+product_area: billing
+applies_to_versions: 4.0 and later
+status: current
+---
+
+# Billing changes, payment evidence, disputes and refunds
+
+Synthetic workshop policy for the fictional bootcamp product, not Microsoft
+billing terms, financial advice or a promise about an actual payment.
+Read alongside KB-BIL-003 and KB-BIL-004. The assistant explains policy and
+cannot change an account, issue a refund or access a customer's bank account.
+
+## Authorized access and evidence
+
+Only users with billing access can inspect Settings > Billing and invoices.
+If access is missing, ask the account administrator or billing contact to
+review the invoice. Do not bypass authorization or infer account ownership
+from a customer_id supplied for the support-call demonstration.
+
+Use the invoice number, billing period, plan, seat changes and payment status
+as evidence. Collect only necessary, redacted information. Do not request full
+card numbers, security codes, banking credentials or unredacted bank statements.
+A support ticket describing a refund is not proof that a refund was authorized.
+
+## Plan changes and period boundaries
+
+Downgrades take effect at the next billing period. The customer keeps the
+current plan until the existing period ends. The invoice for the period just
+ended still shows that old plan; this alone is not a billing error.
+
+Upgrades take effect immediately and are prorated for the remaining period.
+Seat additions generate a prorated charge and seat removals a prorated credit
+as described in KB-BIL-003. Monthly and annual invoicing use their actual
+billing dates, not a date guessed from the ticket.
+
+An annual-plan downgrade during the year does not itself create a refund.
+The new plan begins at the next billing period. Do not promise a partial-year
+refund merely because the customer requested a downgrade.
+
+## Inspect invoice differences
+
+Compare every line in Settings > Billing > Invoices with the plan, seats and
+change dates. Distinguish base charges, partial-period charges, credits and
+regional tax lines. A billing address or tax-ID change affects future invoices;
+do not invent a tax rate, retrospective exemption or recalculation.
+
+Seat usage and billed seats are different facts. Inactive users remain billed
+until seats are removed through an authorized account workflow. The assistant
+may describe that workflow but cannot claim to have removed seats.
+
+## Apparent duplicate payments
+
+A declined payment followed by a successful retry can appear as two charges.
+Usually one is completed and the other is a temporary bank authorization hold.
+First verify whether both transactions actually completed, whether they belong
+to the same invoice, and whether a pending entry is only an authorization.
+
+Two entries in a screenshot are not enough to conclude that duplicate completed
+charges occurred. Do not promise a refund without evidence. If both payments
+are confirmed as completed for the same invoice, direct the customer to the
+billing dispute workflow for review; do not assert an automatic outcome.
+
+The timing of a bank hold is controlled by the payment provider. Do not invent
+a guaranteed release date or ask the customer to make repeated payments simply
+to test whether an authorization disappears.
+
+## Dispute workflow
+
+Raise an invoice dispute within 60 days of the invoice date through
+Help > Contact support, category Billing. Include the invoice number, disputed
+line, expected charge, relevant change dates and safe supporting evidence.
+After the 60-day window, do not promise the standard dispute workflow applies.
+
+During review, the invoice can show Under review (BIL-301). The disputed amount
+need not be paid while reviewed; undisputed amounts should be paid as usual.
+This does not mean every unpaid invoice is exempt from payment reminders.
+Explain the rule without changing payment instructions for an actual account.
+
+If the invoice is wrong, the billing team can correct it. If already paid,
+a refund for the applicable difference can follow an authorized decision.
+If correct, the customer receives an explanation. A submitted dispute is not
+approval of a refund or confirmation that the invoice was wrong.
+
+## Approved refunds
+
+Refunds return to the original payment method, not a different account or card
+supplied in chat. In this workshop policy, processing takes 5-10 business days
+depending on the bank or card provider. Count business days, not calendar days,
+and avoid promising an exact arrival timestamp.
+
+If the original card is expired or closed, the bank may forward the refund to
+a replacement card. Ask the customer to check with the bank rather than promise
+that routing occurred. After ten business days without the expected credit,
+check for a credit under the invoice number and contact support with evidence.
+
+## Error codes and routing
+
+BIL-201 is payment declined; use the bank or authorized payment-method workflow.
+BIL-202 is an expired card. BIL-301 means invoice/plan mismatch under review.
+BIL-401 means a seat limit was reached. Do not treat any of these codes as proof
+of fraud, a completed refund or an urgent platform outage.
+
+Billing questions are normally routine and follow the customer's support hours.
+If a billing conversation reveals suspected account compromise, route that
+security concern immediately using the incident policy, separately from the
+ordinary invoice investigation.

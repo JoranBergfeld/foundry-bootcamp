@@ -20,6 +20,12 @@ param existingSearchServiceSkus object = {}
 @description('Names of existing Cognitive Services accounts in the resource group, supplied by the provisioning hook.')
 param existingFoundryAccountNames array
 
+@description('Provision the integrated lab5 project and support-call dependencies. Organizers may explicitly skip it.')
+param enableLab5 bool = true
+
+@description('Existing Function tags, preserved by the hook when reconciling lab5.')
+param existingFunctionAppTags object = {}
+
 var suffix = uniqueString(resourceGroup().id)
 var existingFoundryNames = map(existingFoundryAccountNames, name => toLower(name))
 var legacyAccountName = 'foundry-${suffix}'
@@ -43,15 +49,60 @@ var searchSku = contains(['basic', 'serverless'], existingSearchSku)
 var storageName = 'st${uniqueString(resourceGroup().id)}'
 var logsName = 'log-${uniqueString(resourceGroup().id)}'
 var insightsName = 'appi-${uniqueString(resourceGroup().id)}'
+var lab5FunctionName = 'lab5-support-calls-${suffix}'
 // Azure AI User is now displayed as Foundry User; the built-in role ID is unchanged.
 var azureAiUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '53ca6127-db72-4b80-b1b0-d745d6d5456d')
 var monitoringMetricsPublisherRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '3913510d-42f4-4e42-8a64-420c390055eb')
+var monitoringReaderRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '43d0d8ad-25c7-4714-9337-8ba259a9fe05')
 var searchServiceContributorRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7ca78c08-252a-4471-8644-bb5ff32d4ba0')
 var searchIndexDataContributorRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '8ebe5a00-799e-43f5-93ac-243d3dce84a7')
 var searchIndexDataReaderRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '1407120a-92aa-4202-b7e9-c0e197c71c8f')
 var storageBlobDataContributorRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')
 var storageBlobDataReaderRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')
 var provisionerIsParticipant = contains(map(participantObjectIds, participantId => toLower(participantId)), toLower(provisionerObjectId))
+
+resource modelEligibilityPolicy 'Microsoft.Authorization/policyAssignments@2024-04-01' = {
+  name: 'foundry-model-eligibility'
+  properties: {
+    displayName: 'Foundry model deployments should meet eligibility requirements'
+    policyDefinitionId: tenantResourceId('Microsoft.Authorization/policyDefinitions', '8791d062-ba96-4c34-b604-8538f7e30ca0')
+    enforcementMode: 'Default'
+    parameters: {
+      effect: {
+        value: 'Deny'
+      }
+      denyPreviewModels: {
+        value: true
+      }
+      onlyAllowDirectFromAzure: {
+        value: true
+      }
+    }
+  }
+}
+
+resource approvedModelsPolicy 'Microsoft.Authorization/policyAssignments@2024-04-01' = {
+  name: 'foundry-approved-models'
+  properties: {
+    displayName: 'Foundry model deployments should only use approved models'
+    policyDefinitionId: tenantResourceId('Microsoft.Authorization/policyDefinitions', 'aafe3651-cb78-4f68-9f81-e7e41509110f')
+    enforcementMode: 'Default'
+    parameters: {
+      effect: {
+        value: 'Audit'
+      }
+      allowedPublishers: {
+        value: [
+          'OpenAI'
+          'Mistral AI'
+        ]
+      }
+      allowedAssetIds: {
+        value: []
+      }
+    }
+  }
+}
 
 resource account 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
   name: accountName
@@ -69,6 +120,10 @@ resource account 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
     disableLocalAuth: true
     publicNetworkAccess: 'Enabled'
   }
+  dependsOn: [
+    modelEligibilityPolicy
+    approvedModelsPolicy
+  ]
 }
 
 resource project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
@@ -103,6 +158,7 @@ resource chat 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
   // The provider can reject concurrent project and model updates on the parent account.
   dependsOn: [
     project
+    lab5Project
   ]
 }
 
@@ -146,6 +202,26 @@ resource judge 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
   ]
 }
 
+resource lab5CopilotChat 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = if (enableLab5) {
+  parent: account
+  name: 'bootcamp-chat-test'
+  sku: {
+    name: 'GlobalStandard'
+    capacity: 10
+  }
+  properties: {
+    model: {
+      format: 'OpenAI'
+      name: 'gpt-6.1-terra'
+      version: '2026-10-26'
+    }
+    versionUpgradeOption: 'NoAutoUpgrade'
+  }
+  dependsOn: [
+    judge
+  ]
+}
+
 resource provisionerFoundryAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!provisionerIsParticipant) {
   name: guid(account.id, provisionerObjectId, azureAiUserRoleId)
   scope: account
@@ -181,6 +257,10 @@ resource secondaryAccount 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
     disableLocalAuth: true
     publicNetworkAccess: 'Enabled'
   }
+  dependsOn: [
+    modelEligibilityPolicy
+    approvedModelsPolicy
+  ]
 }
 
 resource secondaryProject 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
@@ -362,6 +442,16 @@ resource projectTraceIngestion 'Microsoft.Authorization/roleAssignments@2022-04-
   scope: insights
   properties: {
     roleDefinitionId: monitoringMetricsPublisherRoleId
+    principalId: project.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource projectTraceReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(insights.id, project.id, monitoringReaderRoleId)
+  scope: insights
+  properties: {
+    roleDefinitionId: monitoringReaderRoleId
     principalId: project.identity.principalId
     principalType: 'ServicePrincipal'
   }
@@ -623,6 +713,275 @@ resource mcpConnection 'Microsoft.CognitiveServices/accounts/projects/connection
   }
 }
 
+resource lab5Project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = if (enableLab5) {
+  parent: account
+  name: 'lab5'
+  location: location
+  identity: { type: 'SystemAssigned' }
+  properties: {
+    displayName: 'Lab 5 - Integrate it'
+    description: 'Support agents with grounded knowledge and approval-protected support-call MCP tools.'
+  }
+  dependsOn: [project]
+}
+
+resource lab5Guardrail 'Microsoft.CognitiveServices/accounts/raiPolicies@2026-09-01' = if (enableLab5) {
+  parent: account
+  name: 'customer-support-guardrail'
+  dependsOn: [lab5CopilotChat, lab5DateTimeConnection]
+  tags: { 'bootcamp-component': 'lab5-guardrail' }
+  properties: {
+    basePolicyName: 'Microsoft.DefaultV2'
+    mode: 'Blocking'
+    contentFilters: [for name in loadJsonContent('lab5/pii-filter-names.json'): {
+      name: name
+      source: 'Completion'
+      enabled: true
+      blocking: true
+      action: 'BLOCKING'
+    }]
+  }
+}
+
+resource lab5DateTimeConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-10-01-preview' = if (enableLab5) {
+  parent: lab5Project
+  name: 'lab5-bootcamp-date-time'
+  properties: {
+    category: 'RemoteTool'
+    authType: 'None'
+    target: mcpConnection.properties.target
+    isSharedToAll: true
+    metadata: { type: 'generic_mcp', bootcamp: 'foundry-bootcamp-lab5' }
+  }
+}
+
+resource lab5Containers 'Microsoft.Storage/storageAccounts/blobServices/containers@2024-01-01' = [for name in [
+  'lab5-knowledge-kb'
+  'lab5-knowledge-policies'
+  'lab5-call-records'
+  'lab5-function-deployments'
+]: if (enableLab5) {
+  parent: blobService
+  name: name
+  properties: { publicAccess: 'None' }
+}]
+
+resource lab5TableService 'Microsoft.Storage/storageAccounts/tableServices@2024-01-01' = if (enableLab5) {
+  parent: storage
+  name: 'default'
+}
+
+resource lab5CallsTable 'Microsoft.Storage/storageAccounts/tableServices/tables@2024-01-01' = if (enableLab5) {
+  parent: lab5TableService
+  name: 'SupportCalls'
+}
+
+resource lab5Plan 'Microsoft.Web/serverfarms@2024-11-01' = if (enableLab5) {
+  name: 'plan-lab5-support-calls-${suffix}'
+  location: location
+  kind: 'functionapp'
+  sku: { name: 'FC1', tier: 'FlexConsumption' }
+  properties: { reserved: true }
+}
+
+resource lab5Function 'Microsoft.Web/sites@2024-11-01' = if (enableLab5) {
+  name: lab5FunctionName
+  location: location
+  kind: 'functionapp,linux'
+  tags: union(contains(existingFunctionAppTags, lab5FunctionName) ? existingFunctionAppTags[lab5FunctionName] : {}, {
+    'bootcamp-component': 'lab5-support-calls'
+  })
+  identity: { type: 'SystemAssigned' }
+  properties: {
+    serverFarmId: lab5Plan.id
+    httpsOnly: true
+    publicNetworkAccess: 'Enabled'
+    functionAppConfig: {
+      runtime: { name: 'python', version: '3.13' }
+      deployment: {
+        storage: {
+          type: 'blobContainer'
+          value: '${storage.properties.primaryEndpoints.blob}lab5-function-deployments'
+          authentication: { type: 'SystemAssignedIdentity' }
+        }
+      }
+      scaleAndConcurrency: {
+        maximumInstanceCount: 40
+        instanceMemoryMB: 2048
+        triggers: { http: { perInstanceConcurrency: 8 } }
+      }
+    }
+    siteConfig: {
+      minTlsVersion: '1.2'
+      appSettings: [
+        { name: 'AzureWebJobsStorage__accountName', value: storage.name }
+        { name: 'AzureWebJobsStorage__credential', value: 'managedidentity' }
+        { name: 'SUPPORT_CALLS_TABLE_ENDPOINT', value: storage.properties.primaryEndpoints.table }
+        { name: 'SUPPORT_CALLS_TABLE_NAME', value: 'SupportCalls' }
+        { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: insights.properties.ConnectionString }
+        { name: 'APPLICATIONINSIGHTS_AUTHENTICATION_STRING', value: 'Authorization=AAD' }
+      ]
+    }
+  }
+  dependsOn: [lab5Containers, lab5CallsTable]
+}
+
+resource lab5FunctionHostAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for role in [
+  'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
+  '974c5e8b-45b9-4653-ba55-5f855dd0fb88'
+]: if (enableLab5) {
+  name: guid(storage.id, lab5Function.id, role)
+  scope: storage
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', role)
+    principalId: lab5Function.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}]
+
+resource lab5FunctionTableAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableLab5) {
+  name: guid(lab5CallsTable.id, lab5Function.id, '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3')
+  scope: lab5CallsTable
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3')
+    principalId: lab5Function.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource lab5ParticipantTableAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for participantId in union(participantObjectIds, []): if (enableLab5) {
+  name: guid(lab5CallsTable.id, participantId, '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3')
+  scope: lab5CallsTable
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3')
+    principalId: participantId
+    principalType: 'User'
+  }
+}]
+
+resource lab5FunctionTelemetryAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableLab5) {
+  name: guid(insights.id, lab5Function.id, monitoringMetricsPublisherRoleId)
+  scope: insights
+  properties: {
+    roleDefinitionId: monitoringMetricsPublisherRoleId
+    principalId: lab5Function.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource lab5ProjectFoundryAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableLab5) {
+  name: guid(account.id, lab5Project.id, azureAiUserRoleId)
+  scope: account
+  properties: {
+    roleDefinitionId: azureAiUserRoleId
+    principalId: lab5Project.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource lab5ProjectSkillBlobAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableLab5) {
+  name: guid(storage.id, lab5Project.id, storageBlobDataContributorRoleId)
+  scope: storage
+  properties: {
+    roleDefinitionId: storageBlobDataContributorRoleId
+    principalId: lab5Project.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource lab5ProjectSearchAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for role in [
+  searchServiceContributorRoleId
+  searchIndexDataContributorRoleId
+]: if (enableLab5) {
+  name: guid(search.id, lab5Project.id, role)
+  scope: search
+  properties: {
+    roleDefinitionId: role
+    principalId: lab5Project.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}]
+
+resource lab5SearchModelAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableLab5) {
+  name: guid(account.id, search.id, '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd')
+  scope: account
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd')
+    principalId: search.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+
+}
+
+resource lab5ProvisionerSearchData 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableLab5 && !provisionerIsParticipant) {
+  name: guid(search.id, provisionerObjectId, searchIndexDataContributorRoleId)
+  scope: search
+  properties: {
+    roleDefinitionId: searchIndexDataContributorRoleId
+    principalId: provisionerObjectId
+  }
+}
+
+resource lab5ProjectTelemetryAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableLab5) {
+  name: guid(insights.id, lab5Project.id, monitoringMetricsPublisherRoleId)
+  scope: insights
+  properties: {
+    roleDefinitionId: monitoringMetricsPublisherRoleId
+    principalId: lab5Project.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource lab5ProjectTraceReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableLab5) {
+  name: guid(insights.id, lab5Project.id, monitoringReaderRoleId)
+  scope: insights
+  properties: {
+    roleDefinitionId: monitoringReaderRoleId
+    principalId: lab5Project.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource lab5Telemetry 'Microsoft.CognitiveServices/accounts/projects/connections@2025-10-01-preview' = if (enableLab5) {
+  parent: lab5Project
+  name: 'lab5-telemetry'
+  properties: {
+    category: 'AppInsights'
+    authType: 'ProjectManagedIdentity'
+    audience: 'https://monitor.azure.com/'
+    target: insights.id
+    isSharedToAll: true
+    metadata: {
+      ApiType: 'Azure'
+      ResourceId: insights.id
+      ApplicationInsightsConnectionString: insights.properties.ConnectionString
+    }
+  }
+}
+
+resource lab5KnowledgeConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-10-01-preview' = if (enableLab5) {
+  parent: lab5Project
+  name: 'lab5-support-knowledge'
+  properties: {
+    category: 'RemoteTool'
+    authType: 'ProjectManagedIdentity'
+    audience: 'https://search.azure.com/'
+    target: 'https://${search.name}.search.windows.net/knowledgebases/lab5-support-knowledge/mcp?api-version=2026-11-01-preview'
+    isSharedToAll: true
+    metadata: { ApiType: 'Azure', bootcamp: 'foundry-bootcamp-lab5' }
+  }
+}
+
+output Lab5ProjectEndpoint string = enableLab5 ? uri(account.properties.endpoints['AI Foundry API'], 'api/projects/lab5') : ''
+output Lab5ProjectResourceId string = enableLab5 ? lab5Project!.id : ''
+output Lab5CopilotChatDeploymentName string = enableLab5 ? lab5CopilotChat!.name : ''
+output Lab5FunctionAppName string = enableLab5 ? lab5Function!.name : ''
+output Lab5FunctionAppResourceId string = enableLab5 ? lab5Function!.id : ''
+output Lab5CallsMcpEndpoint string = enableLab5 ? 'https://${lab5Function!.properties.defaultHostName}/runtime/webhooks/mcp' : ''
+output Lab5KnowledgeMcpEndpoint string = enableLab5 ? lab5KnowledgeConnection!.properties.target : ''
+output Lab5GuardrailResourceId string = enableLab5 ? lab5Guardrail!.id : ''
+output FoundryAccountName string = account.name
+output StorageAccountResourceId string = storage.id
 output FoundryProjectEndpoint string = uri(account.properties.endpoints['AI Foundry API'], 'api/projects/${project.name}')
 output ChatDeploymentName string = chat.name
 output JudgeDeploymentName string = judge.name

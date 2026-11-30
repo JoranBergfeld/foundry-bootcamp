@@ -1,0 +1,29 @@
+{
+  "description": "Optional lab5 knowledge, support-call records and current date/time; not attached to agents.",
+  "metadata": { "bootcamp": "foundry-bootcamp-lab5" },
+  "tools": [
+    {
+      "type": "mcp",
+      "server_label": "knowledge-base",
+      "project_connection_id": "lab5-support-knowledge",
+      "allowed_tools": { "tool_names": ["knowledge_base_retrieve"] },
+      "require_approval": "never"
+    },
+    {
+      "type": "mcp",
+      "server_label": "support-calls",
+      "project_connection_id": "lab5-support-calls",
+      "require_approval": {
+        "never": { "tool_names": ["list_calls", "get_call", "list_calls_by_status", "count_calls_by_status"] },
+        "always": { "tool_names": ["create_call", "update_call", "delete_call"] }
+      }
+    },
+    {
+      "type": "mcp",
+      "server_label": "bootcamp-date-time",
+      "project_connection_id": "lab5-bootcamp-date-time",
+      "allowed_tools": { "tool_names": ["get_current_datetime"] },
+      "require_approval": "never"
+    }
+  ]
+}

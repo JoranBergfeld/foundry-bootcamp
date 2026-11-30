@@ -1,0 +1,4 @@
+.azure/
+.foundry/
+__pycache__/
+support-calls/__pycache__/

@@ -5,8 +5,6 @@ param([Parameter(Mandatory)][string]$Root)
 
 $labs = (Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'Labs.psd1')).Labs
 
-$requiredSections = @('## Prerequisites', '## Follow-along (40-45 minutes)', '## Checkpoints', '## Troubleshooting')
-
 # Student ZIP per MicroHack contentPreparation rules (99-MicroHack-Template/labautomation/README.md):
 # ZIP root is the pack root; top-level files, walkthrough/, labautomation/ and challenge .md pages are not included;
 # studentZipExclusions remove a top-level entry by name or an exact path.
@@ -38,6 +36,8 @@ if (Test-Path -LiteralPath $overviewPath) {
 } else { 'Missing Readme.md' }
 
 foreach ($lab in $labs) {
+    $followAlong = if ($lab.FollowAlongHeading) { $lab.FollowAlongHeading } else { '## Follow-along (40-45 minutes)' }
+    $requiredSections = @('## Prerequisites', $followAlong, '## Checkpoints', '## Troubleshooting')
     $label = "Lab $($lab.N) ($($lab.Name))"
     $challenge = "challenges/challenge-$($lab.N).md"
     $challengePath = Join-Path $Root $challenge
