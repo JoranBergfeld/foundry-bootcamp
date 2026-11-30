@@ -7,7 +7,7 @@
       "capacityPerParticipant": 4,
       "minimumCapacity": 30,
       "maximumCapacity": 1000,
-      "description": "Default chat model, shared by general-chat, hr-chat and budget-chat."
+      "description": "Default chat model, shared by general-chat, support-chat and budget-chat."
     },
     {
       "deployment": "gpt-5.1",
@@ -16,7 +16,7 @@
       "capacityPerParticipant": 2,
       "minimumCapacity": 20,
       "maximumCapacity": 500,
-      "description": "Engineering chat model behind eng-chat."
+      "description": "Engineering chat model behind eng-chat, for escalated technical cases."
     },
     {
       "deployment": "gpt-5.4",
@@ -37,9 +37,9 @@
       "costLimit": { "id": "general-chat-daily", "amountUsd": "1", "period": "day" }
     },
     {
-      "name": "hr-chat",
+      "name": "support-chat",
       "backend": "gpt-5-mini",
-      "description": "HR team model. Only HR projects hold AI Gateway Models User on this alias.",
+      "description": "Support team model. Only Support projects hold AI Gateway Models User on this alias.",
       "tokensPerMinute": 40000
     },
     {
@@ -63,17 +63,17 @@
   ],
   "teams": [
     {
-      "id": "hr",
-      "displayName": "HR team",
-      "aliases": ["general-chat", "hr-chat", "budget-chat"],
-      "visibleAliases": ["general-chat", "hr-chat", "budget-chat", "premium-chat"],
-      "toolServers": ["learn", "hr-tools"]
+      "id": "support",
+      "displayName": "Support team",
+      "aliases": ["general-chat", "support-chat", "budget-chat"],
+      "visibleAliases": ["general-chat", "support-chat", "budget-chat", "premium-chat"],
+      "toolServers": ["learn", "cases"]
     },
     {
       "id": "engineering",
       "displayName": "Engineering team",
       "aliases": ["general-chat", "eng-chat", "budget-chat"],
-      "visibleAliases": ["general-chat", "eng-chat", "budget-chat", "premium-chat", "hr-chat"],
+      "visibleAliases": ["general-chat", "eng-chat", "budget-chat", "premium-chat", "support-chat"],
       "toolServers": ["learn"]
     }
   ]

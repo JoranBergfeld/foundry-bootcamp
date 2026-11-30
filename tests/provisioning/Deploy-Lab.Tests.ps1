@@ -438,7 +438,7 @@ $global:Lab5ProvisionCount++
         $values.BaselineIndexName | Should -Be 'bootcamp-baseline-v1'
         # Pinned: with the same Get-MhhLabUser double, Global-Event.Tests.ps1 expects the hub to create exactly these
         # projects for this participant.
-        $values.GovernHrProjectName | Should -BeExactly 'hr-labuser-0002'
+        $values.GovernSupportProjectName | Should -BeExactly 'support-labuser-0002'
         $values.GovernEngineeringProjectName | Should -BeExactly 'eng-labuser-0002'
         Should -Invoke Get-MhhLabUser -Times 1 -Exactly -ParameterFilter { $UserId -eq '00000000-0000-0000-0000-000000000002' }
     }
@@ -453,6 +453,25 @@ $global:Lab5ProvisionCount++
         @($credentials | Where-Object { $_.HackboxCredential.name -like 'Govern*' }).Count | Should -Be 0
         @($output | Where-Object {
             $_ -is [Management.Automation.WarningRecord] -and $_.Message -like 'Lab 06 project names were not published: *was not found in Entra ID.'
+        }).Count | Should -Be 1
+    }
+
+    It 'publishes every other value and warns when govern-names.ps1 <Problem>' -ForEach @(
+        @{ Problem = 'is missing'; Content = $null }
+        @{ Problem = "doesn't parse"; Content = 'function {' }
+    ) {
+        $lab = Join-Path $TestDrive "lab-$([guid]::NewGuid())"
+        Copy-Item (Join-Path $PSScriptRoot '..\..\labautomation') $lab -Recurse
+        Remove-Item (Join-Path $lab 'govern-names.ps1')
+        if ($Content) { Set-Content -LiteralPath (Join-Path $lab 'govern-names.ps1') -Value $Content }
+
+        $output = @(& (Join-Path $lab 'deploy-lab.ps1') @script:Inputs 3>&1)
+
+        $credentials = @($output | Where-Object { $_ -is [hashtable] })
+        $credentials.Count | Should -Be 21
+        @($credentials | Where-Object { $_.HackboxCredential.name -like 'Govern*' }).Count | Should -Be 0
+        @($output | Where-Object {
+            $_ -is [Management.Automation.WarningRecord] -and $_.Message -like 'Lab 06 project names were not published: *'
         }).Count | Should -Be 1
     }
 

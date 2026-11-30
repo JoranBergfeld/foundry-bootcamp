@@ -37,4 +37,4 @@ The event-wide environment of Lab 6 (Govern it), run by the organizer as the pla
 _Avoid_: Participant environment (the hub is shared by the whole event)
 
 **Team project**:
-One of a participant's two Lab 6 Foundry projects, HR and Engineering: a spoke of the governance hub, without model deployments of its own, that reaches models and tools only through the gateway.
+One of a participant's two Lab 6 Foundry projects, Support and Engineering: a spoke of the governance hub, without model deployments of its own, that reaches models and tools only through the gateway.

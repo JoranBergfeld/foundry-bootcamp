@@ -656,15 +656,18 @@ asset verification, the hook emits twenty-three separate
 | `EvalsToolboxVersion` | Prepared immutable toolbox version |
 | `EvalsAgentName` | `bootcamp-support-agent` |
 | `EvalsAgentVersion` | Prepared baseline version, not necessarily the latest participant version |
-| `GovernHrProjectName` | The participant's Lab 06 HR project, `hr-<lab user>`, such as `hr-labuser-0015` |
+| `GovernSupportProjectName` | The participant's Lab 06 Support project, `support-<lab user>`, such as `support-labuser-0015` |
 | `GovernEngineeringProjectName` | The participant's Lab 06 Engineering project, `eng-<lab user>` |
 
 The two Lab 06 names come from the participant's lab user name, which
 `Resolve-GovernParticipant` in `govern-names.ps1` looks up with `Get-MhhLabUser`.
 The global hook names the projects with the same function, so this hook never
-calls the hub subscription. The names are published only when the environment
-has exactly one participant ID; if the lookup fails, the hook warns and
-publishes every other value.
+calls the hub subscription and deploys nothing for Lab 06. The names are
+published only when the environment has exactly one participant ID. Lab 06
+can't fail this hook: if the lookup fails, or `govern-names.ps1` is missing or
+broken, the hook warns and publishes every other value. This hook can't tell
+whether the global hook succeeded, so the projects exist only when the
+dashboard also shows `GovernGatewayName`.
 
 `FoundryProjectResourceId` is an internal ARM output used by the hook to resolve
 project isolation and configure the toolbox connection; it is not published
@@ -677,76 +680,103 @@ dashboard values; they must not direct participants to run provisioning.
 
 Lab 06 needs one hub for the whole event, which the organizer runs as the
 platform team, and two team projects per participant. MicroHack's optional
-`global-event-deploy.ps1` hook builds both. It is enabled because
-`lab-defaults.json` sets `estimatedGlobalDeploymentDailyCostsUsd` above 5;
-re-import the pack after changing that file. The platform runs the hook once
+`global-event-deploy.ps1` hook builds both, **once per event**. It is enabled
+because `lab-defaults.json` sets `estimatedGlobalDeploymentDailyCostsUsd` above
+5; re-import the pack after changing that file. The platform runs the hook once
 per event, before every shared hook and `deploy-lab.ps1`, in the event's
-lowest-GUID subscription, with the object IDs of every participant. If it
-fails, the whole event deployment fails, so the hook validates its inputs and
-probes regions, models and quota before it changes anything, never deletes a
-resource group and converges on rerun.
+lowest-GUID subscription, with the object IDs of every participant.
+
+**Footprint and cost.** One AI Gateway, one central Foundry account with three
+model deployments, one container app and one set of monitoring resources serve
+the whole event. Per participant there are only two projects, without model
+deployments, in a shared spoke Foundry account: one account per 12
+participants, at most 16. `estimatedGlobalDeploymentDailyCostsUsd` is 35: USD
+35 per day for the event, not per participant. `deploy-lab.ps1` deploys nothing
+for Lab 06, and a guard test fails if `deploy-lab.ps1` or a
+`shared-deploy-lab.ps1` references the hub templates or resource types.
+
+**Fail-safe.** MicroHack stops the whole event's deployment if this hook
+throws. So `global-event-deploy.ps1` only runs `govern-deploy.ps1` and turns any
+failure into one warning, `Lab 06 (Govern it) is unavailable for this event:
+<reason>`. Labs 01-05 then deploy as usual and the hook publishes no Lab 06
+values. Fix the cause and redeploy the event: resources created so far are
+kept, and the rerun converges. `govern-deploy.ps1` still validates its inputs
+and probes regions, models and quota before it changes anything, and never
+deletes a resource group.
 
 | File | Purpose |
 |---|---|
-| `global-event-deploy.ps1` | Orchestration: inputs, provider registration, region and quota selection, deployments, telemetry, dashboard values |
+| `global-event-deploy.ps1` | The MicroHack hook: runs `govern-deploy.ps1` and turns any failure into a warning |
+| `govern-deploy.ps1` | Orchestration: inputs, provider registration, region and quota selection, deployments, telemetry, dashboard values |
 | `govern-names.ps1` | Deterministic names, shared with `deploy-lab.ps1` |
 | `govern-catalog.json` | Central models and capacities, aliases and their policies, teams with their aliases and MCP servers |
-| `govern-pii-patterns.json` | Regex blocklist for personal data in model output |
-| `govern-hub.bicep` | `rg-govern-hub`: AI Gateway, central Foundry account, guardrail, aliases, MCP servers, `hr-tools`, monitoring |
-| `govern-spokes.bicep`, `govern-spoke-account.bicep`, `govern-spoke-project.bicep`, `govern-gateway-roles.bicep` | `rg-govern-spokes`: spoke Foundry accounts and the HR and Engineering projects, with their connections and roles |
+| `govern-pii.json` | The PII guardrail's switch and its regex blocklist for contact details in model output |
+| `govern-hub.bicep` | `rg-govern-hub`: AI Gateway, central Foundry account, guardrail, aliases, MCP servers, the support cases app, monitoring |
+| `govern-spokes.bicep`, `govern-spoke-account.bicep`, `govern-spoke-project.bicep`, `govern-gateway-roles.bicep` | `rg-govern-spokes`: spoke Foundry accounts and the Support and Engineering projects, with their connections and roles |
 | `govern-telemetry.bicep` | The gateway's OpenTelemetry exporter to Application Insights |
-| `hr-tools/` | Synthetic HR MCP server, embedded in its Container App like `mcp-time` |
+| `support-cases/` | Synthetic support cases MCP server, embedded in its Container App like `mcp-time` |
 
 **Hub.** An Azure AI Gateway (`Microsoft.ApiManagement/aigateways@2026-11-01`,
 general availability; the Bicep type index lacks it, so BCP081 is suppressed on
 those declarations) with a system-assigned identity that alone holds Foundry User
 on the central Foundry account. The account deploys gpt-5-mini, gpt-5.1 and
-gpt-5.4, all behind the guardrail `govern-central-guardrail`: the default harm
-filters plus the regex blocklist `govern-pii-patterns` on output. The documented
-RAI policy schema has no PII filter fields, and Foundry guardrails in a project
-don't apply to connected models, so this central blocklist is the PII control.
-Preflight rejects a guardrail that references a blocklist that doesn't exist
-yet, even when the same deployment creates the blocklist first. So when the
-hook finds no `govern-pii-patterns` blocklist on the hub account, it deploys
-`govern-hub.bicep` twice: with `attachPiiBlocklist` false, then true. Once the
-blocklist exists, one deployment converges.
-The aliases `general-chat`, `hr-chat`, `eng-chat`, `premium-chat` and
-`budget-chat` carry per-identity token and cost limits. The MCP server `learn`
-federates Microsoft Learn with code samples blocked; `hr-tools` federates the
-synthetic HR server with `hr_update_salary` blocked. The gateway sends the HR
-server a backend key from `New-MhhStablePassword` (a random key per run if the
-helper is unavailable), and the server rejects requests without it. The hook
+gpt-5.4, all behind the guardrail `govern-central-guardrail` with the default
+harm filters. The aliases `general-chat`, `support-chat`, `eng-chat`,
+`premium-chat` and `budget-chat` carry per-identity token and cost limits. The
+MCP server `learn` federates Microsoft Learn with code samples blocked; `cases`
+federates the synthetic support cases server (read-only tools over fictional
+cases and knowledge articles, namespace `support`) with the bulk export
+`support_export_contacts` blocked. The gateway sends the support cases server a
+backend key from `New-MhhStablePassword` (a random key per run if the helper is
+unavailable), and the server rejects requests without it. The hook
 passes the key as a plain string because Az.Resources can't serialize a
 `SecureString` in `-TemplateParameterObject`. The template's `@secure()`
 parameter keeps it out of deployment history.
+
+**PII guardrail.** Self-contained and optional: `govern-pii.json` holds the
+switch (`enabled`), the blocklist name and the patterns, and the template and
+hook read nothing else. When enabled, the guardrail also blocks model output
+that contains an email address or an international phone number, which protects
+customer contact details in support case notes. The documented RAI policy
+schema has no PII filter fields, and Foundry guardrails in a project don't apply
+to connected models, so the central regex blocklist `govern-pii-patterns` is the
+PII control. Preflight rejects a guardrail that references a blocklist that
+doesn't exist yet, even when the same deployment creates the blocklist first.
+So when the hook finds no blocklist on the hub account, it deploys
+`govern-hub.bicep` twice: with `attachPiiBlocklist` false, then true. Once the
+blocklist exists, one deployment converges. With `enabled` set to `false`, the
+hub deploys once, without the blocklist; the coach guide lists the guide passages
+to remove with it.
 
 **Spokes.** Up to 16 spoke Foundry accounts without deployments, about twelve
 participants each. Each participant lands in the account picked by a stable
 hash of their object ID; the account count is fixed on the first run and kept
 in the `govern-spoke-accounts` tag, so reruns never move a project. Projects in
 one account deploy one at a time; accounts deploy in parallel. Each participant
-gets the projects `hr-<lab user>` and `eng-<lab user>`, such as
-`hr-labuser-0015`, named after the `ShortName` from `Get-MhhLabUser` because
-everyone with Reader on a spoke account sees all its projects. A `ShortName`
-that isn't 1 to 20 lowercase letters, digits and hyphens becomes a shortened,
-sanitised prefix plus 4 hex characters of the participant's object ID hash. The
-hook resolves every participant before it deploys anything, and stops if a
-lookup fails or two participants would get the same projects. Each project has
+gets the projects `support-<lab user>` and `eng-<lab user>`, such as
+`support-labuser-0015`, named after the `ShortName` from `Get-MhhLabUser`
+because everyone with Reader on a spoke account sees all its projects. A
+`ShortName` that isn't 1 to 17 lowercase letters, digits and hyphens becomes a
+shortened, sanitised prefix plus 4 hex characters of the participant's object
+ID hash. The hook resolves every participant before it deploys anything; if a
+lookup fails or two participants would get the same projects, it deploys
+nothing and gives the fail-safe warning. Each project has
 a system-assigned identity, the model connection `<project>-gateway`, such as
-`hr-labuser-0015-gateway`
+`support-labuser-0015-gateway`
 (`ApiManagement`, kind `AiGateway`, project managed identity, Responses
 upstream) listing its team's visible aliases, and one `RemoteTool` connection
 `<project>-<server>` per team MCP server. Connection names share one namespace
 across all projects in a Foundry account, so each starts with its project's
 name, which is unique there; the connections API allows 3 to 33 characters,
-which is why a lab user name is at most 20.
+which is why a lab user name is at most 17, after the longest prefix `support-`
+and suffix `-gateway`.
 
 **Access.** Participants get Reader on `rg-govern-hub` and on their spoke
 account, and Foundry User on their own two projects. They get no Owner,
 Contributor, User Access Administrator or RBAC Administrator on any Lab 06
 resource. Each project identity gets AI Gateway Models User on single aliases
 and AI Gateway Tools User on single MCP servers; nobody gets `premium-chat`.
-Reader exposes no secret: the HR key is a secure deployment parameter, a
+Reader exposes no secret: the support cases key is a secure deployment parameter, a
 write-only gateway header and a Container App secret, and Application
 Insights and Log Analytics accept no local keys. About 13 role assignments per
 participant land in the hub subscription, within Azure's limit of 4,000 per
@@ -768,9 +798,10 @@ deny assignment protects that resource group) and deploys the exporter, with
 bounded retries and a warning on failure.
 
 **Errors.** Every deployment runs `Test-AzResourceGroupDeployment` first and
-fails with each preflight error's code and message, nested details included,
+stops with each preflight error's code and message, nested details included,
 before it submits anything. If Azure still rejects a submission, the hook reports
-the errors from the deployment job's error stream. The spokes preflight warns
+the errors from the deployment job's error stream. Either way the reasons end up
+in the fail-safe warning. The spokes preflight warns
 `NestedDeploymentShortCircuited` once per team project; that's expected and
 harmless, because the role modules take each project's managed identity, which
 only exists at run time.
@@ -794,7 +825,7 @@ if ($result.Result -ne 'Passed') { throw 'Provisioning tests failed' }
 az bicep lint --file labautomation\foundry-core.bicep
 Get-ChildItem labautomation\govern-*.bicep | ForEach-Object { az bicep lint --file $_.FullName }
 uv run --python 3.12 --with-requirements labautomation\mcp-time\requirements.txt python -B -m unittest discover -s tests\provisioning -p test_mcp_time.py
-uv run --python 3.12 --with-requirements labautomation\hr-tools\requirements.txt python -B -m unittest discover -s tests\provisioning -p test_hr_tools.py
+uv run --python 3.12 --with-requirements labautomation\support-cases\requirements.txt python -B -m unittest discover -s tests\provisioning -p test_support_cases.py
 ```
 
 `Global-Event.Tests.ps1` runs the global hook against simulated platform and
@@ -803,16 +834,22 @@ project names from each lab user (stopping before any deployment when a lookup
 fails or two lab users would share projects), region, model and quota fallback,
 existing-hub reruns with stable spoke
 placement, the two-pass guardrail and one-pass convergence once the blocklist
-exists, preflight and job error reporting, deployment parameters that
-Az.Resources can serialize (its deployment doubles reject a `SecureString`
-anywhere, as Az does), failure without dashboard values,
-optional telemetry, and the compiled templates' least-privilege roles, guardrail,
-tool blocks, and connection names that are unique and valid across the
-projects of one Foundry account, up to the longest lab user name. Its naming
-tests cover the shortened fallback for names with dots, upper case or more than
-20 characters. The Python
-test checks that `hr-tools` rejects calls without the gateway key and that its
-directory data matches the PII patterns.
+exists, the PII switch, preflight and job error reporting, deployment
+parameters that Az.Resources can serialize (its deployment doubles reject a
+`SecureString` anywhere, as Az does), optional telemetry, and the compiled
+templates' least-privilege roles, guardrail, tool blocks, and connection names
+that are unique and valid across the projects of one Foundry account, up to the
+longest lab user name. Every failure, including a missing or broken
+`govern-deploy.ps1`, must end as one warning without dashboard values, never as
+an error. A guard test fails if `deploy-lab.ps1` or a `shared-deploy-lab.ps1`
+references the hub templates, `govern-deploy.ps1`, the AI Gateway or model
+deployment resource types, or calls `Get-GovernHubName`. Its naming tests cover
+the shortened fallback for names with dots, upper case or more than 17
+characters. `Deploy-Lab.Tests.ps1` checks that a failed lab user lookup or a
+missing or broken `govern-names.ps1` only leaves out the two Lab 06 values. The
+Python test checks that the support cases server rejects calls without the
+gateway key and offers only read-only tools, and that the contact details in its
+case notes match the PII patterns while its article and case lists don't.
 
 Tests invoke the real hook, substituting only platform/Azure external commands,
 including a simulated Storage/Search/Foundry data plane, and compile/inspect the ARM

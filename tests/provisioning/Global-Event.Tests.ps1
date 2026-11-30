@@ -40,8 +40,8 @@ BeforeAll {
     function New-Usage([string]$Model, [double]$Limit, [double]$Current = 0) {
         @{ name = @{ value = "OpenAI.GlobalStandard.$Model" }; limit = $Limit; currentValue = $Current }
     }
-    function Invoke-GovernHook([hashtable]$Inputs) {
-        $output = @(& $script:Hook @Inputs 3>&1 6>&1)
+    function Invoke-GovernHook([hashtable]$Inputs, [string]$Hook = $script:Hook) {
+        $output = @(& $Hook @Inputs 3>&1 6>&1)
         @{
             Credentials = @($output | Where-Object { $_ -is [hashtable] })
             Warnings = @($output | Where-Object { $_ -is [Management.Automation.WarningRecord] } | ForEach-Object Message)
@@ -49,6 +49,22 @@ BeforeAll {
                 $_ -is [Management.Automation.WarningRecord] -or $_ -is [Management.Automation.InformationRecord]
             } | ForEach-Object { "$_" })
         }
+    }
+    # MicroHack stops the whole event when this hook throws, so a Lab 06 failure must be one warning and no values.
+    function Assert-GovernUnavailable($Result, [string]$Reason) {
+        $Result.Credentials | Should -BeNullOrEmpty
+        $unavailable = @($Result.Warnings | Where-Object { $_ -like 'Lab 06 (Govern it) is unavailable for this event: *' })
+        $unavailable.Count | Should -Be 1
+        $unavailable[0] | Should -BeLike "Lab 06 (Govern it) is unavailable for this event: $Reason Labs 01-05 are unaffected.*"
+    }
+    # The global hook and the files it reads, without the rest of labautomation.
+    function New-GovernHookCopy([string]$Name) {
+        $folder = Join-Path $TestDrive $Name
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        foreach ($file in 'global-event-deploy.ps1', 'govern-deploy.ps1', 'govern-names.ps1', 'govern-catalog.json', 'govern-pii.json') {
+            Copy-Item (Join-Path $script:LabAutomation $file) $folder
+        }
+        $folder
     }
     function New-ArmError([string]$Code, [string]$Message, [object[]]$Details = @()) {
         [pscustomobject]@{ Code = $Code; Message = $Message; Target = $null; Details = [Collections.Generic.List[object]]$Details }
@@ -150,7 +166,7 @@ Describe 'Govern it global event hook' {
         Mock Get-AzRoleAssignment { @() }
         Mock New-AzRoleAssignment {}
         Mock New-MhhStablePassword {
-            $plain = 'Stable0HrToolsKey0For0The0Tests0'
+            $plain = 'Stable0SupportCasesKey0ForTests0'
             if (-not $AsSecureString) { return $plain }
             $key = [securestring]::new()
             foreach ($character in $plain.ToCharArray()) { $key.AppendChar($character) }
@@ -230,20 +246,20 @@ Describe 'Govern it global event hook' {
         ($ast.ParamBlock.Extent.Text -replace '\s', '') | Should -BeExactly $Contract
     }
 
-    It 'rejects <Problem> before it changes anything in Azure' -ForEach @(
+    It 'warns instead of failing the event on <Problem>, before it changes anything in Azure' -ForEach @(
         @{ Problem = 'regions that are all blank'; Override = @{ PreferredLocation = @(' , ') }; Message = '*PreferredLocation must contain*' }
         @{ Problem = 'an empty participant list'; Override = @{ AllowedEntraUserIds = @() }; Message = '*AllowedEntraUserIds must contain*' }
         @{ Problem = 'a participant that is not an object ID'; Override = @{ AllowedEntraUserIds = @('someone@contoso.example') }; Message = '*Entra object IDs (GUIDs)*' }
     ) {
         foreach ($key in $Override.Keys) { $script:Inputs[$key] = $Override[$key] }
-        { & $script:Hook @script:Inputs 6>$null } | Should -Throw $Message
+        Assert-GovernUnavailable (Invoke-GovernHook $script:Inputs) $Message
         Should -Invoke Update-MhhToken -Times 0
         Should -Invoke New-AzResourceGroup -Times 0
     }
 
     It 'refuses to run in another subscription than the platform context' {
         Mock Get-AzContext { @{ Subscription = @{ Id = '00000000-0000-0000-0000-000000000009' } } }
-        { & $script:Hook @script:Inputs 6>$null } | Should -Throw '*authenticated subscription must match*'
+        Assert-GovernUnavailable (Invoke-GovernHook $script:Inputs) '*authenticated subscription must match*'
         Should -Invoke New-AzResourceGroup -Times 0
         Should -Invoke New-AzResourceGroupDeployment -Times 0
     }
@@ -267,8 +283,8 @@ Describe 'Govern it global event hook' {
             }
         }
 
-        { & $script:Hook @script:Inputs 3>$null 6>$null } |
-            Should -Throw ('*The lab user name of participant 00000000-0000-0000-0000-000000000003 could not be resolved*' + $Message)
+        Assert-GovernUnavailable (Invoke-GovernHook $script:Inputs) (
+            '*The lab user name of participant 00000000-0000-0000-0000-000000000003 could not be resolved*' + $Message)
         Should -Invoke Get-AzResourceProvider -Times 0
         Should -Invoke New-AzResourceGroup -Times 0
         Should -Invoke Test-AzResourceGroupDeployment -Times 0
@@ -279,8 +295,9 @@ Describe 'Govern it global event hook' {
         # The same UPN local part in two domains, such as jordan@contoso.example and jordan@fabrikam.example.
         Mock Get-MhhLabUser { [pscustomobject]@{ Id = "$UserId"; UserPrincipalName = 'jordan@contoso.example'; ShortName = 'jordan' } }
 
-        { & $script:Hook @script:Inputs 3>$null 6>$null } |
-            Should -Throw '*these lab users would share them: hr-jordan, eng-jordan for jordan (00000000-0000-0000-0000-000000000002) and jordan (00000000-0000-0000-0000-000000000003). Give them distinct lab user names.'
+        Assert-GovernUnavailable (Invoke-GovernHook $script:Inputs) (
+            '*these lab users would share them: support-jordan, eng-jordan for jordan (00000000-0000-0000-0000-000000000002)' +
+            ' and jordan (00000000-0000-0000-0000-000000000003). Give them distinct lab user names.')
         Should -Invoke Get-AzResourceProvider -Times 0
         Should -Invoke New-AzResourceGroupDeployment -Times 0
     }
@@ -308,10 +325,11 @@ Describe 'Govern it global event hook' {
         $hub.Parameters.capacities['gpt-5.1'] | Should -Be 20
         $hub.Parameters.capacities['gpt-5.4'] | Should -Be 10
         # A plain string: Az.Resources can't serialize a SecureString. The template declares the parameter @secure().
-        $hub.Parameters.hrToolsGatewayKey | Should -BeExactly 'Stable0HrToolsKey0For0The0Tests0'
+        $hub.Parameters.supportCasesGatewayKey | Should -BeExactly 'Stable0SupportCasesKey0ForTests0'
+        $hub.Parameters.supportCasesAppName | Should -Be 'support-cases-971b030dedf61'
         Should -Invoke New-MhhStablePassword -Times 1 -Exactly -ParameterFilter { -not $AsSecureString -and $Length -ge 16 }
         $result.Messages.Count | Should -BeGreaterThan 0
-        ($result.Messages -join "`n") | Should -Not -Match 'Stable0HrToolsKey'
+        ($result.Messages -join "`n") | Should -Not -Match 'Stable0SupportCasesKey'
         # Preflight rejects a guardrail that references a blocklist that doesn't exist yet, so a new hub deploys twice.
         $hubs = @(Get-HubDeployment)
         $hubs.Count | Should -Be 2
@@ -331,7 +349,7 @@ Describe 'Govern it global event hook' {
         $participant = @($spokes.Parameters.buckets[0]) | Where-Object { $_.objectId -eq (New-TestParticipant 2) }
         # Pinned: with the same Get-MhhLabUser double, deploy-lab.ps1 publishes these names to the same participant
         # (Deploy-Lab.Tests.ps1).
-        $participant.projects.hr | Should -BeExactly 'hr-labuser-0002'
+        $participant.projects.support | Should -BeExactly 'support-labuser-0002'
         $participant.projects.engineering | Should -BeExactly 'eng-labuser-0002'
         $participant.labUserName | Should -BeExactly 'labuser-0002'
         @($spokes.Parameters.buckets[0]).Count | Should -Be 2
@@ -361,7 +379,7 @@ Describe 'Govern it global event hook' {
             $name | Should -Not -BeLike 'Entra ID*'
             $name | Should -Not -BeLike 'Portal URL*'
             $values[$name] | Should -BeOfType [string]
-            $values[$name] | Should -Not -Match 'Stable0HrToolsKey'
+            $values[$name] | Should -Not -Match 'Stable0SupportCasesKey'
         }
         $global:GovernTestArm.Unexpected | Should -BeNullOrEmpty
     }
@@ -374,8 +392,8 @@ Describe 'Govern it global event hook' {
         $arm.ModelStatus['regiond'] = 400
         $script:Inputs.PreferredLocation = @('regiona', 'regionb', 'regionc', 'regiond')
 
-        { & $script:Hook @script:Inputs 3>$null 6>$null } |
-            Should -Throw "*'regiona' doesn't offer gpt-5.1*In 'regionb', gpt-5-mini has quota for 20 of at least 30*isn't available in 'regionc'*'regiond' could not be checked*"
+        Assert-GovernUnavailable (Invoke-GovernHook $script:Inputs) (
+            "*'regiona' doesn't offer gpt-5.1*In 'regionb', gpt-5-mini has quota for 20 of at least 30*isn't available in 'regionc'*'regiond' could not be checked*")
         Should -Invoke New-AzResourceGroup -Times 0
         Should -Invoke New-AzResourceGroupDeployment -Times 0
     }
@@ -523,12 +541,10 @@ Describe 'Govern it global event hook' {
                 )
             )
         } -ParameterFilter { $TemplateFile -like '*govern-hub.bicep' }
-        $published = [Collections.Generic.List[object]]::new()
+        $result = Invoke-GovernHook $script:Inputs
 
-        { & $script:Hook @script:Inputs 3>$null 6>$null | ForEach-Object { $published.Add($_) } } |
-            Should -Throw "*in 'rg-govern-hub' failed preflight validation: InvalidTemplateDeployment: The template deployment is not valid*| > BadRequest: Resource has invalid blocklist reference: One or more of blocklists referenced in this policy are invalid | > > InvalidBlocklist: govern-pii-patterns does not exist."
+        Assert-GovernUnavailable $result "*in 'rg-govern-hub' failed preflight validation: InvalidTemplateDeployment: The template deployment is not valid*| > BadRequest: Resource has invalid blocklist reference: One or more of blocklists referenced in this policy are invalid | > > InvalidBlocklist: govern-pii-patterns does not exist."
         Should -Invoke New-AzResourceGroupDeployment -Times 0
-        $published.Count | Should -Be 0
     }
 
     It 'reports the errors from the job error stream when Azure rejects a submitted deployment' {
@@ -547,11 +563,9 @@ Describe 'Govern it global event hook' {
             }
         } -ParameterFilter { $TemplateFile -like '*govern-hub.bicep' }
         Mock Get-AzResourceGroupDeployment { throw "Deployment '$Name' could not be found." } -ParameterFilter { $Name -like 'govern-hub-*' }
-        $published = [Collections.Generic.List[object]]::new()
 
-        { & $script:Hook @script:Inputs 3>$null 6>$null | ForEach-Object { $published.Add($_) } } |
-            Should -Throw "*in 'rg-govern-hub' was not accepted: Error: Code=InvalidTemplateDeployment; Message=Resource has invalid blocklist reference | Template validation failed."
-        $published.Count | Should -Be 0
+        Assert-GovernUnavailable (Invoke-GovernHook $script:Inputs) (
+            "*in 'rg-govern-hub' was not accepted: Error: Code=InvalidTemplateDeployment; Message=Resource has invalid blocklist reference | Template validation failed.")
     }
 
     It 'publishes nothing and names the failed operation when the hub deployment fails' {
@@ -563,22 +577,68 @@ Describe 'Govern it global event hook' {
                 StatusMessage = 'GatewayQuotaExceeded'
             })
         }
-        $published = [Collections.Generic.List[object]]::new()
-
-        { & $script:Hook @script:Inputs 3>$null 6>$null | ForEach-Object { $published.Add($_) } } |
-            Should -Throw '*ended as Failed*aigateways/aigw-govern-971b030d: GatewayQuotaExceeded*'
-        $published.Count | Should -Be 0
+        Assert-GovernUnavailable (Invoke-GovernHook $script:Inputs) '*ended as Failed*aigateways/aigw-govern-971b030d: GatewayQuotaExceeded*'
         @($global:GovernTestArm.Deployments | Where-Object { $_.Name -like 'govern-spokes-*' }).Count | Should -Be 0
+    }
+
+    It 'publishes no hub values when the team projects fail after the hub succeeded' {
+        # As in a live run where a project connection name clashed: the hub exists, but no participant has projects.
+        $global:GovernTestArm.DeploymentState['govern-spokes-'] = 'Failed'
+        Mock Get-AzResourceGroupDeploymentOperation {
+            @(@{
+                ProvisioningState = 'Failed'
+                TargetResource = '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-govern-spokes/providers/Microsoft.CognitiveServices/accounts/govern-spoke-00-971b030dedf61'
+                StatusMessage = 'Connection already exists.'
+            })
+        }
+
+        Assert-GovernUnavailable (Invoke-GovernHook $script:Inputs) "*Deployment 'govern-spokes-*' in 'rg-govern-spokes' ended as Failed*Connection already exists.*"
+        @(Get-HubDeployment).Count | Should -Be 2
+    }
+
+    It 'turns an unexpected error anywhere into the same warning' {
+        Mock Get-AzResourceProvider { throw 'Resource provider lookup failed.' }
+
+        Assert-GovernUnavailable (Invoke-GovernHook $script:Inputs) '*Resource provider lookup failed.'
+        Should -Invoke New-AzResourceGroup -Times 0
+    }
+
+    It 'warns instead of failing the event when govern-deploy.ps1 <Problem>' -ForEach @(
+        @{ Problem = 'is missing'; Body = $null; Reason = "*govern-deploy.ps1*" }
+        @{ Problem = 'fails after emitting a value'; Body = "@{ HackboxCredential = @{ name = 'GovernGatewayName'; value = 'partial' } }`nthrow 'Spokes failed.'"; Reason = 'Spokes failed.' }
+        @{ Problem = "doesn't parse"; Body = 'function {'; Reason = '*' }
+    ) {
+        $folder = New-GovernHookCopy 'broken'
+        Remove-Item (Join-Path $folder 'govern-deploy.ps1')
+        if ($Body) { Set-Content -LiteralPath (Join-Path $folder 'govern-deploy.ps1') -Value $Body }
+
+        Assert-GovernUnavailable (Invoke-GovernHook $script:Inputs (Join-Path $folder 'global-event-deploy.ps1')) $Reason
+    }
+
+    It 'deploys the hub once, without the PII blocklist, when govern-pii.json switches the PII guardrail off' {
+        $folder = New-GovernHookCopy 'no-pii'
+        $settings = Get-Content (Join-Path $folder 'govern-pii.json') -Raw | ConvertFrom-Json -AsHashtable
+        $settings.enabled = $false
+        $settings | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $folder 'govern-pii.json')
+
+        $result = Invoke-GovernHook $script:Inputs (Join-Path $folder 'global-event-deploy.ps1')
+
+        $hubs = @(Get-HubDeployment)
+        $hubs.Count | Should -Be 1
+        $hubs[0].Parameters.attachPiiBlocklist | Should -BeFalse
+        Should -Invoke Invoke-AzRestMethod -Times 0 -ParameterFilter { $Path -like '*raiBlocklists*' }
+        $result.Credentials.Count | Should -Be 6
+        $global:GovernTestArm.Unexpected | Should -BeNullOrEmpty
     }
 
     It 'makes the Az deployment doubles reject a SecureString anywhere in the parameters, as Az.Resources does' {
         $secret = [securestring]::new()
         $secret.AppendChar('x')
         foreach ($parameters in @(
-            @{ hrToolsGatewayKey = $secret }
-            @{ hrToolsGatewayKey = [psobject]$secret }
+            @{ supportCasesGatewayKey = $secret }
+            @{ supportCasesGatewayKey = [psobject]$secret }
             @{ capacities = [ordered]@{ 'gpt-5-mini' = @(30, [psobject]$secret) } }
-            @{ buckets = [object[]]@(, [object[]]@(@{ projects = [ordered]@{ hr = $secret } })) }
+            @{ buckets = [object[]]@(, [object[]]@(@{ projects = [ordered]@{ support = $secret } })) }
         )) {
             { Test-AzResourceGroupDeployment -ResourceGroupName 'rg' -TemplateFile 'x.bicep' -TemplateParameterObject $parameters } |
                 Should -Throw 'Unable to serialize secure string value*'
@@ -587,7 +647,7 @@ Describe 'Govern it global event hook' {
         }
         $global:GovernTestArm.Deployments.Count | Should -Be 0
         { Test-AzResourceGroupDeployment -ResourceGroupName 'rg' -TemplateFile 'x.bicep' -TemplateParameterObject @{
-            hrToolsGatewayKey = 'plain'; attachPiiBlocklist = $true; capacities = [ordered]@{ 'gpt-5-mini' = 30 }; ids = @('a', 'b')
+            supportCasesGatewayKey = 'plain'; attachPiiBlocklist = $true; capacities = [ordered]@{ 'gpt-5-mini' = 30 }; ids = @('a', 'b')
         } } | Should -Not -Throw
     }
 
@@ -596,13 +656,13 @@ Describe 'Govern it global event hook' {
 
         $result = Invoke-GovernHook $script:Inputs
 
-        @($result.Warnings | Where-Object { $_ -match 'stable HR tools key is unavailable' }).Count | Should -Be 1
+        @($result.Warnings | Where-Object { $_ -match 'stable support cases key is unavailable' }).Count | Should -Be 1
         $hubs = @(Get-HubDeployment)
         $hubs.Count | Should -Be 2
-        $key = $hubs[0].Parameters.hrToolsGatewayKey
+        $key = $hubs[0].Parameters.supportCasesGatewayKey
         $key | Should -BeOfType [string]
         $key | Should -MatchExactly '^[0-9A-F]{48}$'
-        $hubs[1].Parameters.hrToolsGatewayKey | Should -BeExactly $key
+        $hubs[1].Parameters.supportCasesGatewayKey | Should -BeExactly $key
         ($result.Messages -join "`n") | Should -Not -Match $key
         $result.Credentials.Count | Should -Be 6
     }
@@ -688,7 +748,7 @@ Describe 'Govern it templates' {
         $aliases = @($script:Catalog.aliases.name)
         $servers = @(Get-TemplateResource 'govern-hub' 'Microsoft.ApiManagement/aigateways/workspaces/toolServers' |
             ForEach-Object { $_.name -replace "^.*'([^']+)'\)\]$", '$1' })
-        $servers | Sort-Object | Should -Be @('hr-tools', 'learn')
+        $servers | Sort-Object | Should -Be @('cases', 'learn')
         foreach ($team in $script:Catalog.teams) {
             $team.aliases | Should -Not -Contain 'premium-chat'
             foreach ($alias in $team.visibleAliases) { $alias | Should -BeIn $aliases }
@@ -696,9 +756,9 @@ Describe 'Govern it templates' {
             foreach ($server in $team.toolServers) { $server | Should -BeIn $servers }
         }
         $engineering = $script:Catalog.teams | Where-Object id -eq 'engineering'
-        $engineering.aliases | Should -Not -Contain 'hr-chat'
-        $engineering.visibleAliases | Should -Contain 'hr-chat'
-        $engineering.toolServers | Should -Not -Contain 'hr-tools'
+        $engineering.aliases | Should -Not -Contain 'support-chat'
+        $engineering.visibleAliases | Should -Contain 'support-chat'
+        $engineering.toolServers | Should -Not -Contain 'cases'
 
         $connections = @(Get-TemplateResource 'govern-spoke-project' 'Microsoft.CognitiveServices/accounts/projects/connections')
         $connections.Count | Should -Be 2
@@ -730,7 +790,7 @@ Describe 'Govern it templates' {
         . (Join-Path $script:LabAutomation 'govern-names.ps1')
         $participants = @(
             Get-GovernParticipant -ObjectId (New-TestParticipant 2) -LabUserName 'labuser-0002'
-            Get-GovernParticipant -ObjectId (New-TestParticipant 3) -LabUserName 'labuser-0015-contoso'
+            Get-GovernParticipant -ObjectId (New-TestParticipant 3) -LabUserName 'labuser-0015-test'
             Get-GovernParticipant -ObjectId (New-TestParticipant 4) -LabUserName 'jordan.alexander.lee-contractor'
         )
         Get-GovernSpokeAccountCount $participants.Count | Should -Be 1
@@ -740,12 +800,14 @@ Describe 'Govern it templates' {
                 foreach ($server in $team.toolServers) { $toolFormat -f $participant.Projects[$team.id], $server }
             }
         })
-        # The names participant 2's dashboard values lead to (Deploy-Lab.Tests.ps1 pins hr-labuser-0002 and eng-labuser-0002).
-        $names | Should -Contain 'hr-labuser-0002-gateway'
-        $names | Should -Contain 'hr-labuser-0002-hr-tools'
+        # The names participant 2's dashboard values lead to (Deploy-Lab.Tests.ps1 pins support-labuser-0002 and
+        # eng-labuser-0002).
+        $names | Should -Contain 'support-labuser-0002-gateway'
+        $names | Should -Contain 'support-labuser-0002-cases'
+        $names | Should -Contain 'support-labuser-0002-learn'
         $names | Should -Contain 'eng-labuser-0002-learn'
-        $names | Should -Contain 'eng-labuser-0015-contoso-gateway'
-        $names | Should -Contain 'hr-labuser-0015-contoso-hr-tools'
+        $names | Should -Contain 'support-labuser-0015-test-gateway'
+        $names | Should -Contain 'eng-labuser-0015-test-gateway'
         @($names | Sort-Object -Unique).Count | Should -Be $names.Count -Because 'connection names must be unique in the account, ignoring case'
         foreach ($name in $names) {
             # LegacyConnectionName, which the 2025-06-01 and 2025-09-01 connections APIs enforce: 3 to 33 characters.
@@ -756,11 +818,11 @@ Describe 'Govern it templates' {
         $longestPrefix = ($GovernProjectPrefixes.Values | ForEach-Object { "$_-".Length } | Measure-Object -Maximum).Maximum
         $suffixes = @($modelFormat -f '') + @($script:Catalog.teams | ForEach-Object { $_.toolServers } | ForEach-Object { $toolFormat -f '', $_ })
         $longestSuffix = ($suffixes | ForEach-Object { $_.Length } | Measure-Object -Maximum).Maximum
-        $longestSuffix | Should -Be '-hr-tools'.Length
+        $longestSuffix | Should -Be '-gateway'.Length
         $GovernMaxLabUserLength | Should -BeLessOrEqual (33 - $longestPrefix - $longestSuffix)
     }
 
-    It 'applies the central guardrail and PII blocklist to every central deployment' {
+    It 'applies the central guardrail, and the PII blocklist that govern-pii.json switches, to every central deployment' {
         $deployments = @(Get-TemplateResource 'govern-hub' 'Microsoft.CognitiveServices/accounts/deployments')
         $deployments.Count | Should -Be 1
         $deployments[0].properties.raiPolicyName | Should -Match 'govern-central-guardrail'
@@ -770,36 +832,45 @@ Describe 'Govern it templates' {
         # The hook's first pass switches the blocklist reference off; every other deployment keeps the default, on.
         $hubArm = $script:Templates['govern-hub'].Arm
         $hubArm.parameters.attachPiiBlocklist.defaultValue | Should -BeTrue
+        # One switch: govern-pii.json's "enabled" gates the blocklist, its items and the guardrail's reference.
         $guardrail.properties.customBlocklists |
-            Should -BeExactly "[if(parameters('attachPiiBlocklist'), variables('piiBlocklists'), createArray())]"
-        $hubArm.variables.piiBlocklistName | Should -Be 'govern-pii-patterns'
+            Should -BeExactly "[if(and(variables('pii').enabled, parameters('attachPiiBlocklist')), variables('piiBlocklists'), createArray())]"
+        $blocklistResources = @($hubArm.resources | Where-Object { $_.type -like 'Microsoft.CognitiveServices/accounts/raiBlocklists*' })
+        $blocklistResources.Count | Should -Be 2
+        foreach ($resource in $blocklistResources) { $resource.condition | Should -BeExactly "[variables('pii').enabled]" }
+        $settings = Get-Content (Join-Path $script:LabAutomation 'govern-pii.json') -Raw | ConvertFrom-Json
+        $settings.enabled | Should -BeTrue
+        $hubArm.variables.piiBlocklistName | Should -Be "[variables('pii').blocklistName]"
+        $settings.blocklistName | Should -Be 'govern-pii-patterns'
         $hubArm.variables.piiBlocklists.Count | Should -Be 1
         $hubArm.variables.piiBlocklists[0].blocklistName | Should -Be "[variables('piiBlocklistName')]"
         $hubArm.variables.piiBlocklists[0].blocking | Should -BeTrue
         $hubArm.variables.piiBlocklists[0].source | Should -Be 'Completion'
         $items = @(Get-TemplateResource 'govern-hub' 'Microsoft.CognitiveServices/accounts/raiBlocklists/raiBlocklistItems')[0]
         $items.properties.isRegex | Should -BeTrue
-        $patterns = Get-Content (Join-Path $script:LabAutomation 'govern-pii-patterns.json') -Raw | ConvertFrom-Json
-        foreach ($sample in 'jordan.lee@contoso.example', '+31 20 555 0134') {
-            @($patterns | Where-Object { $sample -match $_.pattern }).Count | Should -Be 1 -Because "$sample is personal data"
+        $patterns = $settings.patterns
+        foreach ($sample in 'alex.morgan@northwind.example', '+31 20 555 0134') {
+            @($patterns | Where-Object { $sample -match $_.pattern }).Count | Should -Be 1 -Because "$sample is a contact detail"
         }
-        'The leave policy allows 25 days per year.' | Should -Not -Match ($patterns.pattern -join '|')
+        'CASE-4101 is open with priority High; see KB-DEX-006.' | Should -Not -Match ($patterns.pattern -join '|')
     }
 
-    It 'blocks the destructive and code-sample tools centrally, keeps the backend key secret and never reads keys' {
+    It 'blocks the bulk contact export and code-sample tools centrally, keeps the backend key secret and never reads keys' {
         $servers = @(Get-TemplateResource 'govern-hub' 'Microsoft.ApiManagement/aigateways/workspaces/toolServers')
-        $hr = $servers | Where-Object { $_.name -match "'hr-tools'" }
-        $hr.properties.blockList | Should -Be @('hr_update_salary')
-        $hr.properties.endpoints[0].authentication.headers[0].value | Should -Be "[parameters('hrToolsGatewayKey')]"
+        $cases = $servers | Where-Object { $_.name -match "'cases'" }
+        $cases.properties.allowList | Should -Be @('support_*')
+        $cases.properties.blockList | Should -Be @('support_export_contacts')
+        $cases.properties.endpoints[0].namespace | Should -Be 'support'
+        $cases.properties.endpoints[0].authentication.headers[0].value | Should -Be "[parameters('supportCasesGatewayKey')]"
         $learn = $servers | Where-Object { $_.name -match "'learn'" }
         $learn.properties.blockList | Should -Be @('*code_sample*')
-        $script:Templates['govern-hub'].Arm.parameters.hrToolsGatewayKey.type | Should -Be 'securestring'
+        $script:Templates['govern-hub'].Arm.parameters.supportCasesGatewayKey.type | Should -Be 'securestring'
         $budget = $script:Catalog.aliases | Where-Object name -eq 'budget-chat'
         $budget.costLimit.period | Should -Be 'hour'
         $script:Templates['govern-telemetry'].Arm.resources[0].properties.payloadCapture | Should -BeFalse
         foreach ($template in $script:Templates.Keys) {
             $script:Templates[$template].Text | Should -Not -Match 'listKeys|listSecrets|listCredentials' -Because $template
-            ($script:Templates[$template].Arm.outputs | ConvertTo-Json -Depth 10) | Should -Not -Match 'hrToolsGatewayKey'
+            ($script:Templates[$template].Arm.outputs | ConvertTo-Json -Depth 10) | Should -Not -Match 'supportCasesGatewayKey'
         }
         $projects = @(Get-TemplateResource 'govern-spoke-account' 'Microsoft.Resources/deployments')
         $projects.Count | Should -Be 1
@@ -817,7 +888,7 @@ Describe 'Govern it project names' {
 
     It 'names the projects after a lab user name that is already valid' {
         $participant = Get-GovernParticipant -ObjectId $script:ObjectId -LabUserName 'labuser-0015'
-        $participant.Projects.hr | Should -BeExactly 'hr-labuser-0015'
+        $participant.Projects.support | Should -BeExactly 'support-labuser-0015'
         $participant.Projects.engineering | Should -BeExactly 'eng-labuser-0015'
         $participant.LabUserName | Should -BeExactly 'labuser-0015'
     }
@@ -825,14 +896,14 @@ Describe 'Govern it project names' {
     It 'shortens a lab user name with <Case> to a sanitised prefix and 4 hex characters of the object ID hash' -ForEach @(
         @{ Case = 'dots'; LabUserName = 'jordan.lee'; Part = 'jordan-lee' }
         @{ Case = 'upper case'; LabUserName = 'Labuser-0015'; Part = 'labuser-0015' }
-        @{ Case = 'more than 20 characters'; LabUserName = 'labuser-0015-contractor'; Part = 'labuser-0015-co' }
-        @{ Case = 'a hyphen where it is cut'; LabUserName = 'maria-josefina-garcia'; Part = 'maria-josefina' }
+        @{ Case = 'more than 17 characters'; LabUserName = 'labuser-0015-contoso'; Part = 'labuser-0015' }
+        @{ Case = 'a hyphen where it is cut'; LabUserName = 'jo-anne-lee-garcia-smith'; Part = 'jo-anne-lee' }
         @{ Case = 'repeated and edge separators'; LabUserName = '-jordan..lee_'; Part = 'jordan-lee' }
         @{ Case = 'only non-ASCII letters'; LabUserName = "$([char]0xC5)$([char]0xD8)"; Part = 'user' }
         @{ Case = 'a trailing line break'; LabUserName = "labuser-0015`n"; Part = 'labuser-0015' }
     ) {
         $participant = Get-GovernParticipant -ObjectId $script:ObjectId -LabUserName $LabUserName
-        $participant.Projects.hr | Should -BeExactly "hr-$Part-$script:Code"
+        $participant.Projects.support | Should -BeExactly "support-$Part-$script:Code"
         $participant.Projects.engineering | Should -BeExactly "eng-$Part-$script:Code"
         "$Part-$script:Code".Length | Should -BeLessOrEqual $GovernMaxLabUserLength
         $participant.LabUserName | Should -BeExactly $LabUserName
@@ -841,5 +912,51 @@ Describe 'Govern it project names' {
     It 'keeps a participant in the spoke account their object ID picks, whatever their lab user name' {
         (Get-GovernParticipant -ObjectId $script:ObjectId -LabUserName 'renamed.user').BucketSeed |
             Should -Be (Get-GovernParticipant -ObjectId $script:ObjectId -LabUserName 'labuser-0015').BucketSeed
+    }
+}
+
+Describe 'Govern it hub ownership' {
+    # The hub is deployed once per event. A per-subscription or per-participant hook that deployed it would multiply
+    # the gateway and the central models by the number of subscriptions or participants.
+    BeforeAll {
+        $script:HubOnly = @('govern-hub.bicep', 'govern-spokes.bicep', 'govern-telemetry.bicep', 'govern-deploy.ps1',
+            'Microsoft.ApiManagement/aigateways', 'Microsoft.CognitiveServices/accounts/deployments')
+        function Get-HookCommand([string]$Path) {
+            $tokens = $null
+            $errors = $null
+            $ast = [Management.Automation.Language.Parser]::ParseFile($Path, [ref]$tokens, [ref]$errors)
+            $errors | Should -BeNullOrEmpty
+            @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] }, $true) |
+                ForEach-Object { $_.GetCommandName() } | Where-Object { $_ })
+        }
+    }
+
+    It 'deploys the hub only from the global hook, never from <File>' -ForEach @(
+        @{ File = 'deploy-lab.ps1' }
+        @{ File = 'shared-deploy-lab.ps1' }
+    ) {
+        $path = Join-Path $script:LabAutomation $File
+        if ($File -eq 'deploy-lab.ps1') { $path | Should -Exist }
+        if (-not (Test-Path -LiteralPath $path)) { Set-ItResult -Skipped -Because "$File is not part of the pack"; return }
+        $text = Get-Content -LiteralPath $path -Raw
+        foreach ($reference in $script:HubOnly) {
+            $text.Contains($reference, [StringComparison]::OrdinalIgnoreCase) | Should -BeFalse -Because "$File must not reference $reference"
+        }
+        Get-HookCommand $path | Should -Not -Contain 'Get-GovernHubName'
+    }
+
+    It 'checks for the names that the global hook really uses to deploy the hub' {
+        $hook = Join-Path $script:LabAutomation 'global-event-deploy.ps1'
+        $body = Join-Path $script:LabAutomation 'govern-deploy.ps1'
+        (Get-Content -LiteralPath $hook -Raw) | Should -Match ([regex]::Escape("'govern-deploy.ps1'"))
+        $bodyText = Get-Content -LiteralPath $body -Raw
+        foreach ($template in 'govern-hub.bicep', 'govern-spokes.bicep', 'govern-telemetry.bicep') {
+            $bodyText | Should -Match ([regex]::Escape("'$template'"))
+        }
+        Get-HookCommand $body | Should -Contain 'Get-GovernHubName'
+        $hubText = Get-Content -LiteralPath (Join-Path $script:LabAutomation 'govern-hub.bicep') -Raw
+        foreach ($type in 'Microsoft.ApiManagement/aigateways', 'Microsoft.CognitiveServices/accounts/deployments') {
+            $hubText | Should -Match ([regex]::Escape("'$type@"))
+        }
     }
 }

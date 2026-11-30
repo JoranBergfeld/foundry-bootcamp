@@ -2,13 +2,13 @@
 # (participant dashboard values). Names derive only from stable inputs, so both hooks agree
 # without calling each other or the hub subscription.
 
-$GovernProjectPrefixes = [ordered]@{ hr = 'hr'; engineering = 'eng' }
+$GovernProjectPrefixes = [ordered]@{ support = 'support'; engineering = 'eng' }
 
-# Team projects are named after the participant's MicroHack lab user, such as hr-labuser-0015, because everyone in a
-# spoke account sees the account's whole project list. Connection names ('<project>-gateway', '<project>-<server>')
-# may have at most 33 characters, so after the longest team prefix ('eng-') and suffix ('-hr-tools') a lab user name
-# has 20.
-$GovernMaxLabUserLength = 20
+# Team projects are named after the participant's MicroHack lab user, such as support-labuser-0015, because everyone
+# in a spoke account sees the account's whole project list. Connection names ('<project>-gateway', '<project>-<server>')
+# may have at most 33 characters, so after the longest team prefix ('support-') and suffix ('-gateway') a lab user name
+# has 17: MicroHack's labuser-0015 fits unshortened.
+$GovernMaxLabUserLength = 17
 
 function Get-GovernHash([string]$Value) {
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Value))).ToLowerInvariant()
@@ -73,7 +73,7 @@ function Get-GovernHubName([string]$SubscriptionId) {
         LogAnalyticsName = "log-govern-$suffix"
         AppInsightsName = "appi-govern-$suffix"
         ContainerEnvironmentName = "cae-govern-$suffix"
-        HrToolsAppName = "hr-tools-$suffix"
+        SupportCasesAppName = "support-cases-$suffix"
     }
 }
 

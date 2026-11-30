@@ -6,7 +6,7 @@ param location string
 param accountName string
 param projectName string
 
-@description('Team in govern-catalog.json, for example hr or engineering.')
+@description('Team in govern-catalog.json, for example support or engineering.')
 param teamId string
 
 param participantObjectId string

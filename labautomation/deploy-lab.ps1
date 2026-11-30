@@ -13,7 +13,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-. (Join-Path $PSScriptRoot 'govern-names.ps1')
 
 $regions = @($PreferredLocation | ForEach-Object { $_ -split ',' } |
     ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
@@ -295,14 +294,15 @@ $credentialValues = [ordered]@{
 }
 foreach ($key in $evals.Keys) { $credentialValues[$key] = $evals[$key] }
 foreach ($key in $lab5Values.Keys) { $credentialValues[$key] = $lab5Values[$key] }
-# Lab 06 projects live in the event-wide hub (global-event-deploy.ps1), named after the participant's lab user, such
-# as hr-labuser-0015. This hook derives the same names, without calling the hub subscription, and a failed lookup
-# only leaves out these two values.
+# Lab 06 projects live in the event-wide hub, which only the global hook deploys, and are named after the participant's
+# lab user, such as support-labuser-0015. This hook only derives the same names, without calling the hub
+# subscription. Anything that fails here, including govern-names.ps1 itself, only leaves out these two values.
 $governIds = @($AllowedEntraUserIds | ForEach-Object { $_.Trim().ToLowerInvariant() } | Select-Object -Unique)
 if ($governIds.Count -eq 1) {
     try {
+        . (Join-Path $PSScriptRoot 'govern-names.ps1')
         $governProjects = (Resolve-GovernParticipant -ObjectId $governIds[0]).Projects
-        $credentialValues['GovernHrProjectName'] = $governProjects.hr
+        $credentialValues['GovernSupportProjectName'] = $governProjects.support
         $credentialValues['GovernEngineeringProjectName'] = $governProjects.engineering
     } catch {
         Write-Warning "Lab 06 project names were not published: $($_.Exception.Message)"

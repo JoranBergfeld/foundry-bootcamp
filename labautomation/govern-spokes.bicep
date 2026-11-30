@@ -1,5 +1,5 @@
 // Lab 06 (Govern it): the team spokes, deployed once per event by global-event-deploy.ps1 after the hub.
-// Each spoke Foundry account hosts the HR and Engineering projects of up to twelve or so participants. Accounts
+// Each spoke Foundry account hosts the Support and Engineering projects of up to twelve or so participants. Accounts
 // deploy in parallel; the projects inside one account deploy one at a time.
 targetScope = 'resourceGroup'
 

@@ -3,7 +3,7 @@
 // only, so they can inspect the gateway, its policies and access, but change nothing.
 targetScope = 'resourceGroup'
 
-@description('Hub region, chosen by global-event-deploy.ps1 from the platform regions.')
+@description('Hub region, chosen by govern-deploy.ps1 from the platform regions.')
 param location string = resourceGroup().location
 
 @description('AI Gateway name (lowercase, at most 24 characters).')
@@ -18,7 +18,7 @@ param appInsightsName string
 param containerEnvironmentName string
 
 @maxLength(32)
-param hrToolsAppName string
+param supportCasesAppName string
 
 @description('Event participants who get read-only access to this resource group.')
 param readerObjectIds array
@@ -27,15 +27,16 @@ param readerObjectIds array
 param capacities object
 
 @secure()
-@description('Key that the gateway sends to the HR tools backend. The backend rejects calls without it.')
-param hrToolsGatewayKey string
+@description('Key that the gateway sends to the support cases backend. The backend rejects calls without it.')
+param supportCasesGatewayKey string
 
-@description('Reference the PII blocklist from the central guardrail. Preflight rejects the reference until the blocklist exists, so global-event-deploy.ps1 deploys a new hub with false first, then again with true.')
+@description('Reference the PII blocklist from the central guardrail. Preflight rejects the reference until the blocklist exists, so govern-deploy.ps1 deploys a new hub with false first, then again with true.')
 param attachPiiBlocklist bool = true
 
 var catalog = loadJsonContent('govern-catalog.json')
-var piiPatterns = loadJsonContent('govern-pii-patterns.json')
-var piiBlocklistName = 'govern-pii-patterns'
+// The PII guardrail is self-contained: "enabled": false in govern-pii.json leaves out the blocklist and its reference.
+var pii = loadJsonContent('govern-pii.json')
+var piiBlocklistName = pii.blocklistName
 var piiBlocklists = [
   {
     blocklistName: piiBlocklistName
@@ -47,7 +48,7 @@ var readerRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitio
 var foundryUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '53ca6127-db72-4b80-b1b0-d745d6d5456d')
 var providerName = 'central-foundry'
 var learnUrl = 'https://learn.microsoft.com/api/mcp'
-// The default guardrail's harm categories, plus the central PII blocklist on model output.
+// The default guardrail's harm categories; the central PII blocklist is added on model output.
 var harmFilters = flatten(map(['Hate', 'Sexual', 'Selfharm', 'Violence'], category => map(['Prompt', 'Completion'], source => {
   name: category
   blocking: true
@@ -118,11 +119,11 @@ resource platformProject 'Microsoft.CognitiveServices/accounts/projects@2025-06-
 }
 
 // The RAI policy schema documents no PII filter fields, so central PII blocking uses regex blocklist items.
-resource piiBlocklist 'Microsoft.CognitiveServices/accounts/raiBlocklists@2025-06-01' = {
+resource piiBlocklist 'Microsoft.CognitiveServices/accounts/raiBlocklists@2025-06-01' = if (pii.enabled) {
   parent: hubAccount
   name: piiBlocklistName
   properties: {
-    description: 'Personal data patterns (email addresses, international phone numbers) blocked in model output.'
+    description: pii.description
   }
   // The provider can reject concurrent child operations on one account.
   dependsOn: [
@@ -131,7 +132,7 @@ resource piiBlocklist 'Microsoft.CognitiveServices/accounts/raiBlocklists@2025-0
 }
 
 @batchSize(1)
-resource piiBlocklistItems 'Microsoft.CognitiveServices/accounts/raiBlocklists/raiBlocklistItems@2025-06-01' = [for item in piiPatterns: {
+resource piiBlocklistItems 'Microsoft.CognitiveServices/accounts/raiBlocklists/raiBlocklistItems@2025-06-01' = [for item in pii.patterns: if (pii.enabled) {
   parent: piiBlocklist
   name: item.name
   properties: {
@@ -167,7 +168,7 @@ resource guardrail 'Microsoft.CognitiveServices/accounts/raiPolicies@2025-06-01'
         source: 'Completion'
       }
     ])
-    customBlocklists: attachPiiBlocklist ? piiBlocklists : []
+    customBlocklists: pii.enabled && attachPiiBlocklist ? piiBlocklists : []
   }
   dependsOn: [
     piiBlocklistItems
@@ -366,7 +367,7 @@ resource containerEnvironment 'Microsoft.App/managedEnvironments@2025-01-01' = {
 }
 
 resource containerDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
-  name: 'govern-hr-tools-logs'
+  name: 'govern-container-logs'
   scope: containerEnvironment
   properties: {
     workspaceId: logs.id
@@ -379,9 +380,10 @@ resource containerDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-
   }
 }
 
-// Synthetic HR backend. It answers only requests that carry the gateway's key, so teams reach it through the gateway.
-resource hrToolsApp 'Microsoft.App/containerApps@2025-01-01' = {
-  name: hrToolsAppName
+// Synthetic support cases backend. It answers only requests that carry the gateway's key, so teams reach it through
+// the gateway.
+resource supportCasesApp 'Microsoft.App/containerApps@2025-01-01' = {
+  name: supportCasesAppName
   location: location
   properties: {
     managedEnvironmentId: containerEnvironment.id
@@ -397,14 +399,14 @@ resource hrToolsApp 'Microsoft.App/containerApps@2025-01-01' = {
       secrets: [
         {
           name: 'gateway-key'
-          value: hrToolsGatewayKey
+          value: supportCasesGatewayKey
         }
       ]
     }
     template: {
       containers: [
         {
-          name: 'hr-tools'
+          name: 'support-cases'
           image: 'python:3.12.12-slim'
           command: [
             '/bin/sh'
@@ -412,15 +414,15 @@ resource hrToolsApp 'Microsoft.App/containerApps@2025-01-01' = {
           ]
           // Embed the packaged server so MicroHack needs no separate image build or registry.
           args: [
-            'set -e\npip install --no-cache-dir --disable-pip-version-check -r /dev/stdin <<\'REQUIREMENTS\'\n${loadTextContent('hr-tools/requirements.txt')}\nREQUIREMENTS\nexec python -u -c "$MCP_SERVER_SOURCE"'
+            'set -e\npip install --no-cache-dir --disable-pip-version-check -r /dev/stdin <<\'REQUIREMENTS\'\n${loadTextContent('support-cases/requirements.txt')}\nREQUIREMENTS\nexec python -u -c "$MCP_SERVER_SOURCE"'
           ]
           env: [
             {
               name: 'MCP_SERVER_SOURCE'
-              value: loadTextContent('hr-tools/server.py')
+              value: loadTextContent('support-cases/server.py')
             }
             {
-              name: 'HR_TOOLS_GATEWAY_KEY'
+              name: 'SUPPORT_CASES_GATEWAY_KEY'
               secretRef: 'gateway-key'
             }
           ]
@@ -477,28 +479,28 @@ resource hrToolsApp 'Microsoft.App/containerApps@2025-01-01' = {
 }
 
 #disable-next-line BCP081
-resource hrTools 'Microsoft.ApiManagement/aigateways/workspaces/toolServers@2026-11-01' = {
+resource supportCases 'Microsoft.ApiManagement/aigateways/workspaces/toolServers@2026-11-01' = {
   parent: workspace
-  name: 'hr-tools'
+  name: 'cases'
   properties: {
-    displayName: 'HR tools (synthetic)'
-    description: 'Synthetic HR directory and leave policy, hosted in the hub. update_salary is blocked centrally.'
+    displayName: 'Support cases (synthetic)'
+    description: 'Synthetic support cases and knowledge articles, hosted in the hub. The bulk contact export is blocked centrally.'
     toolServerType: 'mcp'
     accessState: 'active'
     allowList: [
-      'hr_*'
+      'support_*'
     ]
     blockList: [
-      'hr_update_salary'
+      'support_export_contacts'
     ]
     endpoints: [
       {
-        namespace: 'hr'
+        namespace: 'support'
         kind: 'mcp'
         mode: 'failClosed'
         mcp: {
           endpoint: {
-            url: 'https://${hrToolsApp.properties.configuration.ingress.fqdn}/mcp'
+            url: 'https://${supportCasesApp.properties.configuration.ingress.fqdn}/mcp'
           }
           transport: 'streamableHttp'
         }
@@ -506,7 +508,7 @@ resource hrTools 'Microsoft.ApiManagement/aigateways/workspaces/toolServers@2026
           headers: [
             {
               name: 'X-Gateway-Key'
-              value: hrToolsGatewayKey
+              value: supportCasesGatewayKey
             }
           ]
         }

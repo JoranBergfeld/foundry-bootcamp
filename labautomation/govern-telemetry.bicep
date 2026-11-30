@@ -1,5 +1,5 @@
 // The gateway's OpenTelemetry exporter to the hub's Application Insights, as the AI Gateway portal's
-// Configure telemetry wizard creates it. global-event-deploy.ps1 deploys it once the component reports its OTLP
+// Configure telemetry wizard creates it. govern-deploy.ps1 deploys it once the component reports its OTLP
 // endpoints and the gateway can publish to the managed Data Collection Rule; Bicep can do neither itself.
 targetScope = 'resourceGroup'
 
