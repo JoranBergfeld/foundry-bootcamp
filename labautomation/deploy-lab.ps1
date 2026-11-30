@@ -294,21 +294,17 @@ $credentialValues = [ordered]@{
 }
 foreach ($key in $evals.Keys) { $credentialValues[$key] = $evals[$key] }
 foreach ($key in $lab5Values.Keys) { $credentialValues[$key] = $lab5Values[$key] }
-# Lab 06 projects live in the event-wide hub, which only the global hook deploys, and are named after the participant's
-# lab user, such as support-labuser-0015. This hook only derives the same names, without calling the hub
-# subscription. Anything that fails here, including govern-names.ps1 itself, only leaves out these two values.
-$governIds = @($AllowedEntraUserIds | ForEach-Object { $_.Trim().ToLowerInvariant() } | Select-Object -Unique)
-if ($governIds.Count -eq 1) {
-    try {
-        . (Join-Path $PSScriptRoot 'govern-names.ps1')
-        $governProjects = (Resolve-GovernParticipant -ObjectId $governIds[0]).Projects
-        $credentialValues['GovernSupportProjectName'] = $governProjects.support
-        $credentialValues['GovernEngineeringProjectName'] = $governProjects.engineering
-    } catch {
-        Write-Warning "Lab 06 project names were not published: $($_.Exception.Message)"
-    }
-} else {
-    Write-Warning 'Lab 06 project names are published only for single-participant environments.'
+# Lab 06 connects the dev (primary) and prod (secondary) bootcamp projects to the governance hub that
+# shared-deploy-lab.ps1 deploys once per subscription. It only reads the hub, and can't fail this hook: anything that
+# fails, including a hub that isn't ready, only leaves out the Lab 06 values.
+try {
+    $governValues = & (Join-Path $PSScriptRoot 'provision-govern.ps1') -SubscriptionId $SubscriptionId `
+        -ResourceGroupName $ResourceGroupName -DevProjectResourceId $coreDeployment.Outputs.FoundryProjectResourceId `
+        -ProdProjectEndpoint $coreDeployment.Outputs.SecondaryFoundryProjectEndpoint
+    if ($governValues -isnot [Collections.IDictionary]) { throw 'it returned no dashboard values.' }
+    foreach ($key in $governValues.Keys) { $credentialValues[$key] = $governValues[$key] }
+} catch {
+    Write-Warning "Lab 06 (Govern it): the dev and prod projects were not connected to the governance hub: $($_.Exception.Message) Labs 01-05 are unaffected."
 }
 foreach ($name in $credentialValues.Keys) {
     @{ HackboxCredential = @{ name = $name; value = $credentialValues[$name] } }

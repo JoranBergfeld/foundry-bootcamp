@@ -13,7 +13,6 @@ BeforeAll {
     function Get-AzResource { param($ResourceGroupName) }
     function Invoke-AzRestMethod { param($Method, $Path) }
     function Get-MhhStableHash { param($InputString, $Length) }
-    function Get-MhhLabUser { param([string[]]$UserId) }
     function Remove-MhhResourceGroup { param($ResourceGroupName) }
     function Get-AzResourceLock { param($ResourceGroupName) }
     function Get-AzResourceGroupDeployment { param($ResourceGroupName) }
@@ -39,6 +38,48 @@ BeforeAll {
             $arm.resources = @($arm.resources | Where-Object { $_['condition'] -notmatch "parameters\('enableLab5'\)" })
         }
         @{ Text = $text; Arm = $arm }
+    }
+    # The subscription's governance hub as govern-deploy.ps1 leaves it: its resource group tagged with its state, and
+    # a gateway that provision-govern.ps1 reads. The bootcamp projects' managed identities are ...d1 (dev) and ...d2 (prod).
+    function Set-GovernHub([string]$State = 'ready', [int]$GatewayStatus = 200) {
+        $global:GovernHubState = $State
+        $global:GovernGatewayStatus = $GatewayStatus
+        Mock Get-AzResourceGroup {
+            @(
+                @{
+                    ResourceGroupName = 'participant'
+                    ResourceId = '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/participant'
+                    Location = 'region-first'
+                    ProvisioningState = 'Succeeded'
+                    Tags = @{ 'bootcamp-disposable-initial-scope' = 'true' }
+                }
+                @{
+                    ResourceGroupName = 'rg-govern-hub'
+                    ResourceId = '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-govern-hub'
+                    Location = 'swedencentral'
+                    ProvisioningState = 'Succeeded'
+                    Tags = @{ workload = 'govern-it'; 'govern-hub' = $global:GovernHubState }
+                }
+            )
+        }
+        Mock Invoke-AzRestMethod {
+            if ($global:GovernGatewayStatus -ne 200) { return [pscustomobject]@{ StatusCode = $global:GovernGatewayStatus; Content = '{}' } }
+            [pscustomobject]@{
+                StatusCode = 200
+                Content = @{ location = 'Sweden Central'; properties = @{ frontend = @{ defaultHostname = 'aigw-govern-971b030d.gateway.example' } } } |
+                    ConvertTo-Json -Depth 5
+            }
+        } -ParameterFilter {
+            $Method -eq 'GET' -and
+            $Path -match '^/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-govern-hub/providers/Microsoft\.ApiManagement/aigateways/aigw-govern-971b030d\?api-version='
+        }
+        Mock Invoke-AzRestMethod {
+            $principal = if ($Path -match '/accounts/foundry/projects/bootcamp\?') { '00000000-0000-0000-0000-0000000000d1' } else { '00000000-0000-0000-0000-0000000000d2' }
+            [pscustomobject]@{ StatusCode = 200; Content = @{ identity = @{ type = 'SystemAssigned'; principalId = $principal } } | ConvertTo-Json -Depth 5 }
+        } -ParameterFilter {
+            $Method -eq 'GET' -and
+            $Path -match '^/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/participant/providers/Microsoft\.CognitiveServices/accounts/[^/]+/projects/[^/?]+\?api-version=2025-06-01$'
+        }
     }
     function Get-RoleGrants($Arm) {
         foreach ($grant in @($Arm.resources | Where-Object type -eq 'Microsoft.Authorization/roleAssignments')) {
@@ -222,11 +263,6 @@ Describe 'MicroHack Foundry provisioning hook' {
             }
         }
         Mock Get-MhhStableHash { 'a1b2c3d4e5f6a1b2c3d4e5f6' }
-        # The same rule as the Get-MhhLabUser double in Global-Event.Tests.ps1: ...-000000000002 is labuser-0002.
-        Mock Get-MhhLabUser {
-            $number = "$UserId".Substring("$UserId".Length - 4)
-            [pscustomobject]@{ Id = "$UserId"; UserPrincipalName = "labuser-$number@contoso.example"; ShortName = "labuser-$number" }
-        }
         Mock New-AzResourceGroup {
             @{
                 ResourceGroupName = $Name
@@ -284,7 +320,7 @@ Describe 'MicroHack Foundry provisioning hook' {
     AfterEach {
         $env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING = $script:PreviousOptIn
         $env:BOOTCAMP_SKIP_LAB5 = $script:PreviousSkipLab5
-        Remove-Variable -Name ProvisioningTestDataPlane -Scope Global -ErrorAction SilentlyContinue
+        Remove-Variable -Name ProvisioningTestDataPlane, GovernHubState, GovernGatewayStatus -Scope Global -ErrorAction SilentlyContinue
     }
 
     It 'rejects missing platform regions before contacting Azure' {
@@ -416,7 +452,7 @@ $global:Lab5ProvisionCount++
             $TemplateParameterObject.existingFoundryAccountNames.Count -eq 0 -and
             $TemplateParameterObject.existingSearchServiceSkus.Count -eq 0
         }
-        $credentials.Count | Should -Be 23
+        $credentials.Count | Should -Be 21
         $values = @{}
         foreach ($credential in $credentials) {
             $credential | Should -BeOfType [hashtable]
@@ -436,43 +472,104 @@ $global:Lab5ProvisionCount++
         $values.StorageAccountName | Should -Be 'stexample'
         $values.StorageBaselineContainerName | Should -Be 'baseline'
         $values.BaselineIndexName | Should -Be 'bootcamp-baseline-v1'
-        # Pinned: with the same Get-MhhLabUser double, Global-Event.Tests.ps1 expects the hub to create exactly these
-        # projects for this participant.
-        $values.GovernSupportProjectName | Should -BeExactly 'support-labuser-0002'
-        $values.GovernEngineeringProjectName | Should -BeExactly 'eng-labuser-0002'
-        Should -Invoke Get-MhhLabUser -Times 1 -Exactly -ParameterFilter { $UserId -eq '00000000-0000-0000-0000-000000000002' }
     }
 
-    It 'publishes every other value and warns when the Lab 06 lab user lookup fails' {
-        Mock Get-MhhLabUser { throw "Lab user $UserId was not found in Entra ID." }
+    It 'connects the dev and prod projects to a ready hub, reading the hub only, and publishes their names' {
+        Set-GovernHub 'ready'
+
+        $output = @(& $script:Hook @script:Inputs 3>&1)
+
+        $credentials = @($output | Where-Object { $_ -is [hashtable] })
+        $credentials.Count | Should -Be 23
+        $values = @{}
+        foreach ($credential in $credentials) { $values[$credential.HackboxCredential.name] = $credential.HackboxCredential.value }
+        $values.GovernDevProject | Should -BeExactly 'foundry/bootcamp'
+        $values.GovernProdProject | Should -BeExactly 'foundry-alt/bootcamp'
+        @($output | Where-Object { $_ -is [Management.Automation.WarningRecord] -and $_.Message -like 'Lab 06*' }) | Should -BeNullOrEmpty
+        Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly
+        Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
+            $TemplateFile -like '*govern-environment.bicep' -and $ResourceGroupName -eq 'participant' -and $Mode -eq 'Incremental' -and
+            $TemplateParameterObject.hubResourceGroupName -eq 'rg-govern-hub' -and
+            $TemplateParameterObject.gatewayName -eq 'aigw-govern-971b030d' -and
+            $TemplateParameterObject.gatewayId -eq '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-govern-hub/providers/Microsoft.ApiManagement/aigateways/aigw-govern-971b030d' -and
+            $TemplateParameterObject.gatewayUrl -eq 'https://aigw-govern-971b030d.gateway.example' -and
+            $TemplateParameterObject.gatewayLocation -eq 'swedencentral' -and
+            (@($TemplateParameterObject.projects | ForEach-Object {
+                "$($_.environmentId)=$($_.accountName)/$($_.projectName)@$($_.principalId)"
+            }) -join ';') -eq 'dev=foundry/bootcamp@00000000-0000-0000-0000-0000000000d1;prod=foundry-alt/bootcamp@00000000-0000-0000-0000-0000000000d2'
+        }
+        # The hub comes only from the shared hook: this hook reads it and adds role assignments through the template.
+        Should -Invoke Invoke-AzRestMethod -Times 0 -ParameterFilter { $Method -ne 'GET' }
+        Should -Invoke New-AzResourceGroup -Times 0 -ParameterFilter { $Name -eq 'rg-govern-hub' }
+    }
+
+    It 'publishes every other value and warns when <Problem>' -ForEach @(
+        @{ Problem = 'the subscription has no hub'; State = $null; Reason = "this subscription has no governance hub ('rg-govern-hub')*" }
+        @{ Problem = 'the shared hook did not finish the hub'; State = 'deploying'; Reason = "the governance hub in 'rg-govern-hub' isn't ready (state 'deploying')*" }
+        @{ Problem = 'the gateway cannot be read'; State = 'ready'; Gateway = 404; Reason = "Reading '*/aigateways/aigw-govern-971b030d' failed with HTTP 404." }
+        @{ Problem = 'the connections fail'; State = 'ready'; Fail = $true; Reason = 'Connection govern-gateway already exists.' }
+    ) {
+        if ($State) { Set-GovernHub $State $(if ($Gateway) { $Gateway } else { 200 }) }
+        if ($Fail) {
+            Mock New-AzResourceGroupDeployment { throw 'Connection govern-gateway already exists.' } -ParameterFilter { $TemplateFile -like '*govern-environment.bicep' }
+        }
 
         $output = @(& $script:Hook @script:Inputs 3>&1)
 
         $credentials = @($output | Where-Object { $_ -is [hashtable] })
         $credentials.Count | Should -Be 21
-        @($credentials | Where-Object { $_.HackboxCredential.name -like 'Govern*' }).Count | Should -Be 0
-        @($output | Where-Object {
-            $_ -is [Management.Automation.WarningRecord] -and $_.Message -like 'Lab 06 project names were not published: *was not found in Entra ID.'
-        }).Count | Should -Be 1
+        @($credentials | Where-Object { $_.HackboxCredential.name -like 'Govern*' }) | Should -BeNullOrEmpty
+        $warnings = @($output | Where-Object { $_ -is [Management.Automation.WarningRecord] -and $_.Message -like 'Lab 06*' })
+        $warnings.Count | Should -Be 1
+        $warnings[0].Message | Should -BeLike "Lab 06 (Govern it): the dev and prod projects were not connected to the governance hub: $Reason Labs 01-05 are unaffected."
+        if (-not $Fail) { Should -Invoke New-AzResourceGroupDeployment -Times 0 -ParameterFilter { $TemplateFile -like '*govern-environment.bicep' } }
     }
 
-    It 'publishes every other value and warns when govern-names.ps1 <Problem>' -ForEach @(
-        @{ Problem = 'is missing'; Content = $null }
-        @{ Problem = "doesn't parse"; Content = 'function {' }
+    It 'publishes every other value and warns when <File> <Problem>' -ForEach @(
+        @{ File = 'provision-govern.ps1'; Problem = 'is missing'; Content = $null }
+        @{ File = 'govern-names.ps1'; Problem = 'is missing'; Content = $null }
+        @{ File = 'govern-names.ps1'; Problem = "doesn't parse"; Content = 'function {' }
     ) {
+        Set-GovernHub 'ready'
         $lab = Join-Path $TestDrive "lab-$([guid]::NewGuid())"
         Copy-Item (Join-Path $PSScriptRoot '..\..\labautomation') $lab -Recurse
-        Remove-Item (Join-Path $lab 'govern-names.ps1')
-        if ($Content) { Set-Content -LiteralPath (Join-Path $lab 'govern-names.ps1') -Value $Content }
+        Remove-Item (Join-Path $lab $File)
+        if ($Content) { Set-Content -LiteralPath (Join-Path $lab $File) -Value $Content }
 
         $output = @(& (Join-Path $lab 'deploy-lab.ps1') @script:Inputs 3>&1)
 
         $credentials = @($output | Where-Object { $_ -is [hashtable] })
         $credentials.Count | Should -Be 21
-        @($credentials | Where-Object { $_.HackboxCredential.name -like 'Govern*' }).Count | Should -Be 0
+        @($credentials | Where-Object { $_.HackboxCredential.name -like 'Govern*' }) | Should -BeNullOrEmpty
         @($output | Where-Object {
-            $_ -is [Management.Automation.WarningRecord] -and $_.Message -like 'Lab 06 project names were not published: *'
+            $_ -is [Management.Automation.WarningRecord] -and $_.Message -like 'Lab 06 (Govern it): the dev and prod projects were not connected*'
         }).Count | Should -Be 1
+    }
+
+    It 'gives the participant no role at subscription scope, in another resource group or in the hub' {
+        Set-GovernHub 'ready'
+        # A populated resource group takes the incremental path, where this hook grants the participant Owner itself.
+        Mock Get-AzResource {
+            @(
+                @{ ResourceType = 'Microsoft.CognitiveServices/accounts'; Name = 'foundry-abcdefghijklm' }
+                @{ ResourceType = 'Microsoft.CognitiveServices/accounts'; Name = 'foundry-alt-abcdefghijklm' }
+            )
+        }
+        Mock Get-AzRoleAssignment { @() }
+
+        & $script:Hook @script:Inputs 3>$null | Out-Null
+
+        $participantGroup = '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/participant'
+        Should -Invoke New-AzRoleAssignment -Times 1 -Exactly
+        Should -Invoke New-AzRoleAssignment -Times 1 -Exactly -ParameterFilter {
+            $ObjectId -eq '00000000-0000-0000-0000-000000000002' -and $Scope -eq $participantGroup -and
+            $RoleDefinitionId -eq '8e3af657-a8ff-443c-a75c-2fe8c4bcb635'
+        }
+        # Lab 06's template gets the projects' managed identities only, never a participant.
+        Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
+            $TemplateFile -like '*govern-environment.bicep' -and
+            (ConvertTo-Json -InputObject $TemplateParameterObject -Depth 10) -notmatch '00000000-0000-0000-0000-000000000002'
+        }
     }
 
     It 'never calls destructive fallback on a populated RG even with organizer opt-in' {

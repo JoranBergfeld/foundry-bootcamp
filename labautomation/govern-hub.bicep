@@ -1,6 +1,7 @@
-// Lab 06 (Govern it): the event-wide governance hub, deployed once per event by global-event-deploy.ps1.
-// The platform team (the organizer) owns everything here. Event participants get Reader on this resource group
-// only, so they can inspect the gateway, its policies and access, but change nothing.
+// Lab 06 (Govern it): the governance hub of one subscription, deployed once per subscription by govern-deploy.ps1
+// from the shared hook. The platform team (the organizer) owns everything here. The subscription's participants get
+// Reader on this resource group only, so they can inspect the gateway, its policies and access, and the platform
+// project, but change nothing.
 targetScope = 'resourceGroup'
 
 @description('Hub region, chosen by govern-deploy.ps1 from the platform regions.')
@@ -20,7 +21,7 @@ param containerEnvironmentName string
 @maxLength(32)
 param supportCasesAppName string
 
-@description('Event participants who get read-only access to this resource group.')
+@description('Participants in this subscription who get read-only access to this resource group.')
 param readerObjectIds array
 
 @description('Capacity (thousands of tokens per minute) of each central deployment, keyed by deployment name.')
@@ -30,7 +31,7 @@ param capacities object
 @description('Key that the gateway sends to the support cases backend. The backend rejects calls without it.')
 param supportCasesGatewayKey string
 
-@description('Reference the PII blocklist from the central guardrail. Preflight rejects the reference until the blocklist exists, so govern-deploy.ps1 deploys a new hub with false first, then again with true.')
+@description('Reference the PII blocklist from the production guardrail. Preflight rejects the reference until the blocklist exists, so govern-deploy.ps1 deploys a new hub with false first, then again with true.')
 param attachPiiBlocklist bool = true
 
 var catalog = loadJsonContent('govern-catalog.json')
@@ -48,14 +49,48 @@ var readerRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitio
 var foundryUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '53ca6127-db72-4b80-b1b0-d745d6d5456d')
 var providerName = 'central-foundry'
 var learnUrl = 'https://learn.microsoft.com/api/mcp'
-// The default guardrail's harm categories; the central PII blocklist is added on model output.
-var harmFilters = flatten(map(['Hate', 'Sexual', 'Selfharm', 'Violence'], category => map(['Prompt', 'Completion'], source => {
+var learnServers = filter(catalog.toolServers, server => server.backend == 'learn')
+var casesServers = filter(catalog.toolServers, server => server.backend == 'support-cases')
+var toolServerPolicies = [
+  {
+    type: 'requestRateLimit'
+    count: 30
+    period: 'minute'
+    counterKey: [
+      'identity'
+    ]
+  }
+]
+var standardGuardrailName = 'govern-standard-guardrail'
+var productionGuardrailName = 'govern-production-guardrail'
+// Both guardrails block the default harm categories, jailbreaks and protected text. The production guardrail adds the
+// PII blocklist on model output.
+var guardrailFilters = concat(flatten(map(['Hate', 'Sexual', 'Selfharm', 'Violence'], category => map(['Prompt', 'Completion'], source => {
   name: category
   blocking: true
   enabled: true
   severityThreshold: 'Medium'
   source: source
-})))
+}))), [
+  {
+    name: 'Jailbreak'
+    blocking: true
+    enabled: true
+    source: 'Prompt'
+  }
+  {
+    name: 'Protected Material Text'
+    blocking: true
+    enabled: true
+    source: 'Completion'
+  }
+  {
+    name: 'Protected Material Code'
+    blocking: false
+    enabled: true
+    source: 'Completion'
+  }
+])
 
 resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: logAnalyticsName
@@ -104,7 +139,7 @@ resource hubAccount 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
   }
 }
 
-// Gives the platform team a place to view the central deployments and guardrail in the Foundry portal.
+// The platform team's project: the central deployments and guardrails, plus connections to the full catalogue.
 resource platformProject 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
   parent: hubAccount
   name: 'platform'
@@ -114,7 +149,7 @@ resource platformProject 'Microsoft.CognitiveServices/accounts/projects@2025-06-
   }
   properties: {
     displayName: 'Platform team (central models)'
-    description: 'Central models and guardrail behind the event AI Gateway. Teams reach them only through the gateway.'
+    description: 'Central models and guardrails behind the AI Gateway. Dev and prod projects reach them only through the gateway.'
   }
 }
 
@@ -141,37 +176,34 @@ resource piiBlocklistItems 'Microsoft.CognitiveServices/accounts/raiBlocklists/r
   }
 }]
 
-resource guardrail 'Microsoft.CognitiveServices/accounts/raiPolicies@2025-06-01' = {
+// The dev models' guardrail: synthetic data, so no PII blocklist.
+resource standardGuardrail 'Microsoft.CognitiveServices/accounts/raiPolicies@2025-06-01' = {
   parent: hubAccount
-  name: 'govern-central-guardrail'
+  name: standardGuardrailName
+  properties: {
+    basePolicyName: 'Microsoft.DefaultV2'
+    mode: 'Default'
+    contentFilters: guardrailFilters
+  }
+  // The provider can reject concurrent child operations on one account, so the guardrails follow the blocklist.
+  dependsOn: [
+    piiBlocklistItems
+  ]
+}
+
+// The production models' guardrail. Production handles real customer data, so it also blocks contact details.
+resource productionGuardrail 'Microsoft.CognitiveServices/accounts/raiPolicies@2025-06-01' = {
+  parent: hubAccount
+  name: productionGuardrailName
   properties: {
     basePolicyName: 'Microsoft.DefaultV2'
     // Default (synchronous) filtering holds output back until it is checked, so streamed PII never reaches callers.
     mode: 'Default'
-    contentFilters: concat(harmFilters, [
-      {
-        name: 'Jailbreak'
-        blocking: true
-        enabled: true
-        source: 'Prompt'
-      }
-      {
-        name: 'Protected Material Text'
-        blocking: true
-        enabled: true
-        source: 'Completion'
-      }
-      {
-        name: 'Protected Material Code'
-        blocking: false
-        enabled: true
-        source: 'Completion'
-      }
-    ])
+    contentFilters: guardrailFilters
     customBlocklists: pii.enabled && attachPiiBlocklist ? piiBlocklists : []
   }
   dependsOn: [
-    piiBlocklistItems
+    standardGuardrail
   ]
 }
 
@@ -190,7 +222,7 @@ resource deployments 'Microsoft.CognitiveServices/accounts/deployments@2025-06-0
       version: model.version
     }
     versionUpgradeOption: 'NoAutoUpgrade'
-    raiPolicyName: guardrail.name
+    raiPolicyName: model.guardrail == 'production' ? productionGuardrail.name : standardGuardrail.name
   }
 }]
 
@@ -306,24 +338,19 @@ resource aliases 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11-
   ]
 }]
 
-// A deployment PUTs the whole MCP server, so a hook rerun restores these tool controls.
+// A deployment PUTs each whole MCP server, so a hook rerun restores these tool controls. Each environment reaches its
+// own view of a backend: its tool server's allow and block lists decide which tools it may call.
 #disable-next-line BCP081
-resource learnTools 'Microsoft.ApiManagement/aigateways/workspaces/toolServers@2026-11-01' = {
+resource learnTools 'Microsoft.ApiManagement/aigateways/workspaces/toolServers@2026-11-01' = [for server in learnServers: {
   parent: workspace
-  name: 'learn'
+  name: server.name
   properties: {
-    displayName: 'Microsoft Learn'
-    description: 'Microsoft Learn documentation search and fetch for every team. Code samples are blocked centrally.'
+    displayName: server.displayName
+    description: server.description
     toolServerType: 'mcp'
     accessState: 'active'
-    allowList: [
-      'learn_microsoft_docs_search'
-      'learn_microsoft_docs_fetch'
-      'learn_microsoft_code_sample_search'
-    ]
-    blockList: [
-      '*code_sample*'
-    ]
+    allowList: server.allowList
+    blockList: server.blockList
     endpoints: [
       {
         namespace: 'learn'
@@ -337,18 +364,9 @@ resource learnTools 'Microsoft.ApiManagement/aigateways/workspaces/toolServers@2
         }
       }
     ]
-    policies: [
-      {
-        type: 'requestRateLimit'
-        count: 30
-        period: 'minute'
-        counterKey: [
-          'identity'
-        ]
-      }
-    ]
+    policies: toolServerPolicies
   }
-}
+}]
 
 resource containerEnvironment 'Microsoft.App/managedEnvironments@2025-01-01' = {
   name: containerEnvironmentName
@@ -479,20 +497,16 @@ resource supportCasesApp 'Microsoft.App/containerApps@2025-01-01' = {
 }
 
 #disable-next-line BCP081
-resource supportCases 'Microsoft.ApiManagement/aigateways/workspaces/toolServers@2026-11-01' = {
+resource casesTools 'Microsoft.ApiManagement/aigateways/workspaces/toolServers@2026-11-01' = [for server in casesServers: {
   parent: workspace
-  name: 'cases'
+  name: server.name
   properties: {
-    displayName: 'Support cases (synthetic)'
-    description: 'Synthetic support cases and knowledge articles, hosted in the hub. The bulk contact export is blocked centrally.'
+    displayName: server.displayName
+    description: server.description
     toolServerType: 'mcp'
     accessState: 'active'
-    allowList: [
-      'support_*'
-    ]
-    blockList: [
-      'support_export_contacts'
-    ]
+    allowList: server.allowList
+    blockList: server.blockList
     endpoints: [
       {
         namespace: 'support'
@@ -514,17 +528,43 @@ resource supportCases 'Microsoft.ApiManagement/aigateways/workspaces/toolServers
         }
       }
     ]
-    policies: [
-      {
-        type: 'requestRateLimit'
-        count: 30
-        period: 'minute'
-        counterKey: [
-          'identity'
-        ]
-      }
-    ]
+    policies: toolServerPolicies
   }
+}]
+
+// The platform project shows the full catalogue: every alias and the full support cases server. Participants can open
+// it read-only; only the platform team can build in it.
+module platformConnections 'govern-project-connections.bicep' = {
+  name: 'govern-connections-platform'
+  params: {
+    accountName: hubAccount.name
+    projectName: platformProject.name
+    environmentId: 'platform'
+    gatewayName: gateway.name
+    gatewayId: gateway.id
+    gatewayUrl: 'https://${gateway.properties.frontend.defaultHostname}'
+    gatewayLocation: location
+  }
+  dependsOn: [
+    aliases
+    learnTools
+    casesTools
+  ]
+}
+
+module platformAccess 'govern-gateway-roles.bicep' = {
+  name: 'govern-access-platform'
+  params: {
+    gatewayName: gateway.name
+    principalId: platformProject.identity.principalId
+    aliasNames: toObject(catalog.environments, item => item.id).platform.aliases
+    toolServerNames: toObject(catalog.environments, item => item.id).platform.toolServers
+  }
+  dependsOn: [
+    aliases
+    learnTools
+    casesTools
+  ]
 }
 
 // Read-only for participants: they can inspect the hub but hold no write or role-assignment rights on it.
@@ -543,4 +583,5 @@ output gatewayLocation string = location
 output gatewayUrl string = 'https://${gateway.properties.frontend.defaultHostname}'
 output gatewayPrincipalId string = gateway.identity.principalId
 output hubAccountName string = hubAccount.name
+output platformProjectName string = platformProject.name
 output appInsightsId string = insights.id

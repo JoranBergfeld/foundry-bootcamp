@@ -9,6 +9,6 @@
       }
     }
   },
-  "estimatedGlobalDeploymentDailyCostsUsd": 35.0,
+  "estimatedSharedDeploymentDailyCostsUsd": 20.0,
   "Quality": "Testing"
 }

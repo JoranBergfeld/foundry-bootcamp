@@ -2,8 +2,9 @@
 
 Every company, contact and case is fictional, with contact details on reserved example domains
 and fictional phone numbers. The articles summarize the bootcamp's IT support knowledge base.
-All tools are read-only. The server answers only requests that carry the gateway's key, so
-agents reach it through Azure AI Gateway, never directly.
+All tools are read-only; the gateway decides which of them each environment may call. The server
+answers only requests that carry the gateway's key, so agents reach it through Azure AI Gateway,
+never directly.
 """
 
 import hmac
@@ -105,15 +106,31 @@ def search_cases(query: str) -> str:
     return "\n".join(_summary(case) for case in matches)
 
 
+def _find_case(case_id: str) -> dict | None:
+    return next((case for case in CASES if case["id"].lower() == case_id.strip().lower()), None)
+
+
+def _unknown_case(case_id: str) -> str:
+    return f"No case has the ID '{case_id}'. Known cases: {', '.join(case['id'] for case in CASES)}."
+
+
 @mcp.tool(annotations=READ_ONLY)
 def get_case(case_id: str) -> str:
-    """Return one support case by its ID, such as CASE-4101, with its case notes and the customer contact's
-    name, email address and phone number."""
-    case = next((case for case in CASES if case["id"].lower() == case_id.strip().lower()), None)
+    """Return one support case by its ID, such as CASE-4101: its status, priority, related article and the
+    support engineers' case notes."""
+    case = _find_case(case_id)
     if case is None:
-        return f"No case has the ID '{case_id}'. Known cases: {', '.join(case['id'] for case in CASES)}."
-    return (f"{_summary(case)}\nContact: {case['contact']}, {case['email']}, {case['phone']}.\n"
-            f"Notes: {case['notes']}")
+        return _unknown_case(case_id)
+    return f"{_summary(case)}\nNotes: {case['notes']}"
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_case_contact(case_id: str) -> str:
+    """Return the customer contact of one support case: name, email address and phone number."""
+    case = _find_case(case_id)
+    if case is None:
+        return _unknown_case(case_id)
+    return f"Contact for {case['id']} ({case['company']}): {case['contact']}, {case['email']}, {case['phone']}."
 
 
 @mcp.tool(annotations=READ_ONLY)

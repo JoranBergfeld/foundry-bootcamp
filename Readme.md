@@ -6,8 +6,8 @@ Shared provisioning of the participant environment is in place (see
 `labautomation/README.md`). Labs 1-3 contain exercises for a basic agent,
 advanced RAG, and agent evaluation, Lab 5 for operating and integrating an
 agent, and Lab 6 for agent governance; Lab 4 remains a placeholder. Lab 6 also
-uses an event-wide governance hub that MicroHack deploys once per event, before
-the participant environments.
+uses a governance hub that MicroHack deploys once per subscription, before the
+participant environments.
 
 ## Labs
 

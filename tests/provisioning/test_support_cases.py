@@ -75,8 +75,12 @@ class SupportCasesMcpTests(unittest.TestCase):
     def test_offers_only_read_only_tools_with_schemas_foundry_accepts(self):
         self.assertIn("tools", self.rpc("initialize", INITIALIZE)["capabilities"])
         tools = {tool["name"]: tool for tool in self.rpc("tools/list", {})["tools"]}
-        # The gateway's allow and block lists in govern-hub.bicep name these tools with the 'support_' namespace.
-        self.assertEqual(set(tools), {"search_articles", "search_cases", "get_case", "export_contacts"})
+        # The gateway's block lists in govern-catalog.json name these tools with the 'support_' namespace.
+        self.assertEqual(set(tools), {"search_articles", "search_cases", "get_case", "get_case_contact", "export_contacts"})
+        catalog = json.loads((LAB_AUTOMATION / "govern-catalog.json").read_text())
+        blocked = {name for server in catalog["toolServers"] if server["backend"] == "support-cases"
+                   for name in server["blockList"]}
+        self.assertEqual(blocked, {"support_" + name for name in ("get_case_contact", "export_contacts")})
         for tool in tools.values():
             # Foundry agents reject tool schemas that use anyOf or allOf.
             self.assertNotIn("anyOf", json.dumps(tool["inputSchema"]))
@@ -99,15 +103,20 @@ class SupportCasesMcpTests(unittest.TestCase):
         for text in (answer, export, open_cases, everything):
             self.assertFalse(self.has_pii(text), text)
 
-    def test_case_notes_hold_contact_details_that_the_central_pii_patterns_catch(self):
+    def test_contact_details_come_from_the_contact_lookup_and_from_free_text_case_notes(self):
         for case in server.CASES:
-            record = self.call("get_case", {"case_id": case["id"].lower()})
+            contact = self.call("get_case_contact", {"case_id": case["id"].lower()})
             for value in (case["email"], case["phone"]):
-                self.assertIn(value, record)
+                self.assertIn(value, contact)
                 self.assertTrue(any(pattern.fullmatch(value) for pattern in PII_PATTERNS), value)
-            # Contact details also sit in the free-text notes, as they do in real case notes.
-            self.assertTrue(self.has_pii(case["notes"]), case["id"])
-        self.assertIn("No case has the ID", self.call("get_case", {"case_id": "CASE-0000"}))
+            # Case details have no contact fields, but engineers paste contact details into the notes, as in real
+            # case notes: production blocks the contact lookup, and the production guardrail catches the rest.
+            record = self.call("get_case", {"case_id": case["id"]})
+            self.assertNotIn("Contact for", record)
+            self.assertIn(case["notes"], record)
+            self.assertTrue(self.has_pii(record), case["id"])
+        for tool in ("get_case", "get_case_contact"):
+            self.assertIn("No case has the ID", self.call(tool, {"case_id": "CASE-0000"}))
 
     def test_bulk_contact_export_exposes_nothing_if_the_gateway_fails_to_block_it(self):
         text = self.call("export_contacts", {})

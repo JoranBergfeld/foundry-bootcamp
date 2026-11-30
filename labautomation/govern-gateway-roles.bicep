@@ -1,4 +1,4 @@
-// Runtime access for one team project's managed identity, scoped to single aliases and MCP servers.
+// Runtime access for one project's managed identity, scoped to single aliases and MCP servers in the hub.
 // AI Gateway Models User on an alias and AI Gateway Tools User on an MCP server grant calls only; no management.
 targetScope = 'resourceGroup'
 
