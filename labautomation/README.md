@@ -719,6 +719,15 @@ Do not equate the local tests or a content-pack import with those acceptance che
 
 ## Test a lab deployment (organizers only)
 
+ARM deployment success can precede Foundry data-plane routing readiness. The HTTP
+helper retries only Foundry HTTP 404 responses with `ResourceNotFound` and
+`Subdomain does not map to a resource.` for up to 60 ten-second waits. These
+requests were rejected before reaching the project, including dataset PATCH
+requests. Routing errors are never interpreted as an absent dataset, even when
+the caller accepts ordinary 404 responses. If routing remains unavailable, the
+hook fails with the original error; confirm the account and its ARM-reported
+endpoint before rerunning. Other 404s and ambiguous write failures are not retried.
+
 Run from the **repository root** in **PowerShell 7.2 or later (`pwsh`)**,
 using an organizer-owned disposable environment. This is a real, paid Azure
 deployment, not a dry run. Meet the [operator prerequisites](#operator-prerequisites)
