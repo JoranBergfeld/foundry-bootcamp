@@ -14,6 +14,7 @@ var catalog = loadJsonContent('govern-catalog.json')
 var readerRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'acdd72a7-3385-48ef-bd42-f606fba81ae7')
 var projects = flatten(map(participants, participant => map(catalog.teams, team => {
   objectId: participant.objectId
+  labUserName: participant.labUserName
   teamId: team.id
   name: participant.projects[team.id]
 })))
@@ -58,6 +59,7 @@ module teamProjects 'govern-spoke-project.bicep' = [for project in projects: {
     projectName: project.name
     teamId: project.teamId
     participantObjectId: project.objectId
+    labUserName: project.labUserName
     hubResourceGroupName: hubResourceGroupName
     gatewayName: gatewayName
     gatewayId: gatewayId

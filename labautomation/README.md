@@ -32,7 +32,8 @@ and Application Insights tracing (#16), plus the pre-indexed baseline dataset
   Provide Az.Accounts (including `Invoke-AzRestMethod`), Az.Resources (including
   `New-AzResourceGroup` and `New-AzRoleAssignment`), an installed Bicep compiler and the
   PowerShell 7.2 or later, and the current MicroHack helpers `Get-MhhStableHash`,
-  `Invoke-MhhDeploymentWithRegionFallback`, and `Remove-MhhResourceGroup`.
+  `Invoke-MhhDeploymentWithRegionFallback`, and `Remove-MhhResourceGroup`, plus
+  `Get-MhhLabUser` for the Lab 06 project names.
   Pin/test the platform runner's helper version before the event; helpers are
   platform-supplied, not downloaded by the hook.
 - Supply at least one preferred Azure region in the platform's priority order
@@ -507,13 +508,15 @@ asset verification, the hook emits twenty-three separate
 | `EvalsToolboxVersion` | Prepared immutable toolbox version |
 | `EvalsAgentName` | `bootcamp-support-agent` |
 | `EvalsAgentVersion` | Prepared baseline version, not necessarily the latest participant version |
-| `GovernHrProjectName` | The participant's Lab 06 HR project, `hr-<key>` |
-| `GovernEngineeringProjectName` | The participant's Lab 06 Engineering project, `eng-<key>` |
+| `GovernHrProjectName` | The participant's Lab 06 HR project, `hr-<lab user>`, such as `hr-labuser-0015` |
+| `GovernEngineeringProjectName` | The participant's Lab 06 Engineering project, `eng-<lab user>` |
 
-The two Lab 06 names derive from the participant's own object ID with
-`govern-names.ps1`, the same function the global hook uses to create the
-projects, so the hook never calls the hub subscription. They are published only
-when the environment has exactly one participant ID.
+The two Lab 06 names come from the participant's lab user name, which
+`Resolve-GovernParticipant` in `govern-names.ps1` looks up with `Get-MhhLabUser`.
+The global hook names the projects with the same function, so this hook never
+calls the hub subscription. The names are published only when the environment
+has exactly one participant ID; if the lookup fails, the hook warns and
+publishes every other value.
 
 `FoundryProjectResourceId` is an internal ARM output used by the hook to resolve
 project isolation and configure the toolbox connection; it is not published
@@ -573,13 +576,22 @@ parameter keeps it out of deployment history.
 participants each. Each participant lands in the account picked by a stable
 hash of their object ID; the account count is fixed on the first run and kept
 in the `govern-spoke-accounts` tag, so reruns never move a project. Projects in
-one account deploy one at a time; accounts deploy in parallel. Each project has
-a system-assigned identity, the model connection `<project>-gateway`
+one account deploy one at a time; accounts deploy in parallel. Each participant
+gets the projects `hr-<lab user>` and `eng-<lab user>`, such as
+`hr-labuser-0015`, named after the `ShortName` from `Get-MhhLabUser` because
+everyone with Reader on a spoke account sees all its projects. A `ShortName`
+that isn't 1 to 20 lowercase letters, digits and hyphens becomes a shortened,
+sanitised prefix plus 4 hex characters of the participant's object ID hash. The
+hook resolves every participant before it deploys anything, and stops if a
+lookup fails or two participants would get the same projects. Each project has
+a system-assigned identity, the model connection `<project>-gateway`, such as
+`hr-labuser-0015-gateway`
 (`ApiManagement`, kind `AiGateway`, project managed identity, Responses
 upstream) listing its team's visible aliases, and one `RemoteTool` connection
 `<project>-<server>` per team MCP server. Connection names share one namespace
 across all projects in a Foundry account, so each starts with its project's
-name, which is unique there; the connections API allows 3 to 33 characters.
+name, which is unique there; the connections API allows 3 to 33 characters,
+which is why a lab user name is at most 20.
 
 **Access.** Participants get Reader on `rg-govern-hub` and on their spoke
 account, and Foundry User on their own two projects. They get no Owner,
@@ -639,14 +651,18 @@ uv run --python 3.12 --with-requirements labautomation\hr-tools\requirements.txt
 
 `Global-Event.Tests.ps1` runs the global hook against simulated platform and
 Azure commands: the parameter contracts of both hooks, input validation,
-region, model and quota fallback, existing-hub reruns with stable spoke
+project names from each lab user (stopping before any deployment when a lookup
+fails or two lab users would share projects), region, model and quota fallback,
+existing-hub reruns with stable spoke
 placement, the two-pass guardrail and one-pass convergence once the blocklist
 exists, preflight and job error reporting, deployment parameters that
 Az.Resources can serialize (its deployment doubles reject a `SecureString`
 anywhere, as Az does), failure without dashboard values,
 optional telemetry, and the compiled templates' least-privilege roles, guardrail,
 tool blocks, and connection names that are unique and valid across the
-projects of one Foundry account. The Python
+projects of one Foundry account, up to the longest lab user name. Its naming
+tests cover the shortened fallback for names with dots, upper case or more than
+20 characters. The Python
 test checks that `hr-tools` rejects calls without the gateway key and that its
 directory data matches the PII patterns.
 

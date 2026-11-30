@@ -17,8 +17,8 @@ portal: no code, and nothing to deploy.
 
   | Value | What it is |
   |---|---|
-  | `GovernHrProjectName` | Your HR team project |
-  | `GovernEngineeringProjectName` | Your Engineering team project |
+  | `GovernHrProjectName` | Your HR team project, `hr-<your lab user name>` |
+  | `GovernEngineeringProjectName` | Your Engineering team project, `eng-<your lab user name>` |
   | `GovernGatewayName` | The event's Azure AI Gateway |
   | `GovernHubSubscriptionId`, `GovernHubResourceGroup` | Where the hub lives |
   | `GovernCentralFoundryName` | The central Foundry account behind the gateway |
@@ -97,21 +97,27 @@ Map what you saw to the four layers of an AI landing zone:
 
 ### 2. Open your HR project (4 minutes)
 
-1. In the [Foundry portal](https://ai.azure.com/), open the project switcher and
-   select `GovernHrProjectName`. Its display name is **HR team (hr-...)**.
+1. In the [Foundry portal](https://ai.azure.com/), open the project switcher.
+   It lists every project in your spoke Foundry account, other participants'
+   too. In **Search projects**, type `hr-` followed by your lab user name, the
+   part of your sign-in name before the @: for example `hr-labuser-0015`.
+   `GovernHrProjectName` on your dashboard has the exact name. If the part
+   before the @ is longer than 20 characters or has anything besides letters,
+   digits and hyphens, such as a dot, your project names are shortened and end
+   in a 4-character code, so use the dashboard values.
 2. Open **Models**. The project has no deployments. Open **Connections**. Each
    connection name starts with the project's name, because all projects in a
-   Foundry account share one set of connection names. For example, if your
-   `GovernHrProjectName` is `hr-1a2b3c4d5e` (yours has your own key):
+   Foundry account share one set of connection names. For example, for
+   `hr-labuser-0015`:
 
    | Connection | What it reaches through the gateway |
    |---|---|
-   | `hr-1a2b3c4d5e-gateway` | Models: the aliases this project can see |
-   | `hr-1a2b3c4d5e-learn` | The `learn` MCP server |
-   | `hr-1a2b3c4d5e-hr-tools` | The `hr-tools` MCP server |
+   | `hr-labuser-0015-gateway` | Models: the aliases this project can see |
+   | `hr-labuser-0015-learn` | The `learn` MCP server |
+   | `hr-labuser-0015-hr-tools` | The `hr-tools` MCP server |
 
 3. Connected models show as `<connection>/<alias>`, such as
-   `hr-1a2b3c4d5e-gateway/hr-chat`. This guide names them by the alias after
+   `hr-labuser-0015-gateway/hr-chat`. This guide names them by the alias after
    the slash. The model connection lists `general-chat`, `hr-chat`,
    `budget-chat` and `premium-chat`. Seeing a model doesn't mean you may call
    it: the gateway decides. All three connections point at the gateway rather
@@ -167,10 +173,11 @@ Why this works:
 
 ### 5. Switch to Engineering (6 minutes)
 
-1. Open the project `GovernEngineeringProjectName`, shown as
-   **Engineering team (eng-...)**.
+1. In the project switcher, search for `eng-` followed by your lab user name,
+   such as `eng-labuser-0015`, and open it. `GovernEngineeringProjectName` has
+   the exact name.
 2. In **Models** > **Connections**, the model connection (for example
-   `eng-1a2b3c4d5e-gateway`) lists `general-chat`, `eng-chat`, `budget-chat`,
+   `eng-labuser-0015-gateway`) lists `general-chat`, `eng-chat`, `budget-chat`,
    `premium-chat` and `hr-chat`. The only tool connection ends in `-learn`: no
    HR tools.
 3. Open the model ending in `/eng-chat` in a playground and ask *Explain an AI
@@ -225,8 +232,10 @@ from public model prices; the event's bill comes from Azure Cost Management.
 
 - **Your projects or the gateway don't appear:** check the portal's directory
   and subscription filters for the participant tenant and
-  `GovernHubSubscriptionId`. Search the project switcher for the exact project
-  name. If the dashboard values are missing, ask the organizer.
+  `GovernHubSubscriptionId`. Search the project switcher for
+  `hr-<your lab user name>`, or the exact names in `GovernHrProjectName` and
+  `GovernEngineeringProjectName`. If the dashboard values are missing, ask the
+  organizer.
 - **Connected models aren't offered in the agent's model picker:** the Azure AI
   Gateway integration may not have reached the event tenant yet. Check
   **Models** > **Connections**, then tell the organizer; the presenter can show

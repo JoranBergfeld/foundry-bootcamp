@@ -13,6 +13,7 @@ BeforeAll {
     function Get-AzResource { param($ResourceGroupName) }
     function Invoke-AzRestMethod { param($Method, $Path) }
     function Get-MhhStableHash { param($InputString, $Length) }
+    function Get-MhhLabUser { param([string[]]$UserId) }
     function Remove-MhhResourceGroup { param($ResourceGroupName) }
     function Get-AzResourceLock { param($ResourceGroupName) }
     function Get-AzResourceGroupDeployment { param($ResourceGroupName) }
@@ -143,6 +144,11 @@ Describe 'MicroHack Foundry provisioning hook' {
             }
         }
         Mock Get-MhhStableHash { 'a1b2c3d4e5f6a1b2c3d4e5f6' }
+        # The same rule as the Get-MhhLabUser double in Global-Event.Tests.ps1: ...-000000000002 is labuser-0002.
+        Mock Get-MhhLabUser {
+            $number = "$UserId".Substring("$UserId".Length - 4)
+            [pscustomobject]@{ Id = "$UserId"; UserPrincipalName = "labuser-$number@contoso.example"; ShortName = "labuser-$number" }
+        }
         Mock New-AzResourceGroup {
             @{
                 ResourceGroupName = $Name
@@ -237,9 +243,24 @@ Describe 'MicroHack Foundry provisioning hook' {
         $values.StorageAccountName | Should -Be 'stexample'
         $values.StorageBaselineContainerName | Should -Be 'baseline'
         $values.BaselineIndexName | Should -Be 'bootcamp-baseline-v1'
-        # Pinned: Global-Event.Tests.ps1 expects the hub to create exactly these projects for this participant.
-        $values.GovernHrProjectName | Should -BeExactly 'hr-664acd9432'
-        $values.GovernEngineeringProjectName | Should -BeExactly 'eng-664acd9432'
+        # Pinned: with the same Get-MhhLabUser double, Global-Event.Tests.ps1 expects the hub to create exactly these
+        # projects for this participant.
+        $values.GovernHrProjectName | Should -BeExactly 'hr-labuser-0002'
+        $values.GovernEngineeringProjectName | Should -BeExactly 'eng-labuser-0002'
+        Should -Invoke Get-MhhLabUser -Times 1 -Exactly -ParameterFilter { $UserId -eq '00000000-0000-0000-0000-000000000002' }
+    }
+
+    It 'publishes every other value and warns when the Lab 06 lab user lookup fails' {
+        Mock Get-MhhLabUser { throw "Lab user $UserId was not found in Entra ID." }
+
+        $output = @(& $script:Hook @script:Inputs 3>&1)
+
+        $credentials = @($output | Where-Object { $_ -is [hashtable] })
+        $credentials.Count | Should -Be 21
+        @($credentials | Where-Object { $_.HackboxCredential.name -like 'Govern*' }).Count | Should -Be 0
+        @($output | Where-Object {
+            $_ -is [Management.Automation.WarningRecord] -and $_.Message -like 'Lab 06 project names were not published: *was not found in Entra ID.'
+        }).Count | Should -Be 1
     }
 
     It 'never calls destructive fallback on a populated RG even with organizer opt-in' {

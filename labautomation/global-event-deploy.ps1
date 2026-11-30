@@ -37,13 +37,9 @@ $regions = @($PreferredLocation | ForEach-Object { $_ -split ',' } | ForEach-Obj
 if ($regions.Count -eq 0) {
     throw 'PreferredLocation must contain at least one platform-supplied region; no default region is defined.'
 }
-$participants = [ordered]@{}
-foreach ($id in $AllowedEntraUserIds) {
-    if ([string]::IsNullOrWhiteSpace($id)) { continue }
-    $participant = Get-GovernParticipant $id
-    $participants[$participant.ObjectId] = $participant
-}
-if ($participants.Count -eq 0) {
+$participantIds = @($AllowedEntraUserIds | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+    ForEach-Object { ConvertTo-GovernObjectId $_ } | Select-Object -Unique)
+if ($participantIds.Count -eq 0) {
     throw 'AllowedEntraUserIds must contain the Entra object IDs of the event participants.'
 }
 
@@ -51,6 +47,23 @@ Update-MhhToken | Out-Null
 $context = Get-AzContext
 if (-not $context -or $context.Subscription.Id -ne $SubscriptionId) {
     throw 'The authenticated subscription must match SubscriptionId. MicroHack must supply the authenticated context.'
+}
+
+# Team projects are named after each participant's lab user (hr-labuser-0015), so every name must resolve, and be
+# unique, before anything is deployed. deploy-lab.ps1 derives the same names for its own participant.
+$participants = [ordered]@{}
+foreach ($id in $participantIds) {
+    try {
+        $participants[$id] = Resolve-GovernParticipant -ObjectId $id
+    } catch {
+        throw "The lab user name of participant $id could not be resolved, so their Govern it project names can't be derived: $($_.Exception.Message)"
+    }
+}
+$clashes = @($participants.Values | Group-Object { @($_.Projects.Values) -join ', ' } | Where-Object Count -gt 1 | ForEach-Object {
+    "$($_.Name) for $(($_.Group | ForEach-Object { "$($_.LabUserName) ($($_.ObjectId))" }) -join ' and ')"
+})
+if ($clashes.Count -gt 0) {
+    throw "Every participant needs their own Govern it projects, but these lab users would share them: $($clashes -join '; '). Give them distinct lab user names."
 }
 $names = Get-GovernHubName -SubscriptionId $SubscriptionId
 $stamp = [DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
@@ -486,7 +499,7 @@ for ($i = 0; $i -lt $accountCount; $i++) { $buckets.Add([Collections.Generic.Lis
 foreach ($participant in $participants.Values) {
     $buckets[[int]($participant.BucketSeed % $accountCount)].Add(@{
         objectId = $participant.ObjectId
-        key = $participant.Key
+        labUserName = $participant.LabUserName
         projects = $participant.Projects
     })
 }

@@ -253,12 +253,13 @@ $credentialValues = [ordered]@{
     BaselineIndexName = $baselineIndexName
 }
 foreach ($key in $evals.Keys) { $credentialValues[$key] = $evals[$key] }
-# Lab 06 projects live in the event-wide hub (global-event-deploy.ps1). Their names derive from the
-# participant's own object ID, so this hook publishes them without calling the hub subscription.
+# Lab 06 projects live in the event-wide hub (global-event-deploy.ps1), named after the participant's lab user, such
+# as hr-labuser-0015. This hook derives the same names, without calling the hub subscription, and a failed lookup
+# only leaves out these two values.
 $governIds = @($AllowedEntraUserIds | ForEach-Object { $_.Trim().ToLowerInvariant() } | Select-Object -Unique)
 if ($governIds.Count -eq 1) {
     try {
-        $governProjects = (Get-GovernParticipant $governIds[0]).Projects
+        $governProjects = (Resolve-GovernParticipant -ObjectId $governIds[0]).Projects
         $credentialValues['GovernHrProjectName'] = $governProjects.hr
         $credentialValues['GovernEngineeringProjectName'] = $governProjects.engineering
     } catch {
