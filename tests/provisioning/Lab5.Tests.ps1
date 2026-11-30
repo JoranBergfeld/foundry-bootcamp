@@ -15,6 +15,8 @@ BeforeAll {
     Copy-Item -LiteralPath (Join-Path $script:Lab5Root 'agents') -Destination (Join-Path $TestDrive 'agents') -Recurse
     Copy-Item -LiteralPath (Join-Path $script:Lab5Root 'pii-filter-names.json') -Destination $TestDrive
     Copy-Item -LiteralPath (Join-Path $script:Lab5Root 'support-toolbox.json') -Destination $TestDrive
+    Copy-Item -LiteralPath (Join-Path $script:Lab5Root 'azure.yaml') -Destination $TestDrive
+    Copy-Item -LiteralPath (Join-Path $script:Lab5Root 'skills') -Destination $TestDrive -Recurse
 }
 
 Describe 'Fail-closed guardrail attachment' {
@@ -391,6 +393,41 @@ Describe 'Copilot preview activation' {
     It 'restores the preview setting if publication fails' {
         Mock Sync-Skills { throw 'Skill publication failed.' }
         { Deploy-Copilot $script:Config } | Should -Throw '*Skill publication failed*'
+        $env:AZD_ALPHA_ENABLE_AGENTS_MANAGED_HARNESS | Should -Be 'original-value'
+    }
+
+    It 'creates azd state outside the read-only content and cleans up on <Outcome>' -ForEach @(
+        @{ Outcome = 'success' }
+        @{ Outcome = 'failure' }
+    ) {
+        $script:DeploymentDirectory = $null
+        $script:FailDeploy = $Outcome -eq 'failure'
+        $originalLocation = (Get-Location).Path
+        Mock Invoke-LabCli {
+            $current = (Get-Location).Path
+            if ($current -eq $TestDrive) {
+                throw 'mkdir .azure: read-only file system'
+            }
+            if ($Arguments[0] -eq 'env' -and $Arguments[1] -eq 'new') {
+                $script:DeploymentDirectory = $current
+                Test-Path (Join-Path $current 'azure.yaml') | Should -BeTrue
+                Test-Path (Join-Path $current 'agents\support-agent-copilot.json') | Should -BeTrue
+                Test-Path (Join-Path $current 'skills\servicedesk-triage\SKILL.md') | Should -BeTrue
+                $null = New-Item -ItemType Directory -Path (Join-Path $current '.azure')
+            }
+            $current | Should -Be $script:DeploymentDirectory
+            if ($Arguments[0] -eq 'deploy' -and $script:FailDeploy) { throw 'Deployment failed.' }
+            ''
+        }
+        if ($script:FailDeploy) {
+            { Deploy-Copilot $script:Config } | Should -Throw '*Deployment failed*'
+        } else {
+            (Deploy-Copilot $script:Config).version | Should -Be '1'
+        }
+        $script:DeploymentDirectory | Should -Not -BeNullOrEmpty
+        Test-Path $script:DeploymentDirectory | Should -BeFalse
+        Test-Path (Join-Path $TestDrive '.azure') | Should -BeFalse
+        (Get-Location).Path | Should -Be $originalLocation
         $env:AZD_ALPHA_ENABLE_AGENTS_MANAGED_HARNESS | Should -Be 'original-value'
     }
 }
