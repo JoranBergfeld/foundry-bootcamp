@@ -430,6 +430,21 @@ Describe 'Copilot preview activation' {
         (Get-Location).Path | Should -Be $originalLocation
         $env:AZD_ALPHA_ENABLE_AGENTS_MANAGED_HARNESS | Should -Be 'original-value'
     }
+
+    It 'keeps a published agent when its temporary workspace stays locked' {
+        Mock Start-Sleep {}
+        Mock Remove-Item { throw 'The process cannot access the file because it is being used by another process.' } -ParameterFilter {
+            $LiteralPath -like '*bootcamp-lab5-*'
+        }
+        $output = @(Deploy-Copilot $script:Config 3>&1)
+        $warnings = @($output | Where-Object { $_ -is [Management.Automation.WarningRecord] })
+        $result = @($output | Where-Object { $_ -isnot [Management.Automation.WarningRecord] })
+        $result.Count | Should -Be 1
+        $result[0].version | Should -Be '1'
+        $warnings.Count | Should -Be 1
+        $warnings[0].Message | Should -BeLike '*temporary azd workspace*'
+        Should -Invoke Remove-Item -Times 5 -Exactly -ParameterFilter { $LiteralPath -like '*bootcamp-lab5-*' }
+    }
 }
 
 Describe 'Integrated lab5 data and reruns' {

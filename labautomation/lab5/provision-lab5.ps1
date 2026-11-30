@@ -234,8 +234,18 @@ function Deploy-Copilot([hashtable]$Config) {
     } finally {
         Pop-Location
         $env:AZD_ALPHA_ENABLE_AGENTS_MANAGED_HARNESS = $oldManagedHarness
-        if ($workspace -and (Test-Path -LiteralPath $workspace)) {
-            Remove-Item -LiteralPath $workspace -Recurse -Force
+        # azd extension processes can briefly hold the directory after azd exits (Windows).
+        # Cleanup must not fail or mask the publication result.
+        for ($attempt = 1; $workspace -and $attempt -le 5 -and (Test-Path -LiteralPath $workspace); $attempt++) {
+            try {
+                Remove-Item -LiteralPath $workspace -Recurse -Force -ErrorAction Stop
+            } catch {
+                if ($attempt -eq 5) {
+                    Write-Warning "Could not remove temporary azd workspace '$workspace': $($_.Exception.Message)"
+                } else {
+                    Start-Sleep -Seconds 2
+                }
+            }
         }
     }
 }
