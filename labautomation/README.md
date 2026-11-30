@@ -18,8 +18,20 @@ It adds project `lab5` to Sir Prompts-a-Lot, `lab5-support-agent` and
 existing Storage, Search and monitoring. It adds `bootcamp-chat-test`, OpenAI
 `gpt-6.1-terra` version `2026-10-26`, only for `lab5-support-agent-copilot`.
 The standard support agent stays on `bootcamp-chat`; no extra account is
-created. Register `Microsoft.Web`, provide authenticated Azure CLI and azd
-with the Foundry extensions, and check regional Flex quota before allocation.
+created. Register `Microsoft.Web`, provide authenticated Azure CLI, and check
+regional Flex quota before allocation. The MicroHack runner image has no azd, so
+`azd-bootstrap.ps1` installs pinned azd 1.40.0 (SHA-256 verified from its GitHub
+release) and the `azure.ai.agents`, `azure.ai.projects`, `azure.ai.skills` and
+`azure.ai.toolboxes` extensions into a per-run temp directory. That azd uses the
+platform's lab-isolated Azure CLI login (`auth.useAzCliAuth`), so the runner
+needs outbound HTTPS to GitHub releases and the azd extension registry. An azd
+already on `PATH`, such as an organizer's, is used unchanged and must have its
+own login and those extensions.
+Copilot deployment copies `lab5/azure.yaml`, `agents` and `skills` into a unique
+writable temp directory per invocation. azd creates its `.azure` state there,
+never under the read-only content mount. The copy is removed on success or
+failure; reruns discover existing agent versions in Foundry rather than relying
+on local azd state.
 The Function uses managed identity for shared Storage and a system-key-protected
 MCP endpoint. The key stays in its Foundry connection, never in hook outputs.
 The lab5 project identity needs Storage Blob Data Contributor on the shared
@@ -890,6 +902,15 @@ require explicit authorization for an organizer-owned disposable environment.
 Do not equate the local tests or a content-pack import with those acceptance checks.
 
 ## Test a lab deployment (organizers only)
+
+ARM deployment success can precede Foundry data-plane routing readiness. The HTTP
+helper retries only Foundry HTTP 404 responses with `ResourceNotFound` and
+`Subdomain does not map to a resource.` for up to 60 ten-second waits. These
+requests were rejected before reaching the project, including dataset PATCH
+requests. Routing errors are never interpreted as an absent dataset, even when
+the caller accepts ordinary 404 responses. If routing remains unavailable, the
+hook fails with the original error; confirm the account and its ARM-reported
+endpoint before rerunning. Other 404s and ambiguous write failures are not retried.
 
 Run from the **repository root** in **PowerShell 7.2 or later (`pwsh`)**,
 using an organizer-owned disposable environment. This is a real, paid Azure

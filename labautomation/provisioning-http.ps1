@@ -46,7 +46,20 @@ function Invoke-ProvisioningRequest {
             continue
         }
         $status = [int]$response.StatusCode
-        if (($status -ge 200 -and $status -lt 300) -or $status -in $AcceptStatus) {
+        # Foundry can report ARM success before its data-plane subdomain is routed.
+        # These requests never reached the project; even POST/PATCH can be retried.
+        $routingPending = $status -eq 404 -and
+            ([uri]$Uri).DnsSafeHost.EndsWith('.services.ai.azure.com', [StringComparison]::OrdinalIgnoreCase) -and
+            $response.Content -match '"code"\s*:\s*"ResourceNotFound"' -and
+            $response.Content -match '"message"\s*:\s*"Subdomain does not map to a resource\."'
+        if ($routingPending -and $attempt -lt 61) {
+            if ($attempt -eq 1) {
+                Write-Warning "Foundry endpoint routing is not ready for $Uri. Retrying for up to 10 minutes."
+            }
+            Start-Sleep -Seconds 10
+            continue
+        }
+        if (-not $routingPending -and (($status -ge 200 -and $status -lt 300) -or $status -in $AcceptStatus)) {
             return $response
         }
         # Rejected auth/throttling requests are safe to retry; uncertain creates are not.

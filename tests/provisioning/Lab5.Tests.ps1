@@ -15,6 +15,8 @@ BeforeAll {
     Copy-Item -LiteralPath (Join-Path $script:Lab5Root 'agents') -Destination (Join-Path $TestDrive 'agents') -Recurse
     Copy-Item -LiteralPath (Join-Path $script:Lab5Root 'pii-filter-names.json') -Destination $TestDrive
     Copy-Item -LiteralPath (Join-Path $script:Lab5Root 'support-toolbox.json') -Destination $TestDrive
+    Copy-Item -LiteralPath (Join-Path $script:Lab5Root 'azure.yaml') -Destination $TestDrive
+    Copy-Item -LiteralPath (Join-Path $script:Lab5Root 'skills') -Destination $TestDrive -Recurse
 }
 
 Describe 'Fail-closed guardrail attachment' {
@@ -392,6 +394,56 @@ Describe 'Copilot preview activation' {
         Mock Sync-Skills { throw 'Skill publication failed.' }
         { Deploy-Copilot $script:Config } | Should -Throw '*Skill publication failed*'
         $env:AZD_ALPHA_ENABLE_AGENTS_MANAGED_HARNESS | Should -Be 'original-value'
+    }
+
+    It 'creates azd state outside the read-only content and cleans up on <Outcome>' -ForEach @(
+        @{ Outcome = 'success' }
+        @{ Outcome = 'failure' }
+    ) {
+        $script:DeploymentDirectory = $null
+        $script:FailDeploy = $Outcome -eq 'failure'
+        $originalLocation = (Get-Location).Path
+        Mock Invoke-LabCli {
+            $current = (Get-Location).Path
+            if ($current -eq $TestDrive) {
+                throw 'mkdir .azure: read-only file system'
+            }
+            if ($Arguments[0] -eq 'env' -and $Arguments[1] -eq 'new') {
+                $script:DeploymentDirectory = $current
+                Test-Path (Join-Path $current 'azure.yaml') | Should -BeTrue
+                Test-Path (Join-Path $current 'agents\support-agent-copilot.json') | Should -BeTrue
+                Test-Path (Join-Path $current 'skills\servicedesk-triage\SKILL.md') | Should -BeTrue
+                $null = New-Item -ItemType Directory -Path (Join-Path $current '.azure')
+            }
+            $current | Should -Be $script:DeploymentDirectory
+            if ($Arguments[0] -eq 'deploy' -and $script:FailDeploy) { throw 'Deployment failed.' }
+            ''
+        }
+        if ($script:FailDeploy) {
+            { Deploy-Copilot $script:Config } | Should -Throw '*Deployment failed*'
+        } else {
+            (Deploy-Copilot $script:Config).version | Should -Be '1'
+        }
+        $script:DeploymentDirectory | Should -Not -BeNullOrEmpty
+        Test-Path $script:DeploymentDirectory | Should -BeFalse
+        Test-Path (Join-Path $TestDrive '.azure') | Should -BeFalse
+        (Get-Location).Path | Should -Be $originalLocation
+        $env:AZD_ALPHA_ENABLE_AGENTS_MANAGED_HARNESS | Should -Be 'original-value'
+    }
+
+    It 'keeps a published agent when its temporary workspace stays locked' {
+        Mock Start-Sleep {}
+        Mock Remove-Item { throw 'The process cannot access the file because it is being used by another process.' } -ParameterFilter {
+            $LiteralPath -like '*bootcamp-lab5-*'
+        }
+        $output = @(Deploy-Copilot $script:Config 3>&1)
+        $warnings = @($output | Where-Object { $_ -is [Management.Automation.WarningRecord] })
+        $result = @($output | Where-Object { $_ -isnot [Management.Automation.WarningRecord] })
+        $result.Count | Should -Be 1
+        $result[0].version | Should -Be '1'
+        $warnings.Count | Should -Be 1
+        $warnings[0].Message | Should -BeLike '*temporary azd workspace*'
+        Should -Invoke Remove-Item -Times 5 -Exactly -ParameterFilter { $LiteralPath -like '*bootcamp-lab5-*' }
     }
 }
 

@@ -24,10 +24,12 @@ if ($AllowedEntraUserIds.Count -eq 0 -or @($AllowedEntraUserIds | Where-Object {
 }
 $enableLab5 = $env:BOOTCAMP_SKIP_LAB5 -cne 'true'
 if ($enableLab5) {
-    $null = Get-Command az, azd -ErrorAction Stop
+    $null = Get-Command az -ErrorAction Stop
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'dataset\lab5-assets-v1.zip') -PathType Leaf)) {
         throw 'The packaged lab5 dataset is missing. No resources were changed.'
     }
+    . (Join-Path $PSScriptRoot 'azd-bootstrap.ps1')
+    Initialize-BootcampAzd
 }
 if ($DeploymentType -eq 'subscription') {
     $stableHash = Get-MhhStableHash ($AllowedEntraUserIds | Sort-Object -Unique) -Length 24

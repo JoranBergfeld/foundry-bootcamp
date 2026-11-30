@@ -217,6 +217,38 @@ Describe 'Workshop IT support article uploads' {
     }
 }
 
+Describe 'Runner azd bootstrap' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '..\..\labautomation\azd-bootstrap.ps1')
+    }
+
+    BeforeEach {
+        $script:PreviousPath = $env:PATH
+        $script:PreviousAzdConfig = $env:AZD_CONFIG_DIR
+    }
+
+    AfterEach {
+        $env:PATH = $script:PreviousPath
+        $env:AZD_CONFIG_DIR = $script:PreviousAzdConfig
+    }
+
+    It 'keeps an operator-installed azd without downloading' {
+        Mock Get-Command { [pscustomobject]@{ Name = 'azd' } } -ParameterFilter { $Name -eq 'azd' }
+        Mock Invoke-WebRequest {}
+        Initialize-BootcampAzd
+        Should -Invoke Invoke-WebRequest -Times 0 -Exactly
+    }
+
+    It 'rejects a tampered download before changing PATH or azd configuration' {
+        Mock Get-Command {} -ParameterFilter { $Name -eq 'azd' }
+        Mock Get-BootcampAzdPlatform { 'linux-amd64' }
+        Mock Invoke-WebRequest { Set-Content -LiteralPath $OutFile -Value 'tampered' }
+        { Initialize-BootcampAzd } | Should -Throw '*SHA-256*No resources were changed*'
+        $env:PATH | Should -Be $script:PreviousPath
+        $env:AZD_CONFIG_DIR | Should -Be $script:PreviousAzdConfig
+    }
+}
+
 Describe 'MicroHack Foundry provisioning hook' {
     BeforeEach {
         $script:PreviousOptIn = $env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING
@@ -321,6 +353,7 @@ Describe 'MicroHack Foundry provisioning hook' {
         $env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING = $script:PreviousOptIn
         $env:BOOTCAMP_SKIP_LAB5 = $script:PreviousSkipLab5
         Remove-Variable -Name ProvisioningTestDataPlane, GovernHubState, GovernGatewayStatus -Scope Global -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath Function:\global:azd -ErrorAction SilentlyContinue
     }
 
     It 'rejects missing platform regions before contacting Azure' {
@@ -330,6 +363,7 @@ Describe 'MicroHack Foundry provisioning hook' {
 
     It 'enables integrated lab5 by default and refuses to publish incomplete deployment outputs' {
         $env:BOOTCAMP_SKIP_LAB5 = $null
+        function global:azd {}
         { & $script:Hook @script:Inputs } | Should -Throw '*missing required output*Lab5*'
         Should -Invoke Invoke-MhhDeploymentWithRegionFallback -Times 1 -Exactly -ParameterFilter {
             $TemplateParameterObject.enableLab5 -eq $true
@@ -338,6 +372,7 @@ Describe 'MicroHack Foundry provisioning hook' {
 
     It 'provisions lab5 exactly once after all evaluation outputs are validated' {
         $env:BOOTCAMP_SKIP_LAB5 = $null
+        function global:azd {}
         $staged = Join-Path $TestDrive 'single-lab5'
         Copy-Item (Join-Path $PSScriptRoot '..\..\labautomation') $staged -Recurse
         $global:Lab5ProvisionCount = 0

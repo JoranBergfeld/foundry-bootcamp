@@ -188,6 +188,7 @@ function Sync-Skills([hashtable]$Config) {
 
 function Deploy-Copilot([hashtable]$Config) {
     $oldManagedHarness = $env:AZD_ALPHA_ENABLE_AGENTS_MANAGED_HARNESS
+    $workspace = $null
     Push-Location $PSScriptRoot
     try {
         $env:AZD_ALPHA_ENABLE_AGENTS_MANAGED_HARNESS = 'true'
@@ -195,11 +196,16 @@ function Deploy-Copilot([hashtable]$Config) {
         $agent = Get-AgentDefinition $Config 'support-agent-copilot.json'
         $existing = Find-AgentVersion $Config $agent
         if ($existing) { return $existing }
+        # MicroHack mounts content read-only; azd writes project-local .azure state.
+        $workspace = Join-Path ([IO.Path]::GetTempPath()) "bootcamp-lab5-$([guid]::NewGuid().ToString('N'))"
+        $null = New-Item -ItemType Directory -Path $workspace
+        foreach ($asset in @('azure.yaml', 'agents', 'skills')) {
+            Copy-Item -LiteralPath (Join-Path $PSScriptRoot $asset) -Destination $workspace -Recurse
+        }
+        Set-Location -LiteralPath $workspace
         $environment = 'lab5-' + ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
             [Text.Encoding]::UTF8.GetBytes($Config.AZURE_AI_PROJECT_RESOURCE_ID))).Substring(0, 12).ToLowerInvariant())
-        if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot ".azure\$environment\config.json"))) {
-            $null = Invoke-LabCli azd @('env', 'new', $environment, '--no-prompt')
-        }
+        $null = Invoke-LabCli azd @('env', 'new', $environment, '--no-prompt')
         foreach ($entry in @{
             AZURE_TENANT_ID = $Config.AZURE_TENANT_ID
             AZURE_SUBSCRIPTION_ID = $Config.AZURE_SUBSCRIPTION_ID
@@ -228,6 +234,19 @@ function Deploy-Copilot([hashtable]$Config) {
     } finally {
         Pop-Location
         $env:AZD_ALPHA_ENABLE_AGENTS_MANAGED_HARNESS = $oldManagedHarness
+        # azd extension processes can briefly hold the directory after azd exits (Windows).
+        # Cleanup must not fail or mask the publication result.
+        for ($attempt = 1; $workspace -and $attempt -le 5 -and (Test-Path -LiteralPath $workspace); $attempt++) {
+            try {
+                Remove-Item -LiteralPath $workspace -Recurse -Force -ErrorAction Stop
+            } catch {
+                if ($attempt -eq 5) {
+                    Write-Warning "Could not remove temporary azd workspace '$workspace': $($_.Exception.Message)"
+                } else {
+                    Start-Sleep -Seconds 2
+                }
+            }
+        }
     }
 }
 
