@@ -105,6 +105,76 @@ Describe 'Shared baseline dataset' {
     }
 }
 
+Describe 'Workshop IT support article uploads' {
+    BeforeEach {
+        $script:Articles = Join-Path $PSScriptRoot '..\..\labautomation\provision-articles.ps1'
+        $global:ProvisioningTestDataPlane = New-FakeAzureDataPlane
+        Mock Get-AzAccessToken { @{ Token = 'test-token' } }
+        Mock Invoke-WebRequest {
+            Invoke-FakeAzureDataPlane -Uri $Uri -Method $Method -Headers $Headers -Body $Body -State $global:ProvisioningTestDataPlane
+        }
+        Mock Start-Sleep {}
+    }
+
+    AfterEach {
+        Remove-Variable -Name ProvisioningTestDataPlane -Scope Global -ErrorAction SilentlyContinue
+    }
+
+    It 'uploads every supplied article byte-for-byte and reuses matching blobs on rerun' {
+        & $script:Articles -StorageAccountName stexample -ContainerName baseline
+        $state = $global:ProvisioningTestDataPlane
+        $state.Blobs.Count | Should -Be 17
+        $archive = [IO.Compression.ZipFile]::OpenRead(
+            (Join-Path $PSScriptRoot '..\..\labautomation\dataset\it-support-articles.zip'))
+        try {
+            foreach ($entry in $archive.Entries | Where-Object Name) {
+                $stream = $entry.Open()
+                $buffer = [IO.MemoryStream]::new()
+                try {
+                    $stream.CopyTo($buffer)
+                    $blob = $state.Blobs["/baseline/$($entry.FullName)"]
+                    $blob.Length | Should -Be $entry.Length
+                    $blob.Hash | Should -Be ([Convert]::ToHexString(
+                        [Security.Cryptography.SHA256]::HashData($buffer.ToArray())).ToLowerInvariant())
+                    $blob.Content | Should -BeExactly ([Text.Encoding]::UTF8.GetString($buffer.ToArray()))
+                } finally {
+                    $stream.Dispose()
+                    $buffer.Dispose()
+                }
+            }
+        } finally {
+            $archive.Dispose()
+        }
+        Should -Invoke Invoke-WebRequest -Times 17 -Exactly -ParameterFilter {
+            [string]$Method -eq 'Put' -and $ContentType -eq 'text/markdown; charset=utf-8'
+        }
+        $before = $state.Requests.Count
+        & $script:Articles -StorageAccountName stexample -ContainerName baseline
+        @($state.Requests | Select-Object -Skip $before | Where-Object Method -ne 'Head').Count |
+            Should -Be 0
+    }
+
+    It 'refuses a modified article without overwriting participant content' {
+        & $script:Articles -StorageAccountName stexample -ContainerName baseline
+        $state = $global:ProvisioningTestDataPlane
+        $key = '/baseline/it-support-articles/KB-ANA-007_dashboards-loading-slowly-or-timing-out.md'
+        $state.Blobs[$key].Hash = 'participant-edited'
+        $before = $state.Requests.Count
+        { & $script:Articles -StorageAccountName stexample -ContainerName baseline } |
+            Should -Throw '*different content*not overwritten*'
+        $state.Blobs[$key].Hash | Should -Be 'participant-edited'
+        @($state.Requests | Select-Object -Skip $before | Where-Object Method -ne 'Head').Count |
+            Should -Be 0
+    }
+
+    It 'rejects a changed archive before contacting Storage' {
+        Mock Get-FileHash { @{ Hash = 'unexpected' } }
+        { & $script:Articles -StorageAccountName stexample -ContainerName baseline } |
+            Should -Throw '*articles*verified SHA-256*'
+        $global:ProvisioningTestDataPlane.Requests.Count | Should -Be 0
+    }
+}
+
 Describe 'MicroHack Foundry provisioning hook' {
     BeforeEach {
         $script:PreviousOptIn = $env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING
@@ -696,6 +766,8 @@ $global:Lab5ProvisionCount++
         $indexName | Should -Be 'bootcamp-baseline-v1'
         @($global:ProvisioningTestDataPlane.Blobs.Keys | Where-Object { $_ -like '/baseline/dataset-v1/*' }).Count |
             Should -Be 10
+        @($global:ProvisioningTestDataPlane.Blobs.Keys | Where-Object { $_ -like '/baseline/it-support-articles/*.md' }).Count |
+            Should -Be 17
         ($global:ProvisioningTestDataPlane.Blobs.Values | Measure-Object -Property Rows -Sum).Sum | Should -Be 100000
         @($global:ProvisioningTestDataPlane.Blobs.Values | Where-Object { $_.Length -gt 15MB }).Count | Should -Be 0
         $global:ProvisioningTestDataPlane.IndexedRows | Should -Be 100000
@@ -727,6 +799,19 @@ $global:Lab5ProvisionCount++
         $query.search | Should -Be 'password'
         $query.filter | Should -Be "ticket_id eq 'TCKT_000001'"
         $query.searchFields | Should -Be 'initial_message'
+    }
+
+    It 'publishes nothing when an article upload fails' {
+        Mock Invoke-WebRequest {
+            if ($Uri -like '*/baseline/it-support-articles/*' -and [string]$Method -eq 'Put') {
+                return [pscustomobject]@{ StatusCode = 400; Content = 'Article upload rejected'; Headers = @{} }
+            }
+            Invoke-FakeAzureDataPlane -Uri $Uri -Method $Method -Headers $Headers -Body $Body -State $global:ProvisioningTestDataPlane
+        }
+        $published = [System.Collections.Generic.List[object]]::new()
+        { & $script:Hook @script:Inputs | ForEach-Object { $published.Add($_) } } |
+            Should -Throw '*it-support-articles*400*Article upload rejected*'
+        $published.Count | Should -Be 0
     }
 
     It 'preserves existing Storage tags while replacing the security control tag' {

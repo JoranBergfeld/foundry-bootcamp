@@ -69,7 +69,7 @@ function Invoke-FakeAzureDataPlane {
             if ($State.Blobs.ContainsKey($key)) {
                 return [pscustomobject]@{ StatusCode = 412; Content = ''; Headers = @{} }
             }
-            if ($key -like '/baseline/evals/*') {
+            if ($key -like '/baseline/evals/*' -or $key -like '/baseline/it-support-articles/*') {
                 $State.Blobs[$key] = @{
                     Length = $Body.Length; Hash = $Headers['x-ms-meta-sha256']; Md5 = $Headers['Content-MD5']
                     Rows = 0; Sample = $null; Content = [Text.Encoding]::UTF8.GetString($Body)
