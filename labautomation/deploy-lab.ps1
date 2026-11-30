@@ -239,6 +239,10 @@ if ([string]::IsNullOrWhiteSpace($baselineIndexName)) {
     throw 'Baseline indexing did not return an index name. No credentials were published.'
 }
 
+& (Join-Path $PSScriptRoot 'provision-articles.ps1') `
+    -StorageAccountName $coreDeployment.Outputs.StorageAccountName `
+    -ContainerName $coreDeployment.Outputs.StorageBaselineContainerName
+
 $evals = & (Join-Path $PSScriptRoot 'provision-evals.ps1') `
     -ProjectEndpoint $coreDeployment.Outputs.FoundryProjectEndpoint `
     -ProjectResourceId $coreDeployment.Outputs.FoundryProjectResourceId `

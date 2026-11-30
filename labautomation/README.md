@@ -507,6 +507,18 @@ They are uploaded under `baseline/dataset-v1/`. Reserve that prefix for this
 dataset: unexpected blobs there stop provisioning rather than being indexed or
 deleted. Other container paths are untouched.
 
+The hook also uploads all 17 Markdown articles from the supplied
+`dataset/it-support-articles.zip` to the same Storage account under
+`baseline/it-support-articles/`, preserving the filenames and original bytes.
+This runs even with `BOOTCAMP_SKIP_LAB5=true`; no manual upload is needed.
+The packaged archive is pinned to SHA-256
+`f5dc308a5a8208c241f6e8c53129f0b21259d927180e59a175b3632ebb3f9707`.
+Article blobs use `text/markdown; charset=utf-8` and the existing Entra-authenticated,
+create-only upload helper: reruns reuse matching blobs and fail rather than
+overwriting changed content. Upload failures stop the hook before credentials
+are published. These workshop source documents are not added to the ticket
+index or substituted for the separate Lab5 knowledge assets.
+
 `bootcamp-baseline-v1` is a full-text index containing all 20 source columns
 as strings, with `ticket_id` as the stable document key. The data source
 contains only `ResourceId=<storage resource ID>;` in the Search API's
