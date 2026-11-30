@@ -26,6 +26,11 @@ platform's lab-isolated Azure CLI login (`auth.useAzCliAuth`), so the runner
 needs outbound HTTPS to GitHub releases and the azd extension registry. An azd
 already on `PATH`, such as an organizer's, is used unchanged and must have its
 own login and those extensions.
+Copilot deployment copies `lab5/azure.yaml`, `agents` and `skills` into a unique
+writable temp directory per invocation. azd creates its `.azure` state there,
+never under the read-only content mount. The copy is removed on success or
+failure; reruns discover existing agent versions in Foundry rather than relying
+on local azd state.
 The Function uses managed identity for shared Storage and a system-key-protected
 MCP endpoint. The key stays in its Foundry connection, never in hook outputs.
 The lab5 project identity needs Storage Blob Data Contributor on the shared
