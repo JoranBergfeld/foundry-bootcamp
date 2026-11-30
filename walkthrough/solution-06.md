@@ -3,42 +3,54 @@
 Follow the participant [lab guide](../labs/06-govern/README.md).
 
 The rest of this page is for the presenter and coaches. Participants never
-deploy the hub. MicroHack's shared hook (`labautomation/shared-deploy-lab.ps1`)
-builds one hub **per subscription**, before the participant environments. Then
-the participant hook connects each participant's existing dev and prod projects
-to the hub of their subscription: dev is the `bootcamp` project in the primary
-account (Sir Prompts-a-Lot), prod the one in the secondary account (Count
-Tokenstein). You run the hubs as the platform team with your organizer account,
-which already has access to the event subscriptions. The hooks grant no
-presenter-specific roles.
+deploy the hub. MicroHack's event hook (`labautomation/global-event-deploy.ps1`)
+builds one hub **per event**, in the event's lowest-GUID subscription, before
+the participant environments. Then the participant hook connects each
+participant's existing dev and prod projects to it, across subscriptions: dev is
+the `bootcamp` project in the primary account (Sir Prompts-a-Lot), prod the one
+in the secondary account (Count Tokenstein). You run the hub as the platform team
+with your organizer account, which already has access to the event
+subscriptions. The hooks grant no presenter-specific roles.
 
 ## Footprint, cost, access and failure
 
-- **Per subscription:** one AI Gateway, one central Foundry account with three
-  model deployments and the platform project, one container app and one set of
-  monitoring resources, in `rg-govern-hub`. Every participant in the
-  subscription shares them.
+- **Per event:** one AI Gateway, one central Foundry account with three model
+  deployments and the platform project, one container app and one set of
+  monitoring resources, in `rg-govern-hub` of the event's lowest-GUID
+  subscription. Every participant in the event shares them.
+- **Why per event:** this bootcamp places one lab in each subscription
+  (`lab-defaults.json` doesn't set labs per subscription), so a hub per
+  subscription would be a hub per participant: a gateway, central models and a
+  hub deployment for each of them.
 - **Per participant:** no new Foundry account, project or model deployment.
-  Their dev and prod projects get gateway connections, and the projects'
-  managed identities get six role assignments on single aliases and MCP servers.
-- **Declared cost:** `estimatedSharedDeploymentDailyCostsUsd` in
-  `lab-defaults.json` is 20, in USD per day **per subscription**. MicroHack
-  multiplies it by the number of subscriptions, so put as many labs in a
-  subscription as the event allows. For example, 150 participants at 2 per
-  subscription need 75 hubs (about USD 1,500 per day), and at 15 per
-  subscription 10 hubs (about USD 200 per day). See [Costs](#costs).
+  Their dev and prod projects get gateway connections. In the hub's
+  subscription, the projects' managed identities get six role assignments on
+  single aliases and MCP servers, and the participant gets Reader on
+  `rg-govern-hub`.
+- **Declared cost:** `estimatedGlobalDeploymentDailyCostsUsd` in
+  `lab-defaults.json` is 35, in USD per day **per event**, whatever the number
+  of participants apart from tokens. MicroHack runs the event hook only when
+  this value is above 5. See [Costs](#costs).
+- **How participants' projects find the hub:** `rg-govern-hub` carries the tag
+  `govern-event`, the event's management group name, which MicroHack derives
+  from the event ID, and the tag `govern-hub`: `deploying` while the event hook
+  runs, `ready` once the hub is complete. Each participant hook searches Azure
+  Resource Graph across the tenant for an `rg-govern-hub` with this event's tag,
+  reads every match from Azure Resource Manager, because Resource Graph can lag
+  behind, and connects to the ready one. Hubs of other events are ignored. One
+  deployment in the participant's resource group then adds the connections to
+  the projects and the role assignments in the hub's resource group.
 - **Access:** participants are Owner of their own resource group and Foundry
-  User on their own two accounts, as for Labs 01–05, and get Reader on their
-  subscription's `rg-govern-hub`. The participant hook removes the subscription
-  Reader that MicroHack assigns, so participants see only their own resource
-  group and the hub, never another participant's projects.
-- **Failure:** if the hub fails in a subscription, the shared hook logs one
-  warning, `Lab 06 (Govern it) is unavailable in subscription <id>: <reason>`,
-  and Labs 01–05 deploy as usual. Its participants then have no `Govern*`
-  values on their dashboard, and the participant hook logs `Lab 06 (Govern it):
-  the dev and prod projects were not connected to the governance hub` instead
-  of connecting them. Fix the cause and redeploy the event; the rerun keeps what
-  was created and converges.
+  User on their own two accounts, as for Labs 01–05, and get Reader on
+  `rg-govern-hub`. The participant hook removes the subscription Reader that
+  MicroHack assigns, so participants see only their own resource group and the
+  hub, never another participant's projects.
+- **Failure:** if the hub fails, the event hook logs one warning,
+  `Lab 06 (Govern it) is unavailable for this event: <reason>`, and Labs 01–05
+  deploy as usual. No participant then has `Govern*` values on their dashboard,
+  and each participant hook logs `Lab 06 (Govern it): the dev and prod projects
+  were not connected to the governance hub` instead of connecting them. Fix the
+  cause and redeploy the event; the rerun keeps what was created and converges.
 
 ## Session plan (14:30–15:30 CET)
 
@@ -69,7 +81,7 @@ presenter-specific roles.
 
    ```mermaid
    flowchart LR
-     subgraph hub["Hub per subscription: rg-govern-hub (platform team)"]
+     subgraph hub["The event's hub: rg-govern-hub (platform team)"]
        gw["Azure AI Gateway<br/>aliases, MCP servers,<br/>policies, access"]
        foundry["Central Foundry<br/>gpt-5-mini (standard guardrail)<br/>gpt-5.1, gpt-5.4 (production guardrail)<br/>platform project"]
        cases["support-cases<br/>(synthetic MCP server)"]
@@ -80,7 +92,7 @@ presenter-specific roles.
        gw --> learn
        gw -. telemetry .-> appi
      end
-     subgraph spokes["Each participant's resource group"]
+     subgraph spokes["Each participant's resource group, in any event subscription"]
        dev["Dev: Sir Prompts-a-Lot<br/>dev-chat, budget-chat,<br/>cases-dev, learn"]
        prod["Prod: Count Tokenstein<br/>prod-chat, cases-prod"]
      end
@@ -105,8 +117,7 @@ presenter-specific roles.
 
 ## Demo A: onboard a new environment
 
-Each subscription has its own hub, so use the hub of the subscription you
-present from.
+Work in the event's hub, in the subscription `GovernHubSubscriptionId`.
 
 Part 1, at the end of the presentation:
 
@@ -142,10 +153,8 @@ model deployment and no key.
 
 ## Demo B: change a policy live
 
-Show the room that one change on the hub applies to every project at once.
-A change reaches only the participants in that hub's subscription, so make it
-in the subscription you demonstrate with. Changes take 20–60 seconds to apply.
-Pick one:
+Show the room that one change on the hub applies to every participant's
+projects at once. Changes take 20–60 seconds to apply. Pick one:
 
 - **Block a tool in prod:** **MCP servers** > `cases-prod` > edit its tools, add
   `support_search_cases` to the blocked tools and save. Asking the prod agent
@@ -158,7 +167,7 @@ Pick one:
   agent's support cases tools fail; prod is unaffected. Set it back to
   **Active**.
 
-A redeployment that reruns the shared hook restores every alias and MCP server
+A redeployment that reruns the event hook restores every alias and MCP server
 to the values in `labautomation/govern-catalog.json` and
 `labautomation/govern-hub.bicep`, because each deployment replaces those
 resources whole. Make lasting changes in those files.
@@ -208,26 +217,26 @@ every MCP server allows 30 requests per minute per project.
 ## Before the event
 
 1. After merging, re-import the content pack, so that MicroHack reads
-   `estimatedSharedDeploymentDailyCostsUsd` from `lab-defaults.json` and runs
-   the shared hook. Set the event's labs per subscription with the cost above in
-   mind.
+   `estimatedGlobalDeploymentDailyCostsUsd` from `lab-defaults.json` and runs
+   the event hook.
 2. List a region first in the event's preferred regions that has Azure AI
    Gateway and GlobalStandard quota for gpt-5-mini (2025-08-07), gpt-5.1
-   (2025-11-13) and gpt-5.4 (2026-03-05), for example `swedencentral`. Each
-   subscription's hook takes the first supplied region that fits and logs a
-   warning for each region it skips.
-3. Check quota in **every** event subscription, because each hosts a hub. The
-   hook sizes gpt-5-mini at 4 capacity units (4,000 tokens per minute) per
-   participant in the subscription, at least 30; gpt-5.1 at 2 per participant,
-   at least 20; and gpt-5.4 at 10. It uses only the quota that is free, warns
-   below that target and skips a region below the minimum. These are separate
-   quota pools from the base labs' models, so the hub can't take their quota.
+   (2025-11-13) and gpt-5.4 (2026-03-05), for example `swedencentral`. The event
+   hook takes the first supplied region that fits and logs a warning for each
+   region it skips.
+3. Check quota in the event's lowest-GUID subscription, which hosts the hub. The
+   hook sizes gpt-5-mini at 4 capacity units (4,000 tokens per minute) per event
+   participant, at least 30 and at most 1,000; gpt-5.1 at 2 per participant, at
+   least 20 and at most 500; and gpt-5.4 at 10. It uses only the quota that is
+   free, warns below that target and skips a region below the minimum. These are
+   separate quota pools from the base labs' models, so the hub can't take their
+   quota.
 4. Deploy at least a day ahead and check the job log for the warnings in
    [Footprint, cost, access and failure](#footprint-cost-access-and-failure). A
-   first run deploys each hub twice, because the production guardrail can
-   reference its PII blocklist only once the blocklist exists. A
-   `NestedDeploymentShortCircuited` warning for the platform project's roles
-   during the hub preflight is expected and harmless.
+   first run deploys the hub twice, because the production guardrail can
+   reference its PII blocklist only once the blocklist exists.
+   `NestedDeploymentShortCircuited` warnings for the platform project's
+   connections and roles during the hub preflight are expected and harmless.
 5. Confirm that the event tenant has the Azure AI Gateway integration in the
    Foundry portal: connected models must appear in the agent model picker. If
    they don't, run steps 1, 2 and 7 hands-on and present the controls from the
@@ -238,8 +247,10 @@ every MCP server allows 30 requests per minute per project.
 
 Only a live run can confirm these:
 
-- [ ] Gateway creation and hub provisioning time per subscription, with hubs
-      deploying in parallel, and that a rerun converges without errors.
+- [ ] Gateway creation and hub provisioning time, and that a rerun converges
+      without errors.
+- [ ] Each participant hook finds the event's hub in Azure Resource Graph and
+      connects dev and prod across subscriptions, without a Lab 06 warning.
 - [ ] Connected models and gateway MCP tools work in the agent playground of
       the existing `bootcamp` projects, including tool approval and the
       namespaced tool names `support_*` and `learn_*`.
@@ -266,7 +277,7 @@ Only a live run can confirm these:
 - [ ] Quota and region selection behave as logged; no tenant security
       automation disables public network access on the hub or the participants'
       accounts.
-- [ ] `New-MhhStablePassword` works in the shared hook; otherwise the hook uses
+- [ ] `New-MhhStablePassword` works in the event hook; otherwise the hook uses
       a random backend key per run, which also works.
 - [ ] Foundry accepts the `RemoteTool` connections with
       `ProjectManagedIdentity` authentication on the existing projects.
@@ -275,8 +286,8 @@ Only a live run can confirm these:
 
 ## Costs
 
-Each subscription's hub costs the same whatever its number of participants,
-apart from token use:
+The event's hub costs the same whatever the number of participants, apart from
+token use:
 
 - **Azure AI Gateway:** 10,000 requests per gateway per month are free. From
   1 January 2027 a gateway costs about USD 500 per month, billed hourly (about
@@ -286,22 +297,23 @@ apart from token use:
 - **`support-cases`:** one always-on Container Apps replica (0.5 vCPU, 1 GiB).
 - **Monitoring:** Log Analytics and Application Insights ingestion.
 
-`estimatedSharedDeploymentDailyCostsUsd` in `lab-defaults.json` is 20 per
-subscription: the gateway's daily rate from 2027, the container app, telemetry
-and a lab day's tokens for the subscription's participants.
+`estimatedGlobalDeploymentDailyCostsUsd` in `lab-defaults.json` is 35 per
+event: the gateway's daily rate from 2027, the container app, telemetry and a
+lab day's tokens for the event's participants.
 
 ## Cleanup
 
-Each subscription holds its hub in `rg-govern-hub`; the participants' gateway
-connections and role assignments go with their resource groups and the hub. If
-a hub remains after the event, delete it and purge its soft-deleted Foundry
-account:
+The event's hub is `rg-govern-hub` in the subscription
+`GovernHubSubscriptionId`. The participants' gateway connections go with their
+resource groups, and their projects' role assignments with the hub. If a hub
+remains after the event, delete it and purge its soft-deleted Foundry account:
 
 ```bash
-az group delete --name rg-govern-hub --yes
-az cognitiveservices account list-deleted --query "[?starts_with(name, 'govern-')].[name, location, id]" -o tsv
-az cognitiveservices account purge --name <name> --resource-group rg-govern-hub --location <location>
+az group delete --subscription <subscription> --name rg-govern-hub --yes
+az cognitiveservices account list-deleted --subscription <subscription> --query "[?starts_with(name, 'govern-')].[name, location, id]" -o tsv
+az cognitiveservices account purge --subscription <subscription> --name <name> --resource-group rg-govern-hub --location <location>
 ```
 
-If you leave a soft-deleted account behind, the next run of the shared hook in
-that subscription purges it before it reuses its name.
+If you leave a soft-deleted account behind, the next event hook in that
+subscription purges it before it reuses its name. Participant hooks ignore hubs
+that serve another event, but those hubs keep costing until you delete them.

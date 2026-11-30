@@ -11,7 +11,8 @@ BeforeAll {
     function Get-AzAccessToken { param($ResourceUrl) }
     function Get-AzResourceGroup {}
     function Get-AzResource { param($ResourceGroupName) }
-    function Invoke-AzRestMethod { param($Method, $Path) }
+    function Invoke-AzRestMethod { param($Method, $Path, $Payload) }
+    function Get-MhhGroupName { param($EventId) }
     function Get-MhhStableHash { param($InputString, $Length) }
     function Remove-MhhResourceGroup { param($ResourceGroupName) }
     function Get-AzResourceLock { param($ResourceGroupName) }
@@ -39,39 +40,47 @@ BeforeAll {
         }
         @{ Text = $text; Arm = $arm }
     }
-    # The subscription's governance hub as govern-deploy.ps1 leaves it: its resource group tagged with its state, and
-    # a gateway that provision-govern.ps1 reads. The bootcamp projects' managed identities are ...d1 (dev) and ...d2 (prod).
-    function Set-GovernHub([string]$State = 'ready', [int]$GatewayStatus = 200) {
-        $global:GovernHubState = $State
-        $global:GovernGatewayStatus = $GatewayStatus
-        Mock Get-AzResourceGroup {
-            @(
-                @{
-                    ResourceGroupName = 'participant'
-                    ResourceId = '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/participant'
-                    Location = 'region-first'
-                    ProvisioningState = 'Succeeded'
-                    Tags = @{ 'bootcamp-disposable-initial-scope' = 'true' }
-                }
-                @{
-                    ResourceGroupName = 'rg-govern-hub'
-                    ResourceId = '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-govern-hub'
-                    Location = 'swedencentral'
-                    ProvisioningState = 'Succeeded'
-                    Tags = @{ workload = 'govern-it'; 'govern-hub' = $global:GovernHubState }
-                }
-            )
+    . (Join-Path $PSScriptRoot '..\..\labautomation\govern-names.ps1')
+    # The event's governance hub as govern-deploy.ps1 leaves it: rg-govern-hub in one of the event's subscriptions, tagged
+    # with the event and its state, holding the gateway. Groups holds rg-govern-hub's tags per subscription as Azure
+    # Resource Manager returns them; Indexed holds the subscriptions that Resource Graph lists for the event's tag. The
+    # bootcamp projects' managed identities are ...d1 (dev) and ...d2 (prod).
+    function Set-GovernHub([string]$Subscription = '00000000-0000-0000-0000-0000000000f0', [string]$State = 'ready') {
+        $global:GovernTest = @{
+            Event = 'mh-lab-0testevent0'
+            GraphStatus = 200
+            GatewayStatus = 200
+            Groups = @{ $Subscription = @{ workload = 'govern-it'; 'govern-event' = 'mh-lab-0testevent0'; 'govern-hub' = $State } }
+            Indexed = @($Subscription)
+            Queries = [Collections.Generic.List[string]]::new()
+        }
+        Mock Get-MhhGroupName {
+            if (-not $global:GovernTest.Event) { throw 'Neither EventId nor MHH_EVENTID provides an event ID.' }
+            [pscustomobject]@{ GroupName = $global:GovernTest.Event; DisplayName = 'MH govern-it-test' }
         }
         Mock Invoke-AzRestMethod {
-            if ($global:GovernGatewayStatus -ne 200) { return [pscustomobject]@{ StatusCode = $global:GovernGatewayStatus; Content = '{}' } }
+            $global:GovernTest.Queries.Add($Payload)
+            if ($global:GovernTest.GraphStatus -ne 200) { return [pscustomobject]@{ StatusCode = $global:GovernTest.GraphStatus; Content = '{}' } }
+            $rows = @($global:GovernTest.Indexed | ForEach-Object { @{ subscriptionId = $_ } })
+            [pscustomobject]@{ StatusCode = 200; Content = @{ totalRecords = $rows.Count; count = $rows.Count; data = $rows } | ConvertTo-Json -Depth 5 }
+        } -ParameterFilter { $Method -eq 'POST' -and $Path -eq '/providers/Microsoft.ResourceGraph/resources?api-version=2022-10-01' }
+        Mock Invoke-AzRestMethod {
+            $null = $Path -match '^/subscriptions/([^/]+)/'
+            $tags = $global:GovernTest.Groups[$Matches[1]]
+            if ($null -eq $tags) { return [pscustomobject]@{ StatusCode = 404; Content = '{"error":{"code":"ResourceGroupNotFound"}}' } }
+            [pscustomobject]@{ StatusCode = 200; Content = @{ name = 'rg-govern-hub'; location = 'swedencentral'; tags = $tags } | ConvertTo-Json -Depth 5 }
+        } -ParameterFilter { $Method -eq 'GET' -and $Path -match '^/subscriptions/[^/]+/resourcegroups/rg-govern-hub\?api-version=' }
+        Mock Invoke-AzRestMethod {
+            if ($global:GovernTest.GatewayStatus -ne 200) { return [pscustomobject]@{ StatusCode = $global:GovernTest.GatewayStatus; Content = '{}' } }
+            $null = $Path -match '/aigateways/([^/?]+)\?'
             [pscustomobject]@{
                 StatusCode = 200
-                Content = @{ location = 'Sweden Central'; properties = @{ frontend = @{ defaultHostname = 'aigw-govern-971b030d.gateway.example' } } } |
+                Content = @{ location = 'Sweden Central'; properties = @{ frontend = @{ defaultHostname = "$($Matches[1]).gateway.example" } } } |
                     ConvertTo-Json -Depth 5
             }
         } -ParameterFilter {
             $Method -eq 'GET' -and
-            $Path -match '^/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-govern-hub/providers/Microsoft\.ApiManagement/aigateways/aigw-govern-971b030d\?api-version='
+            $Path -match '^/subscriptions/[^/]+/resourceGroups/rg-govern-hub/providers/Microsoft\.ApiManagement/aigateways/[^/?]+\?api-version='
         }
         Mock Invoke-AzRestMethod {
             $principal = if ($Path -match '/accounts/foundry/projects/bootcamp\?') { '00000000-0000-0000-0000-0000000000d1' } else { '00000000-0000-0000-0000-0000000000d2' }
@@ -352,7 +361,7 @@ Describe 'MicroHack Foundry provisioning hook' {
     AfterEach {
         $env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING = $script:PreviousOptIn
         $env:BOOTCAMP_SKIP_LAB5 = $script:PreviousSkipLab5
-        Remove-Variable -Name ProvisioningTestDataPlane, GovernHubState, GovernGatewayStatus -Scope Global -ErrorAction SilentlyContinue
+        Remove-Variable -Name ProvisioningTestDataPlane, GovernTest -Scope Global -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath Function:\global:azd -ErrorAction SilentlyContinue
     }
 
@@ -509,8 +518,13 @@ $global:Lab5ProvisionCount++
         $values.BaselineIndexName | Should -Be 'bootcamp-baseline-v1'
     }
 
-    It 'connects the dev and prod projects to a ready hub, reading the hub only, and publishes their names' {
-        Set-GovernHub 'ready'
+    It 'connects the dev and prod projects to the event''s hub <Where>, reading the hub only, and publishes their names' -ForEach @(
+        @{ Where = 'in another subscription'; Subscription = '00000000-0000-0000-0000-0000000000f0' }
+        @{ Where = 'in the participant''s subscription'; Subscription = '00000000-0000-0000-0000-000000000001' }
+    ) {
+        Set-GovernHub $Subscription 'ready'
+        $gatewayName = (Get-GovernHubName -SubscriptionId $Subscription).GatewayName
+        $gatewayId = "/subscriptions/$Subscription/resourceGroups/rg-govern-hub/providers/Microsoft.ApiManagement/aigateways/$gatewayName"
 
         $output = @(& $script:Hook @script:Inputs 3>&1)
 
@@ -524,27 +538,62 @@ $global:Lab5ProvisionCount++
         Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly
         Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
             $TemplateFile -like '*govern-environment.bicep' -and $ResourceGroupName -eq 'participant' -and $Mode -eq 'Incremental' -and
+            $TemplateParameterObject.hubSubscriptionId -eq $Subscription -and
             $TemplateParameterObject.hubResourceGroupName -eq 'rg-govern-hub' -and
-            $TemplateParameterObject.gatewayName -eq 'aigw-govern-971b030d' -and
-            $TemplateParameterObject.gatewayId -eq '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-govern-hub/providers/Microsoft.ApiManagement/aigateways/aigw-govern-971b030d' -and
-            $TemplateParameterObject.gatewayUrl -eq 'https://aigw-govern-971b030d.gateway.example' -and
+            $TemplateParameterObject.gatewayName -eq $gatewayName -and
+            $TemplateParameterObject.gatewayId -eq $gatewayId -and
+            $TemplateParameterObject.gatewayUrl -eq "https://$gatewayName.gateway.example" -and
             $TemplateParameterObject.gatewayLocation -eq 'swedencentral' -and
             (@($TemplateParameterObject.projects | ForEach-Object {
                 "$($_.environmentId)=$($_.accountName)/$($_.projectName)@$($_.principalId)"
             }) -join ';') -eq 'dev=foundry/bootcamp@00000000-0000-0000-0000-0000000000d1;prod=foundry-alt/bootcamp@00000000-0000-0000-0000-0000000000d2'
         }
-        # The hub comes only from the shared hook: this hook reads it and adds role assignments through the template.
-        Should -Invoke Invoke-AzRestMethod -Times 0 -ParameterFilter { $Method -ne 'GET' }
+        # The hub comes only from the event hook: this hook finds it with one Resource Graph query for the event's tag and
+        # reads, and adds role assignments through the template.
+        $global:GovernTest.Queries.Count | Should -Be 1
+        $query = ($global:GovernTest.Queries[0] | ConvertFrom-Json).query
+        $query | Should -Match '^resourcecontainers \| '
+        $query | Should -Match ([regex]::Escape("name =~ 'rg-govern-hub'"))
+        $query | Should -Match ([regex]::Escape("tostring(tags['govern-event']) =~ 'mh-lab-0testevent0'"))
+        Should -Invoke Invoke-AzRestMethod -Times 1 -Exactly -ParameterFilter { $Method -ne 'GET' }
+        Should -Invoke Invoke-AzRestMethod -Times 1 -Exactly -ParameterFilter {
+            $Method -eq 'POST' -and $Path -eq '/providers/Microsoft.ResourceGraph/resources?api-version=2022-10-01'
+        }
         Should -Invoke New-AzResourceGroup -Times 0 -ParameterFilter { $Name -eq 'rg-govern-hub' }
     }
 
+    It 'ignores hubs that serve another event and connects to the lowest subscription of several ready hubs' {
+        Set-GovernHub '00000000-0000-0000-0000-0000000000f0' 'ready'
+        $arm = $global:GovernTest
+        # Resource Graph can still list a hub that has since been retagged for another event.
+        $arm.Groups['00000000-0000-0000-0000-0000000000a0'] = @{ 'govern-event' = 'mh-lab-0laterevent0'; 'govern-hub' = 'ready' }
+        $arm.Groups['00000000-0000-0000-0000-0000000000f9'] = @{ 'govern-event' = 'mh-lab-0testevent0'; 'govern-hub' = 'ready' }
+        $arm.Indexed = @('00000000-0000-0000-0000-0000000000F9', '00000000-0000-0000-0000-0000000000a0',
+            '00000000-0000-0000-0000-0000000000f0', 'not-a-subscription', '00000000-0000-0000-0000-0000000000f0')
+
+        $output = @(& $script:Hook @script:Inputs 3>&1)
+
+        Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
+            $TemplateFile -like '*govern-environment.bicep' -and $TemplateParameterObject.hubSubscriptionId -eq '00000000-0000-0000-0000-0000000000f0'
+        }
+        $warnings = @($output | Where-Object { $_ -is [Management.Automation.WarningRecord] -and $_.Message -like 'Lab 06*' })
+        $warnings.Count | Should -Be 1
+        $warnings[0].Message | Should -BeLike '*ready for this event in subscriptions 00000000-0000-0000-0000-0000000000f0, 00000000-0000-0000-0000-0000000000f9.*'
+        @($output | Where-Object { $_ -is [hashtable] -and $_.HackboxCredential.name -like 'Govern*' }).Count | Should -Be 2
+    }
+
     It 'publishes every other value and warns when <Problem>' -ForEach @(
-        @{ Problem = 'the subscription has no hub'; State = $null; Reason = "this subscription has no governance hub ('rg-govern-hub')*" }
-        @{ Problem = 'the shared hook did not finish the hub'; State = 'deploying'; Reason = "the governance hub in 'rg-govern-hub' isn't ready (state 'deploying')*" }
-        @{ Problem = 'the gateway cannot be read'; State = 'ready'; Gateway = 404; Reason = "Reading '*/aigateways/aigw-govern-971b030d' failed with HTTP 404." }
-        @{ Problem = 'the connections fail'; State = 'ready'; Fail = $true; Reason = 'Connection govern-gateway already exists.' }
+        @{ Problem = 'MicroHack supplies no event'; Setup = { $global:GovernTest.Event = $null }; Reason = '*Neither EventId nor MHH_EVENTID provides an event ID.' }
+        @{ Problem = 'Resource Graph fails'; Setup = { $global:GovernTest.GraphStatus = 403 }; Reason = "Azure Resource Graph could not search for the event's governance hub: HTTP 403." }
+        @{ Problem = 'no hub is tagged for the event'; Setup = { $global:GovernTest.Indexed = @() }; Reason = "no governance hub is tagged for this event ('mh-lab-0testevent0')*" }
+        @{ Problem = 'the only hub found serves another event'; Setup = { $global:GovernTest.Groups['00000000-0000-0000-0000-0000000000f0']['govern-event'] = 'mh-lab-0laterevent0' }; Reason = "no governance hub is tagged for this event*" }
+        @{ Problem = 'the hub found was deleted since'; Setup = { $global:GovernTest.Groups = @{} }; Reason = "no governance hub is tagged for this event*" }
+        @{ Problem = 'the event hook did not finish the hub'; Setup = { $global:GovernTest.Groups['00000000-0000-0000-0000-0000000000f0']['govern-hub'] = 'deploying' }; Reason = "the event's governance hub isn't ready ('deploying' in subscription 00000000-0000-0000-0000-0000000000f0)*" }
+        @{ Problem = 'the gateway cannot be read'; Setup = { $global:GovernTest.GatewayStatus = 404 }; Reason = "Reading '/subscriptions/00000000-0000-0000-0000-0000000000f0/*/aigateways/aigw-govern-*' failed with HTTP 404." }
+        @{ Problem = 'the connections fail'; Fail = $true; Reason = 'Connection govern-gateway already exists.' }
     ) {
-        if ($State) { Set-GovernHub $State $(if ($Gateway) { $Gateway } else { 200 }) }
+        Set-GovernHub
+        if ($Setup) { & $Setup }
         if ($Fail) {
             Mock New-AzResourceGroupDeployment { throw 'Connection govern-gateway already exists.' } -ParameterFilter { $TemplateFile -like '*govern-environment.bicep' }
         }
@@ -565,7 +614,7 @@ $global:Lab5ProvisionCount++
         @{ File = 'govern-names.ps1'; Problem = 'is missing'; Content = $null }
         @{ File = 'govern-names.ps1'; Problem = "doesn't parse"; Content = 'function {' }
     ) {
-        Set-GovernHub 'ready'
+        Set-GovernHub
         $lab = Join-Path $TestDrive "lab-$([guid]::NewGuid())"
         Copy-Item (Join-Path $PSScriptRoot '..\..\labautomation') $lab -Recurse
         Remove-Item (Join-Path $lab $File)
@@ -582,7 +631,7 @@ $global:Lab5ProvisionCount++
     }
 
     It 'gives the participant no role at subscription scope, in another resource group or in the hub' {
-        Set-GovernHub 'ready'
+        Set-GovernHub
         # A populated resource group takes the incremental path, where this hook grants the participant Owner itself.
         Mock Get-AzResource {
             @(

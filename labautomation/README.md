@@ -5,8 +5,8 @@ by all six labs. It is not a participant setup/reset script. It retains the
 platform's five parameters: `DeploymentType`, `SubscriptionId`,
 `ResourceGroupName`, `PreferredLocation`, and `AllowedEntraUserIds`.
 There is no per-lab provisioning entry point or shared subscription-level
-Foundry account, apart from Lab 06's governance hub, one per subscription (see
-[Lab 06 governance hub](#lab-06-governance-hub-shared-hook)). Each participant environment receives two independent Foundry
+Foundry account, apart from Lab 06's governance hub, one per event (see
+[Lab 06 governance hub](#lab-06-governance-hub-event-hook)). Each participant environment receives two independent Foundry
 accounts/projects with deployed models, plus AI Search, Storage
 and Application Insights tracing (#16), plus the pre-indexed baseline dataset
 (#17) and prepared evaluation assets (#31).
@@ -672,11 +672,11 @@ lab5 values and the two Lab 06 values below:
 | `GovernProdProject` | Lab 06 prod project, `<secondary account>/bootcamp` |
 
 The two Lab 06 values appear only once `provision-govern.ps1` has connected the
-dev and prod projects to the subscription's governance hub (see
-[Lab 06 governance hub](#lab-06-governance-hub-shared-hook)). Lab 06 can't fail
-this hook: if the hub isn't ready, the connection fails, or `provision-govern.ps1`
-or `govern-names.ps1` is missing or broken, the hook warns and publishes every
-other value.
+dev and prod projects to the event's governance hub (see
+[Lab 06 governance hub](#lab-06-governance-hub-event-hook)). Lab 06 can't fail
+this hook: if the event has no ready hub, the connection fails, or
+`provision-govern.ps1` or `govern-names.ps1` is missing or broken, the hook warns
+and publishes every other value.
 
 `FoundryProjectResourceId` is an internal ARM output used by the hook to resolve
 project isolation and configure the toolbox connection; it is not published
@@ -685,51 +685,70 @@ as a dashboard credential.
 `labautomation` is not participant download material. Guides consume these
 dashboard values; they must not direct participants to run provisioning.
 
-## Lab 06 governance hub (shared hook)
+## Lab 06 governance hub (event hook)
 
 Lab 06 needs one governance hub, which the organizer runs as the platform team,
 and uses each participant's two existing projects as its dev and prod spokes.
-MicroHack's optional `shared-deploy-lab.ps1` hook builds the hub **once per
-subscription**: the platform runs it in parallel for every subscription, after
-the participants' resource groups and RBAC exist and before any
-`deploy-lab.ps1`, with the object IDs of every participant in that subscription.
-`deploy-lab.ps1` then connects each participant's dev and prod projects to the
-hub of their subscription.
+MicroHack's opt-in `global-event-deploy.ps1` hook builds the hub **once per
+event**: the platform runs it once, in the event's lowest-GUID subscription,
+before any `deploy-lab.ps1`, with the object IDs of every event participant.
+Each participant's `deploy-lab.ps1` then finds the hub, usually in another
+subscription, and connects their dev and prod projects to it. The hub is per
+event rather than per subscription because this bootcamp places one lab in each
+subscription (`lab-defaults.json` doesn't set labs per subscription): a hub per
+subscription would be a hub per participant.
 
-**Footprint and cost.** Per subscription: one AI Gateway, one central Foundry
-account with three model deployments and the platform project, one container
-app and one set of monitoring resources, in `rg-govern-hub`. Per participant
-there is nothing new to deploy: their dev and prod projects get gateway
-connections, and the projects' managed identities get six role assignments on
-single aliases and MCP servers. `estimatedSharedDeploymentDailyCostsUsd` in
-`lab-defaults.json` is 20, in USD per day per subscription; MicroHack's cost
-forecast multiplies it by the number of subscriptions, so the event's labs per
-subscription decide Lab 06's cost. A guard test fails if `deploy-lab.ps1` or
-`provision-govern.ps1` could deploy hub resources.
+**Footprint and cost.** Per event: one AI Gateway, one central Foundry account
+with three model deployments and the platform project, one container app and
+one set of monitoring resources, in `rg-govern-hub`. Per participant there is
+nothing new to deploy: their dev and prod projects get gateway connections, and,
+in the hub's subscription, the projects' managed identities get six role
+assignments on single aliases and MCP servers and the participant gets Reader on
+`rg-govern-hub`. `estimatedGlobalDeploymentDailyCostsUsd` in `lab-defaults.json`
+is 35, in USD per day per event; MicroHack runs the hook only when it is above 5
+and the hook's parameter block matches the platform's exactly. A guard test
+fails if `deploy-lab.ps1` or `provision-govern.ps1` could deploy hub resources,
+or if a `shared-deploy-lab.ps1` could.
 
-**Fail-safe.** If the shared hook throws in any subscription, MicroHack runs no
-`deploy-lab.ps1` at all. So `shared-deploy-lab.ps1` only runs `govern-deploy.ps1`
-and turns any failure into one warning, `Lab 06 (Govern it) is unavailable in
-subscription <id>: <reason>`. Labs 01-05 then deploy as usual, and that
-subscription gets no Lab 06 values. `govern-deploy.ps1` tags `rg-govern-hub`
-with `govern-hub=deploying` before it deploys and `govern-hub=ready` once the
-hub is complete; `deploy-lab.ps1` connects projects only to a ready hub and
-otherwise warns. Fix the cause and redeploy the event: resources created so far
-are kept, and the rerun converges. `govern-deploy.ps1` still validates its
-inputs and probes regions, models and quota before it changes anything, and
-never deletes a resource group.
+**Finding the hub.** `govern-deploy.ps1` tags `rg-govern-hub` with
+`govern-event`, the event's management group name from MicroHack's
+`Get-MhhGroupName` (derived from `MHH_EVENTID`), and with `govern-hub`. Before
+anything else, it marks a hub resource group that an earlier run or event left
+in its subscription as this event's and `deploying`; it creates a new one with
+both tags, and sets `govern-hub=ready` once the hub is complete.
+`provision-govern.ps1` computes the same event name and sends one Azure Resource
+Graph query across the tenant for resource groups named `rg-govern-hub` with
+that `govern-event` tag. The query isn't scoped to the event's management group,
+because Resource Graph can lag behind the subscriptions MicroHack has just moved
+into it, and the tag already identifies the event. Resource Graph can lag behind
+tag changes too, so each match is read again from Azure Resource Manager, and
+only one whose tags say this event and `ready` counts. Several ready hubs for one
+event are unexpected; they could appear if a redeployed event gains a
+subscription with a lower GUID. The lowest GUID wins, with a warning, because
+that is where MicroHack runs the event hook. The participant hook relies on the platform identity reading across the
+event's subscriptions and deploying into the hub's resource group.
+
+**Fail-safe.** If the event hook throws, MicroHack stops the whole event's
+deployment. So `global-event-deploy.ps1` only runs `govern-deploy.ps1` and turns
+any failure into one warning, `Lab 06 (Govern it) is unavailable for this
+event: <reason>`. Labs 01-05 then deploy as usual, and no participant gets Lab
+06 values. `deploy-lab.ps1` connects projects only to a ready hub of its own
+event and otherwise warns. Fix the cause and redeploy the event: resources
+created so far are kept, and the rerun converges. `govern-deploy.ps1` still
+validates its inputs and probes regions, models and quota before it deploys
+anything, and never deletes a resource group.
 
 | File | Purpose |
 |---|---|
-| `shared-deploy-lab.ps1` | The MicroHack hook: runs `govern-deploy.ps1` and turns any failure into a warning |
-| `govern-deploy.ps1` | Hub orchestration: inputs, provider registration, region and quota selection, deployments, telemetry, readiness tag, dashboard values |
-| `govern-names.ps1` | Deterministic hub names per subscription and the readiness tag, shared with `provision-govern.ps1` |
+| `global-event-deploy.ps1` | The MicroHack event hook: runs `govern-deploy.ps1` and turns any failure into a warning |
+| `govern-deploy.ps1` | Hub orchestration: inputs, provider registration, region and quota selection, deployments, telemetry, event and readiness tags, dashboard values |
+| `govern-names.ps1` | Deterministic hub names per subscription, the event name and the hub's tags, shared with `provision-govern.ps1` |
 | `govern-catalog.json` | Central models with their guardrails and capacities, aliases and their policies, MCP servers with their block lists, and what dev, prod and the platform project may use |
 | `govern-pii.json` | The PII guardrail's switch and its regex blocklist for contact details in model output |
 | `govern-hub.bicep` | `rg-govern-hub`: AI Gateway, central Foundry account, guardrails, platform project, aliases, MCP servers, the support cases app, monitoring |
 | `govern-project-connections.bicep`, `govern-gateway-roles.bicep` | A project's gateway connections, and its identity's alias- and server-scoped roles; used for the platform, dev and prod projects |
 | `govern-telemetry.bicep` | The gateway's OpenTelemetry exporter to Application Insights |
-| `provision-govern.ps1`, `govern-environment.bicep` | Run from `deploy-lab.ps1`: read the hub and connect the participant's dev and prod projects |
+| `provision-govern.ps1`, `govern-environment.bicep` | Run from `deploy-lab.ps1`: find the event's hub and connect the participant's dev and prod projects to it |
 | `support-cases/` | Synthetic support cases MCP server, embedded in its Container App like `mcp-time` |
 
 **Hub.** An Azure AI Gateway (`Microsoft.ApiManagement/aigateways@2026-11-01`,
@@ -769,10 +788,11 @@ converges. With `enabled` set to `false`, the hub deploys once, without the
 blocklist; the coach guide lists the guide passages to remove with it.
 
 **Dev and prod.** After the Foundry core, `deploy-lab.ps1` runs
-`provision-govern.ps1` in a warning-only block. It reads the hub (its resource
-group's readiness tag and the gateway) and both `bootcamp` projects' managed
+`provision-govern.ps1` in a warning-only block. It finds the event's hub (see
+Finding the hub), reads its gateway and both `bootcamp` projects' managed
 identities, then deploys `govern-environment.bicep` to the participant's resource
-group. That adds `govern-gateway` (an `ApiManagement` connection of kind
+group, with a nested deployment into `rg-govern-hub` in the hub's subscription
+for the role assignments. That adds `govern-gateway` (an `ApiManagement` connection of kind
 `AiGateway` with project managed identity, Responses upstream) and one
 `RemoteTool` connection `govern-<server>` per MCP server to each project, and
 grants each project identity AI Gateway Models User on its aliases and AI Gateway
@@ -795,16 +815,16 @@ gateway. Reader exposes no secret: the support cases key is a secure deployment
 parameter, a write-only gateway header and a Container App secret, and
 Application Insights and Log Analytics accept no local keys.
 
-**Regions and quota.** Each subscription's hook takes the supplied regions in
-order and skips, with a warning, any region without Azure AI Gateway, without
+**Regions and quota.** The event hook takes the supplied regions in order and
+skips, with a warning, any region without Azure AI Gateway, without
 GlobalStandard offers of the catalog models, or with less free quota than each
-model's minimum. It sizes each deployment per participant in the subscription,
-up to the free quota. The hub's models are separate quota pools from the base
-labs' models, so the hub, which deploys first, can't take their quota. Once hub
-resources exist, the hub never moves, because every dev and prod connection holds
-the gateway URL; a hub resource group that an earlier failed run left empty
-doesn't pin the region. The hook purges a soft-deleted hub account with its name
-before deploying.
+model's minimum. It sizes each deployment per event participant, up to the free
+quota in the hub's subscription. The hub's models are separate quota pools from
+the base labs' models, so the hub, which deploys first, can't take their quota.
+Once hub resources exist, the hub never moves, because every dev and prod
+connection holds the gateway URL; a hub resource group that an earlier failed
+run left empty doesn't pin the region. The hook purges a soft-deleted hub
+account with its name before deploying.
 
 **Telemetry.** Optional and non-fatal. Once Application Insights reports its
 OTLP endpoints, the hook grants the gateway Monitoring Metrics Publisher on the
@@ -821,11 +841,12 @@ for the platform project's roles; that's expected and harmless, because the
 roles module takes the project's managed identity, which only exists at run
 time.
 
-**Dashboard values.** After the hub is ready, every participant in the
-subscription receives `GovernGatewayName`, `GovernGatewayUrl`,
-`GovernHubResourceGroup`, `GovernCentralFoundryName`, `GovernPlatformProject`
-and `GovernRegion`. None is secret, and none uses a platform-reserved name.
-`deploy-lab.ps1` adds `GovernDevProject` and `GovernProdProject`.
+**Dashboard values.** After the hub is ready, every event participant receives
+`GovernGatewayName`, `GovernGatewayUrl`, `GovernHubSubscriptionId`,
+`GovernHubResourceGroup`, `GovernCentralFoundryName`, `GovernPlatformProject` and
+`GovernRegion`. MicroHack delivers the event hook's values to every participant,
+so none is secret, and none uses a platform-reserved name. `deploy-lab.ps1` adds
+`GovernDevProject` and `GovernProdProject`.
 
 The presenter's live demos, the pre-event checklist, the pilot checklist, costs
 and cleanup are in the Lab 06 coach guide, `walkthrough/solution-06.md`.
@@ -843,9 +864,10 @@ uv run --python 3.12 --with-requirements labautomation\mcp-time\requirements.txt
 uv run --python 3.12 --with-requirements labautomation\support-cases\requirements.txt python -B -m unittest discover -s tests\provisioning -p test_support_cases.py
 ```
 
-`Govern-Hub.Tests.ps1` runs the shared hook against simulated platform and
-Azure commands: the parameter contracts of both hooks, input validation,
-region, model and quota fallback, existing-hub reruns, the readiness tag, the
+`Govern-Hub.Tests.ps1` runs the event hook against simulated platform and
+Azure commands: the parameter contracts of both hooks, input validation, a
+missing or unusable event name, region, model and quota fallback, existing-hub
+reruns, the event and readiness tags, a hub that an earlier event left behind, the
 two-pass guardrail and one-pass convergence once the blocklist exists, the PII
 switch, preflight and job error reporting, deployment parameters that
 Az.Resources can serialize (its deployment doubles reject a `SecureString`
@@ -853,17 +875,23 @@ anywhere, as Az does) and optional telemetry. Every failure, including a missing
 or broken `govern-deploy.ps1`, must end as one warning without dashboard values
 or a ready hub, never as an error. It checks the compiled templates: Reader on
 the hub resource group as participants' only role, project identities with
-alias- and server-scoped roles only, what dev, prod and the platform project may
-use, the guardrails, tool blocks and connection names. Guard tests fail if
-`deploy-lab.ps1` or `provision-govern.ps1` refers to the hub templates or the
-hub hooks, if `provision-govern.ps1` makes anything but GET requests or changes
-resource groups, tags or roles itself, or if `govern-environment.bicep` could
-deploy anything but connections, role assignments and their nested deployments.
-`Deploy-Lab.Tests.ps1` checks that a ready hub gets the dev and prod projects
-connected with their managed identities and no participant ID, that the
-participant gets no role outside their own resource group, and that a missing or
-unready hub, a failed connection, or a missing or broken `provision-govern.ps1`
-or `govern-names.ps1` only leaves out the two Lab 06 values. The Python test
+alias- and server-scoped roles only, connections in the participant's projects
+and role assignments in the hub's subscription, what dev, prod and the platform
+project may use, the guardrails, tool blocks and connection names. Guard tests
+fail if `deploy-lab.ps1` or `provision-govern.ps1` refers to the hub templates or
+the event hook, if a `shared-deploy-lab.ps1` deploys the hub, if
+`provision-govern.ps1` makes anything but GET requests and its one Resource Graph
+query or changes resource groups, tags or roles itself, or if
+`govern-environment.bicep` could deploy anything but connections, role
+assignments and their nested deployments. `Deploy-Lab.Tests.ps1` checks that the
+event's ready hub, in another subscription or the participant's own, gets the dev
+and prod projects connected with their managed identities and no participant ID;
+that hubs of other events are ignored and the lowest of several ready hubs wins;
+that the participant gets no role outside their own resource group; and that no
+event name, a failed Resource Graph query, a missing, foreign or unready hub, an
+unreadable gateway, a failed connection, or a missing or broken
+`provision-govern.ps1` or `govern-names.ps1` only leaves out the two Lab 06
+values. The Python test
 checks that the support cases server rejects calls without the gateway key,
 offers only read-only tools whose names match the block lists, and that contact
 details from the contact lookup and the case notes match the PII patterns while

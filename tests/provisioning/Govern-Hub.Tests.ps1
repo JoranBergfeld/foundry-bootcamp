@@ -1,12 +1,13 @@
 BeforeAll {
     $script:LabAutomation = Join-Path $PSScriptRoot '..\..\labautomation'
-    $script:Hook = Join-Path $script:LabAutomation 'shared-deploy-lab.ps1'
+    $script:Hook = Join-Path $script:LabAutomation 'global-event-deploy.ps1'
     $script:Subscription = '00000000-0000-0000-0000-000000000001'
     $script:HubGroupId = "/subscriptions/$script:Subscription/resourceGroups/rg-govern-hub"
     $script:GatewayPrincipal = '00000000-0000-0000-0000-0000000000aa'
     $script:Dcr = '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/ai_appi_managed/providers/Microsoft.Insights/dataCollectionRules/appi-dcr'
 
     function Update-MhhToken {}
+    function Get-MhhGroupName { param($EventId) }
     function Get-AzContext {}
     function Get-AzResourceProvider { param($ProviderNamespace) }
     function Register-AzResourceProvider { param($ProviderNamespace) }
@@ -45,21 +46,21 @@ BeforeAll {
             } | ForEach-Object { "$_" })
         }
     }
-    # If this hook throws in any subscription, MicroHack runs no deploy-lab.ps1 at all, so a Lab 06 failure must be one
-    # warning, no values, and a hub that deploy-lab.ps1 doesn't connect projects to.
+    # If this hook throws, MicroHack stops the whole event, so a Lab 06 failure must be one warning, no values, and a hub
+    # that participants' hooks don't connect projects to.
     function Assert-GovernUnavailable($Result, [string]$Reason) {
         $Result.Credentials | Should -BeNullOrEmpty
-        $prefix = "Lab 06 (Govern it) is unavailable in subscription $($script:Subscription): "
+        $prefix = 'Lab 06 (Govern it) is unavailable for this event: '
         $unavailable = @($Result.Warnings | Where-Object { $_.StartsWith($prefix) })
         $unavailable.Count | Should -Be 1
         $unavailable[0] | Should -BeLike "$prefix$Reason Labs 01-05 are unaffected.*"
         Should -Invoke Update-AzTag -Times 0 -ParameterFilter { $Tag['govern-hub'] -eq 'ready' }
     }
-    # The shared hook and the files it reads, without the rest of labautomation.
+    # The event hook and the files it reads, without the rest of labautomation.
     function New-GovernHookCopy([string]$Name) {
         $folder = Join-Path $TestDrive $Name
         $null = New-Item -ItemType Directory -Path $folder -Force
-        foreach ($file in 'shared-deploy-lab.ps1', 'govern-deploy.ps1', 'govern-names.ps1', 'govern-catalog.json', 'govern-pii.json') {
+        foreach ($file in 'global-event-deploy.ps1', 'govern-deploy.ps1', 'govern-names.ps1', 'govern-catalog.json', 'govern-pii.json') {
             Copy-Item (Join-Path $script:LabAutomation $file) $folder
         }
         $folder
@@ -123,10 +124,11 @@ BeforeAll {
     }
 }
 
-Describe 'Govern it shared hook' {
+Describe 'Govern it event hook' {
     BeforeEach {
         $catalog = Get-Content (Join-Path $script:LabAutomation 'govern-catalog.json') -Raw | ConvertFrom-Json -AsHashtable
         $global:GovernTestArm = @{
+            EventName = 'mh-lab-0testevent0'
             GatewayLocations = @('Sweden Central', 'West Europe')
             DefaultOffers = @($catalog.models | ForEach-Object { New-ModelOffer $_.model $_.version })
             Offers = @{}
@@ -159,11 +161,15 @@ Describe 'Govern it shared hook' {
         }
         $script:Inputs = @{
             SubscriptionId = $script:Subscription
-            PreferredLocation = 'swedencentral'
+            PreferredLocation = @('swedencentral')
             AllowedEntraUserIds = @((New-TestParticipant 2), (New-TestParticipant 3))
         }
 
         Mock Update-MhhToken {}
+        Mock Get-MhhGroupName {
+            if (-not $global:GovernTestArm.EventName) { throw 'Neither EventId nor MHH_EVENTID provides an event ID.' }
+            [pscustomobject]@{ GroupName = $global:GovernTestArm.EventName; DisplayName = 'MH govern-it-test' }
+        }
         Mock Start-Sleep {}
         Mock Get-AzContext { @{ Subscription = @{ Id = '00000000-0000-0000-0000-000000000001' } } }
         Mock Get-AzResourceProvider {
@@ -253,8 +259,8 @@ Describe 'Govern it shared hook' {
 
     It 'keeps the MicroHack parameter contract of <File>' -ForEach @(
         @{
-            File = 'shared-deploy-lab.ps1'
-            Contract = 'param([Parameter(Mandatory=$true)][string]$SubscriptionId,[Parameter(Mandatory=$true)][string]$PreferredLocation,[Parameter(Mandatory=$false)][string[]]$AllowedEntraUserIds=@())'
+            File = 'global-event-deploy.ps1'
+            Contract = 'param([Parameter(Mandatory=$true)][string]$SubscriptionId,[Parameter(Mandatory=$true)][string[]]$PreferredLocation=@(),[Parameter(Mandatory=$false)][string[]]$AllowedEntraUserIds=@())'
         }
         @{
             File = 'deploy-lab.ps1'
@@ -270,13 +276,24 @@ Describe 'Govern it shared hook' {
     }
 
     It 'warns instead of failing the event on <Problem>, before it changes anything in Azure' -ForEach @(
-        @{ Problem = 'regions that are all blank'; Override = @{ PreferredLocation = ' , ' }; Message = '*PreferredLocation must contain*' }
+        @{ Problem = 'regions that are all blank'; Override = @{ PreferredLocation = @(' , ', ' ') }; Message = '*PreferredLocation must contain*' }
         @{ Problem = 'an empty participant list'; Override = @{ AllowedEntraUserIds = @() }; Message = '*AllowedEntraUserIds must contain*' }
         @{ Problem = 'a participant that is not an object ID'; Override = @{ AllowedEntraUserIds = @('someone@contoso.example') }; Message = '*Entra object IDs (GUIDs)*' }
     ) {
         foreach ($key in $Override.Keys) { $script:Inputs[$key] = $Override[$key] }
         Assert-GovernUnavailable (Invoke-GovernHook $script:Inputs) $Message
         Should -Invoke Update-MhhToken -Times 0
+        Should -Invoke New-AzResourceGroup -Times 0
+    }
+
+    It 'warns before it changes anything in Azure when MicroHack supplies <Problem>' -ForEach @(
+        @{ Problem = 'no event'; EventName = $null; Message = '*Neither EventId nor MHH_EVENTID provides an event ID.' }
+        @{ Problem = 'an event name unfit for a tag or query'; EventName = "mh-lab-x' or 1 == 1"; Message = '*no usable event group name*' }
+    ) {
+        $global:GovernTestArm.EventName = $EventName
+        Assert-GovernUnavailable (Invoke-GovernHook $script:Inputs) $Message
+        Should -Invoke Update-MhhToken -Times 0
+        Should -Invoke Update-AzTag -Times 0
         Should -Invoke New-AzResourceGroup -Times 0
     }
 
@@ -287,21 +304,24 @@ Describe 'Govern it shared hook' {
         Should -Invoke New-AzResourceGroupDeployment -Times 0
     }
 
-    It 'builds the subscription''s hub, gives its participants Reader on the hub only, and publishes only public hub values' {
+    It 'builds the event''s hub, gives every participant Reader on the hub only, and publishes only public hub values' {
         $global:GovernTestArm.GatewayLocations = @('Sweden Central')
-        $script:Inputs.PreferredLocation = 'northeurope, swedencentral'
+        $script:Inputs.PreferredLocation = @('northeurope', 'swedencentral')
 
         $result = Invoke-GovernHook $script:Inputs
 
         @($result.Warnings | Where-Object { $_ -match "Azure AI Gateway isn't available in 'northeurope'" }).Count | Should -Be 1
-        # The hub resource group is the only one this hook creates, tagged deploying until the hub is complete.
+        # The hub resource group is the only one this hook creates, tagged with the event, and deploying until the hub is
+        # complete. Participants' hooks look for it by the event tag.
         Should -Invoke New-AzResourceGroup -Times 1 -Exactly
         Should -Invoke New-AzResourceGroup -Times 1 -Exactly -ParameterFilter {
-            $Name -eq 'rg-govern-hub' -and $Location -eq 'swedencentral' -and $Tag['govern-hub'] -eq 'deploying'
+            $Name -eq 'rg-govern-hub' -and $Location -eq 'swedencentral' -and $Tag['workload'] -eq 'govern-it' -and
+            $Tag['govern-event'] -eq 'mh-lab-0testevent0' -and $Tag['govern-hub'] -eq 'deploying'
         }
         Should -Invoke Update-AzTag -Times 1 -Exactly
         Should -Invoke Update-AzTag -Times 1 -Exactly -ParameterFilter {
-            $ResourceId -eq $script:HubGroupId -and $Tag['govern-hub'] -eq 'ready' -and $Operation -eq 'Merge'
+            $ResourceId -eq $script:HubGroupId -and $Tag['govern-hub'] -eq 'ready' -and
+            $Tag['govern-event'] -eq 'mh-lab-0testevent0' -and $Operation -eq 'Merge'
         }
         $global:GovernTestArm.Events[-1] | Should -Be 'tag:ready' -Because 'deploy-lab.ps1 connects projects only to a complete hub'
         # Nothing outside the hub: deploy-lab.ps1 connects the participants' existing dev and prod projects.
@@ -348,9 +368,10 @@ Describe 'Govern it shared hook' {
             $credential.HackboxCredential.Keys | Sort-Object | Should -Be @('name', 'note', 'value')
             $values[$credential.HackboxCredential.name] = $credential.HackboxCredential.value
         }
-        @($values.Keys) | Should -Be @('GovernGatewayName', 'GovernGatewayUrl', 'GovernHubResourceGroup',
+        @($values.Keys) | Should -Be @('GovernGatewayName', 'GovernGatewayUrl', 'GovernHubSubscriptionId', 'GovernHubResourceGroup',
             'GovernCentralFoundryName', 'GovernPlatformProject', 'GovernRegion')
         $values.GovernGatewayUrl | Should -Be 'https://aigw-govern-971b030d.gateway.example'
+        $values.GovernHubSubscriptionId | Should -Be $script:Subscription
         $values.GovernHubResourceGroup | Should -Be 'rg-govern-hub'
         $values.GovernPlatformProject | Should -Be 'platform'
         $values.GovernRegion | Should -Be 'swedencentral'
@@ -378,7 +399,7 @@ Describe 'Govern it shared hook' {
         Should -Invoke New-AzResourceGroupDeployment -Times 0
     }
 
-    It 'sizes central deployments for the subscription''s participants within the quota left' {
+    It 'sizes central deployments for every event participant within the quota left' {
         $global:GovernTestArm.Usages['swedencentral'] = @(
             New-Usage 'gpt-5-mini' 100 10
             New-Usage 'gpt-5.1' 1000 0
@@ -444,6 +465,9 @@ Describe 'Govern it shared hook' {
         $rerun[0] | Should -Be 'tag:deploying'
         $rerun[1] | Should -BeLike 'deploy:govern-hub-*'
         $rerun[-1] | Should -Be 'tag:ready'
+        Should -Invoke Update-AzTag -Times 1 -Exactly -ParameterFilter {
+            $Tag['govern-hub'] -eq 'deploying' -and $Tag['govern-event'] -eq 'mh-lab-0testevent0'
+        }
 
         @($result.Warnings | Where-Object { $_ -match "stays in its existing region 'westeurope'" }).Count | Should -Be 1
         Should -Invoke New-AzResourceGroup -Times 1 -Exactly
@@ -454,6 +478,24 @@ Describe 'Govern it shared hook' {
         $hub.Parameters.readerObjectIds | Should -Contain (New-TestParticipant 40)
         ($result.Credentials | Where-Object { $_.HackboxCredential.name -eq 'GovernRegion' }).HackboxCredential.value |
             Should -Be 'westeurope'
+    }
+
+    It 'first marks a hub that an earlier event left ready as this event''s and deploying, so a failed run leaves it unused' {
+        Mock Get-AzResourceGroup {
+            @(@{
+                ResourceGroupName = 'rg-govern-hub'; Location = 'swedencentral'
+                Tags = @{ workload = 'govern-it'; 'govern-event' = 'mh-lab-0earlierevent0'; 'govern-hub' = 'ready' }
+                ResourceId = '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-govern-hub'
+            })
+        }
+        Mock Get-AzResourceProvider { throw 'Resource provider lookup failed.' }
+
+        Assert-GovernUnavailable (Invoke-GovernHook $script:Inputs) '*Resource provider lookup failed.'
+        Should -Invoke Update-AzTag -Times 1 -Exactly
+        Should -Invoke Update-AzTag -Times 1 -Exactly -ParameterFilter {
+            $ResourceId -eq $script:HubGroupId -and $Operation -eq 'Merge' -and
+            $Tag['govern-event'] -eq 'mh-lab-0testevent0' -and $Tag['govern-hub'] -eq 'deploying'
+        }
     }
 
     It 'chooses the region again when an earlier run left the hub resource group empty' {
@@ -496,7 +538,7 @@ Describe 'Govern it shared hook' {
         $hubs[0].Parameters.hubAccountName | Should -Be 'govern-hub-971b030dedf61'
         $hubs[0].Parameters.location | Should -Be 'swedencentral'
         Should -Invoke New-AzResourceGroup -Times 0 -ParameterFilter { $Name -eq 'rg-govern-hub' }
-        $result.Credentials.Count | Should -Be 6
+        $result.Credentials.Count | Should -Be 7
         $global:GovernTestArm.Unexpected | Should -BeNullOrEmpty
     }
 
@@ -567,7 +609,7 @@ Describe 'Govern it shared hook' {
         Remove-Item (Join-Path $folder 'govern-deploy.ps1')
         if ($Body) { Set-Content -LiteralPath (Join-Path $folder 'govern-deploy.ps1') -Value $Body }
 
-        Assert-GovernUnavailable (Invoke-GovernHook $script:Inputs (Join-Path $folder 'shared-deploy-lab.ps1')) $Reason
+        Assert-GovernUnavailable (Invoke-GovernHook $script:Inputs (Join-Path $folder 'global-event-deploy.ps1')) $Reason
     }
 
     It 'deploys the hub once, without the PII blocklist, when govern-pii.json switches the PII guardrail off' {
@@ -576,13 +618,13 @@ Describe 'Govern it shared hook' {
         $settings.enabled = $false
         $settings | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $folder 'govern-pii.json')
 
-        $result = Invoke-GovernHook $script:Inputs (Join-Path $folder 'shared-deploy-lab.ps1')
+        $result = Invoke-GovernHook $script:Inputs (Join-Path $folder 'global-event-deploy.ps1')
 
         $hubs = @(Get-HubDeployment)
         $hubs.Count | Should -Be 1
         $hubs[0].Parameters.attachPiiBlocklist | Should -BeFalse
         Should -Invoke Invoke-AzRestMethod -Times 0 -ParameterFilter { $Path -like '*raiBlocklists*' }
-        $result.Credentials.Count | Should -Be 6
+        $result.Credentials.Count | Should -Be 7
         $global:GovernTestArm.Unexpected | Should -BeNullOrEmpty
     }
 
@@ -619,7 +661,7 @@ Describe 'Govern it shared hook' {
         $key | Should -MatchExactly '^[0-9A-F]{48}$'
         $hubs[1].Parameters.supportCasesGatewayKey | Should -BeExactly $key
         ($result.Messages -join "`n") | Should -Not -Match $key
-        $result.Credentials.Count | Should -Be 6
+        $result.Credentials.Count | Should -Be 7
     }
 
     It 'still publishes the hub values when telemetry cannot be configured' {
@@ -627,7 +669,7 @@ Describe 'Govern it shared hook' {
 
         $result = Invoke-GovernHook $script:Inputs
 
-        $result.Credentials.Count | Should -Be 6
+        $result.Credentials.Count | Should -Be 7
         $global:GovernTestArm.Events[-1] | Should -Be 'tag:ready' -Because 'telemetry is optional'
         @($result.Warnings | Where-Object { $_ -match 'telemetry was not configured' }).Count | Should -Be 1
         Should -Invoke New-AzRoleAssignment -Times 0
@@ -683,7 +725,17 @@ Describe 'Govern it templates' {
         # deploy-lab.ps1 gets no participant into the template that connects dev and prod, and it grants no user anything,
         # so no participant gets a role in another participant's resource group or at subscription scope.
         @($script:Templates['govern-environment'].Arm.parameters.Keys | Sort-Object) |
-            Should -Be @('gatewayId', 'gatewayLocation', 'gatewayName', 'gatewayUrl', 'hubResourceGroupName', 'projects')
+            Should -Be @('gatewayId', 'gatewayLocation', 'gatewayName', 'gatewayUrl', 'hubResourceGroupName', 'hubSubscriptionId', 'projects')
+        # The connections stay in the participant's projects; only the role assignments go to the hub, in its subscription.
+        $modules = @($script:Templates['govern-environment'].Arm.resources)
+        $connectionModules = @($modules | Where-Object { $_.name -like '*govern-connections-*' })
+        $connectionModules.Count | Should -Be 1
+        $connectionModules[0].Keys | Should -Not -Contain 'subscriptionId'
+        $connectionModules[0].Keys | Should -Not -Contain 'resourceGroup'
+        $accessModules = @($modules | Where-Object { $_.name -like '*govern-access-*' })
+        $accessModules.Count | Should -Be 1
+        $accessModules[0].subscriptionId | Should -BeExactly "[parameters('hubSubscriptionId')]"
+        $accessModules[0].resourceGroup | Should -BeExactly "[parameters('hubResourceGroupName')]"
         @(Get-GovernRoleGrant 'govern-project-connections').Count | Should -Be 0
         $projectGrants = @(Get-GovernRoleGrant 'govern-environment')
         $projectGrants.Count | Should -Be 2
@@ -845,18 +897,25 @@ Describe 'Govern it templates' {
 }
 
 Describe 'Govern it hub ownership' {
-    # One hub per subscription. If a per-participant hook created hub resources, every participant would pay for a
-    # gateway and central models of their own.
+    # One hub per event. This bootcamp places one lab per subscription, so a hub from a per-subscription or
+    # per-participant hook would give every participant a gateway and central models of their own.
     BeforeAll {
-        $script:HubOnly = @('govern-hub.bicep', 'govern-telemetry.bicep', 'govern-deploy.ps1', 'shared-deploy-lab.ps1', 'global-event-deploy.ps1')
+        $script:HubOnly = @('govern-hub.bicep', 'govern-telemetry.bicep', 'govern-deploy.ps1', 'global-event-deploy.ps1')
     }
 
-    It 'deploys the hub only from the shared hook, once per subscription' {
-        Join-Path $script:LabAutomation 'global-event-deploy.ps1' | Should -Not -Exist
+    It 'deploys the hub only from the event hook, once per event' {
         $defaults = Get-Content (Join-Path $script:LabAutomation 'lab-defaults.json') -Raw | ConvertFrom-Json -AsHashtable
-        $defaults.Keys | Should -Not -Contain 'estimatedGlobalDeploymentDailyCostsUsd'
-        $defaults.estimatedSharedDeploymentDailyCostsUsd | Should -BeGreaterThan 0
-        Get-ScriptString (Join-Path $script:LabAutomation 'shared-deploy-lab.ps1') | Should -Contain 'govern-deploy.ps1'
+        $defaults.estimatedGlobalDeploymentDailyCostsUsd | Should -BeGreaterThan 5 -Because 'MicroHack skips the event hook at 5 or less'
+        Get-ScriptString (Join-Path $script:LabAutomation 'global-event-deploy.ps1') | Should -Contain 'govern-deploy.ps1'
+        $shared = Join-Path $script:LabAutomation 'shared-deploy-lab.ps1'
+        if (Test-Path $shared) {
+            $strings = Get-ScriptString $shared
+            foreach ($hubOnly in $script:HubOnly) {
+                @($strings | Where-Object { $_ -like "*$hubOnly*" }) | Should -BeNullOrEmpty -Because 'the per-subscription hook must not deploy the hub'
+            }
+        } else {
+            $defaults.Keys | Should -Not -Contain 'estimatedSharedDeploymentDailyCostsUsd'
+        }
         $body = Join-Path $script:LabAutomation 'govern-deploy.ps1'
         foreach ($template in 'govern-hub.bicep', 'govern-telemetry.bicep') { Get-ScriptString $body | Should -Contain $template }
         @(Get-ScriptCommand $body | ForEach-Object { $_.GetCommandName() }) | Should -Contain 'Get-GovernHubName'
@@ -879,17 +938,22 @@ Describe 'Govern it hub ownership' {
             'Set-AzResource', 'Remove-AzResource', 'Remove-AzResourceGroup') {
             $names | Should -Not -Contain $writer
         }
-        $rest = @($commands | Where-Object { $_.GetCommandName() -eq 'Invoke-AzRestMethod' })
-        $rest.Count | Should -BeGreaterThan 0
-        foreach ($call in $rest) {
-            $elements = @($call.CommandElements)
-            $method = for ($i = 0; $i -lt $elements.Count - 1; $i++) {
-                if ($elements[$i] -is [Management.Automation.Language.CommandParameterAst] -and $elements[$i].ParameterName -eq 'Method') {
-                    $elements[$i + 1].Extent.Text
+        $rest = @($commands | Where-Object { $_.GetCommandName() -eq 'Invoke-AzRestMethod' } | ForEach-Object {
+            $elements = @($_.CommandElements)
+            $arguments = @{}
+            for ($i = 0; $i -lt $elements.Count - 1; $i++) {
+                if ($elements[$i] -is [Management.Automation.Language.CommandParameterAst]) {
+                    $arguments[$elements[$i].ParameterName] = $elements[$i + 1].Extent.Text
                 }
             }
-            $method | Should -Be 'GET'
-        }
+            [pscustomobject]@{ Method = $arguments['Method']; Path = $arguments['Path'] }
+        })
+        @($rest | Where-Object Method -eq 'GET').Count | Should -BeGreaterThan 0
+        # A Resource Graph query reads, though it is sent as a POST. It is the only call that isn't a GET.
+        $others = @($rest | Where-Object Method -ne 'GET')
+        $others.Count | Should -Be 1
+        $others[0].Method | Should -Be 'POST'
+        $others[0].Path | Should -BeExactly "'/providers/Microsoft.ResourceGraph/resources?api-version=2022-10-01'"
         $deployments = @($commands | Where-Object { $_.GetCommandName() -eq 'New-AzResourceGroupDeployment' })
         $deployments.Count | Should -Be 1
         $deployments[0].Extent.Text | Should -Match "'govern-environment\.bicep'"
