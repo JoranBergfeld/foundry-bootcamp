@@ -160,13 +160,10 @@ if ($Regions -join ',' -ne 'swedencentral,eastus2') { throw "regions: $($Regions
         $out[0].HackboxCredential.value | Should -Be 'Disabled'
     }
 
-    It 'reports an empty region list as unavailable instead of failing the event' {
-        Set-Content (Join-Path $script:Stage 'ai-platform\deploy-ai-platform.ps1') "param(`$SubscriptionId, `$Regions, `$ViewerObjectIds) throw 'not called'"
-        $out = @(& (Join-Path $script:Stage 'global-event-deploy.ps1') -SubscriptionId 'sub' -PreferredLocation @() `
-            -AllowedEntraUserIds @('11111111-1111-1111-1111-111111111111') 3>$null)
-        $out.Count | Should -Be 1
-        $out[0].HackboxCredential.value | Should -Be 'Unavailable'
-        $out[0].HackboxCredential.note | Should -Match 'PreferredLocation'
+    It 'keeps MicroHack''s exact global hook parameter contract' {
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:Automation 'global-event-deploy.ps1'), [ref]$null, [ref]$null)
+        ($ast.ParamBlock.Extent.Text -replace '\s+', ' ') | Should -Be ('param( [Parameter(Mandatory=$true)] [string]$SubscriptionId, ' +
+            '[Parameter(Mandatory=$true)] [string[]]$PreferredLocation = @(), [Parameter(Mandatory=$false)] [string[]]$AllowedEntraUserIds = @() )')
     }
 }
 

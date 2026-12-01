@@ -2,14 +2,11 @@
 # subscription with every participant's object ID. It deploys the optional AI platform (ai-platform\README.md).
 # A failing global hook stops the whole event, so this wrapper never throws: on failure it publishes
 # AiPlatformStatus = Unavailable and the bootcamp's own labs run exactly as without it.
+# The param block is MicroHack's exact contract; the Console skips the hook when the signature differs.
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$SubscriptionId,
-
-    # Not mandatory: an empty list must reach the fail-open check below instead of failing parameter binding.
-    [string[]]$PreferredLocation = @(),
-
-    [string[]]$AllowedEntraUserIds = @()
+    [Parameter(Mandatory=$true)] [string]$SubscriptionId,
+    [Parameter(Mandatory=$true)] [string[]]$PreferredLocation = @(),
+    [Parameter(Mandatory=$false)] [string[]]$AllowedEntraUserIds = @()
 )
 
 $ErrorActionPreference = 'Stop'
