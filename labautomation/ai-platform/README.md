@@ -34,6 +34,36 @@ fails, provisioning behaves exactly as before.
 
 The participant's local models and existing connections are untouched.
 
+## For participants: use the central Learn MCP server
+
+The platform team registered Microsoft Learn's MCP server
+(`https://learn.microsoft.com/api/mcp`) once, in the AI Gateway, as tool server
+`learn`. Teams never call Learn directly: they call the gateway, which signs the
+caller in, applies the allow list and a rate limit of 30 calls per minute per
+identity, and records every call.
+
+1. **See it.** In the AI Gateway portal (`https://ai.gateway.azure.com`), open
+   gateway `AiPlatformGatewayName` > **Tools** > `learn`: the backend URL, allow
+   list, policy and endpoint. The **Monitoring** pages show the calls.
+2. **Use it.** In your `bootcamp` project, create an agent with model
+   `ai-platform-models/platform-chat` and add tool **MCP**, server label `learn`,
+   server URL `AiPlatformLearnMcpEndpoint`, connection `ai-platform-learn`,
+   approval `never`. In code:
+
+   ```json
+   { "type": "mcp", "server_label": "learn", "server_url": "<AiPlatformLearnMcpEndpoint>",
+     "project_connection_id": "ai-platform-learn", "require_approval": "never" }
+   ```
+
+3. **Notice the governance.** Learn offers three tools; the gateway exposes only
+   `learn_microsoft_docs_search` and `learn_microsoft_docs_fetch`, prefixed with
+   namespace `learn`. Calling `learn_microsoft_code_sample_search` returns
+   "Unknown tool".
+
+Verified on a live AI Gateway (2026-12-01): a prompt agent listed the tools through
+the gateway, called `learn_microsoft_docs_search` with the project's managed
+identity, and cited Learn.
+
 ## Who can do what
 
 | Principal | Central Foundry | AI Gateway | Telemetry |

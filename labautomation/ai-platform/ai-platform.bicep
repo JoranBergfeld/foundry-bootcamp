@@ -291,6 +291,8 @@ resource toolServers 'Microsoft.ApiManagement/aigateways/workspaces/toolServers@
         namespace: server.namespace
         kind: 'mcp'
         mode: 'failClosed'
+        // Without it the endpoint exposes no tools. Exposed names get the namespace prefix, as the allow list expects.
+        tools: server.upstreamTools
         mcp: {
           endpoint: {
             url: server.url

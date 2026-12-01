@@ -96,6 +96,16 @@ Describe 'AI platform templates' {
         $catalog.connections.toolPrefix | Should -Be 'ai-platform-'
         foreach ($alias in $catalog.aliases) { $alias.backend | Should -BeIn $catalog.models.deployment }
     }
+
+    It 'exposes upstream tools and governs them by their namespaced names' {
+        $catalog = Get-Content (Join-Path $script:Platform 'ai-platform-catalog.json') -Raw | ConvertFrom-Json
+        $servers = Get-TemplateResources (Build-Template 'ai-platform') | Where-Object type -eq 'Microsoft.ApiManagement/aigateways/workspaces/toolServers'
+        "$($servers.properties.endpoints | ConvertTo-Json -Depth 5)" | Should -Match '"tools":'
+        foreach ($server in $catalog.toolServers) {
+            @($server.upstreamTools).Count | Should -BeGreaterThan 0
+            foreach ($tool in $server.allowList) { $tool | Should -BeLike "$($server.namespace)_*" }
+        }
+    }
 }
 
 Describe 'AI platform names' {
