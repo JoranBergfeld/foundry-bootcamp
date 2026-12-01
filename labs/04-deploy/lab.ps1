@@ -20,12 +20,30 @@ function Invoke-Azd {
     return [pscustomobject]@{ ExitCode = $code; Text = ($output | Out-String).Trim() }
 }
 
+function Test-AgentName([string]$Name) {
+    return $Name -cmatch '^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$'
+}
+
+# azure.ai.agents validates the hosted agent name before expanding ${...}, so azure.yaml holds it literally.
+function Set-ManifestAgentName([string]$Name) {
+    $manifest = Join-Path $PSScriptRoot 'azure.yaml'
+    $yaml = Get-Content -LiteralPath $manifest -Raw
+    $pattern = '(?m)^(        name: )[^\r\n]*'
+    if ([regex]::Matches($yaml, $pattern).Count -ne 1) { throw 'azure.yaml must contain exactly one demo-agent name.' }
+    Set-Content -LiteralPath $manifest -Value ([regex]::Replace($yaml, $pattern, "`${1}$Name")) -NoNewline
+}
+
 function Select-LabEnvironment {
     if (-not $Environment) { return }
     $result = Invoke-Azd env select "deploy-it-$Environment"
     if ($result.ExitCode -ne 0) {
         throw "azd environment 'deploy-it-$Environment' was not found. Run -Action Configure first."
     }
+    $name = Invoke-Azd env get-value FOUNDRY_AGENT_NAME -e "deploy-it-$Environment"
+    if ($name.ExitCode -ne 0 -or -not (Test-AgentName $name.Text)) {
+        throw "azd environment 'deploy-it-$Environment' has no valid FOUNDRY_AGENT_NAME. Run -Action Configure again."
+    }
+    Set-ManifestAgentName $name.Text
 }
 
 function Read-EvalCases([string]$Path) {
@@ -66,7 +84,9 @@ try {
                 throw 'ProjectResourceId must be the resource ID of the project in ProjectEndpoint.'
             }
             $subscriptionId = $Matches[1]; $resourceGroup = $Matches[2]; $accountName = $Matches[3]
-            if ($AgentName -notmatch '^[a-z0-9][a-z0-9-]{0,62}$') { throw 'AgentName must be lowercase letters, numbers and hyphens.' }
+            if (-not (Test-AgentName $AgentName)) {
+                throw 'AgentName must be 1-63 lowercase letters, numbers and hyphens, starting and ending with a letter or number.'
+            }
             if ($ModelDeploymentName -notmatch '^[A-Za-z0-9._-]{1,64}$') { throw 'ModelDeploymentName is not a deployment name.' }
 
             $tenantId = az account show --query tenantId -o tsv
@@ -102,6 +122,7 @@ try {
                 $set = Invoke-Azd env set $entry.Key ([string]$entry.Value) -e $environmentName
                 if ($set.ExitCode -ne 0) { throw "Could not set $($entry.Key): $($set.Text)" }
             }
+            Set-ManifestAgentName $AgentName
             Write-Output "Configured and selected azd environment '$environmentName' for agent '$AgentName' (release marker '$ReleaseMarker')."
         }
         'Preflight' {

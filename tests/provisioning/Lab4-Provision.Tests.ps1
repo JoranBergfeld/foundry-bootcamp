@@ -7,6 +7,7 @@ BeforeAll {
             Tenant = @{ Id = 'tenant' }
         }
     }
+    function azd {}
 
     $script:Outputs = @{
         Region = 'swedencentral'
@@ -71,5 +72,37 @@ Describe 'Lab 4 baseline provisioning reruns' {
         {
             & $script:ProvisionLab4 -Outputs $script:Outputs -SubscriptionId 'sub' -ResourceGroupName 'rg'
         } | Should -Throw "*Hosted agent 'demo-agent-dev' version 1 is failed*"
+    }
+}
+
+Describe 'Lab 4 first deployment' {
+    It 'passes literal dev and test agent names to azd before packaging' {
+        $global:Lab4PackagedNames = [System.Collections.Generic.List[string]]::new()
+        Mock Invoke-ProvisioningRequest {
+            $endpoint = if ($Uri.StartsWith('https://dev.')) { 'dev' } else { 'test' }
+            if ($Uri -match '/versions\?') {
+                $data = if ($global:Lab4PackagedNames.Contains("demo-agent-$endpoint")) {
+                    '{"data":[{"id":"version-id-1","version":"1"}],"has_more":false}'
+                } else { '{"data":[],"has_more":false}' }
+                return @{ StatusCode = 200; Content = $data }
+            }
+            return @{ StatusCode = 200; Content = '{"status":"active"}' }
+        }
+        Mock azd {
+            $global:LASTEXITCODE = 0
+            if ($args[0] -eq 'deploy') {
+                $yaml = Get-Content -LiteralPath 'azure.yaml' -Raw
+                $name = [regex]::Match($yaml, '(?m)^        name: ([^\r\n]+)').Groups[1].Value
+                $name | Should -Match '^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$'
+                $global:Lab4PackagedNames.Add($name)
+            }
+        }
+
+        $values = & $script:ProvisionLab4 -Outputs $script:Outputs -SubscriptionId 'sub' -ResourceGroupName 'rg'
+
+        @($global:Lab4PackagedNames) | Should -Be @('demo-agent-dev', 'demo-agent-test')
+        $values.Lab4DevBaselineVersion | Should -Be '1'
+        $values.Lab4TestBaselineVersion | Should -Be '1'
+        Remove-Variable Lab4PackagedNames -Scope Global
     }
 }

@@ -70,7 +70,9 @@ themselves:
 byte-identical. `lab4/provision-lab4.ps1` lists each agent's versions. If one
 exists, it reports the lowest as the baseline and changes nothing, so
 participant versions and routing survive reruns. Otherwise it copies the
-agent to a temp directory, runs `azd deploy` there and waits until the new
+agent to a temp directory, writes the literal agent name into the copy's
+`azure.yaml` (the `azure.ai.agents` extension validates the name before it
+expands `${FOUNDRY_AGENT_NAME}`), runs `azd deploy` there and waits until the new
 version is active. Each deploy runs a remote container build. Set
 `BOOTCAMP_SKIP_LAB4=true` to skip this; existing lab4 resources are kept.
 

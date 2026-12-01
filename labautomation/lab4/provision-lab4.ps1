@@ -83,6 +83,12 @@ function Deploy-Lab4Baseline([hashtable]$Environment) {
         foreach ($asset in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'agent') -Force) {
             Copy-Item -LiteralPath $asset.FullName -Destination $workspace -Recurse
         }
+        # azure.ai.agents validates the hosted agent name before expanding ${...}, so write it literally.
+        $manifest = Join-Path $workspace 'azure.yaml'
+        $yaml = Get-Content -LiteralPath $manifest -Raw
+        $resolved = $yaml.Replace('name: ${FOUNDRY_AGENT_NAME}', "name: $($Environment.AgentName)")
+        if ($resolved -ceq $yaml) { throw 'The Lab4 azure.yaml has no ${FOUNDRY_AGENT_NAME} agent name placeholder.' }
+        Set-Content -LiteralPath $manifest -Value $resolved -NoNewline
         Set-Location -LiteralPath $workspace
         $azdEnvironment = "lab4-$($Environment.Name)"
         $null = Invoke-Lab4Cli azd @('env', 'new', $azdEnvironment, '--no-prompt')
