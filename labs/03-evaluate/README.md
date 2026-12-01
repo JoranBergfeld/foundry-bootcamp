@@ -89,11 +89,20 @@ The `dataset` directory is the test, not the knowledge: it is never indexed.
 .\lab.ps1 -Action CheckDataset
 ```
 
-This confirms that `dataset/support-golden-v2.jsonl` has eight rows with
+This confirms that `dataset/lab03-support-golden-jsonl-v2.jsonl` has eight rows with
 unique IDs and the fields `id`, `query`, `context` and `ground_truth`. In the
 project's **Data** (or **Datasets**) area, open the already uploaded
-`EvalsDatasetName` (`support-golden-v2`), version `EvalsDatasetVersion` (`1`),
-and preview the eight rows. Do not upload a second copy or change the answer key.
+`EvalsDatasetName` (`lab03-support-golden-jsonl-v2`), version `EvalsDatasetVersion` (`1`),
+and preview the eight rows. If this named dataset already exists, do not upload
+another copy. Do not change the answer key.
+
+The JSONL file is an unchanged, separately named copy of `support-golden-v2.jsonl`.
+Its format-specific name avoids collisions with older CSV dataset versions.
+If your environment still lists `support-golden-v2`, upload
+[`lab03-support-golden-jsonl-v2.jsonl`](dataset/lab03-support-golden-jsonl-v2.jsonl)
+as a **new dataset** named `lab03-support-golden-jsonl-v2`, version `1`.
+Preview its eight rows and use it for both evaluation runs; do not add a version
+to, overwrite, or delete the older CSV dataset.
 
 | Cases | Correct decision or fact | What they test |
 |---|---|---|
@@ -124,7 +133,7 @@ mentions Tuesday but tests a link lifetime, not support hours.
 
 Create an **Agent** evaluation (not a Dataset evaluation): select the saved
 baseline version, **individual turns** and the existing dataset
-`support-golden-v2`. Keep the saved instructions and the default user prompt
+`lab03-support-golden-jsonl-v2`. Keep the saved instructions and the default user prompt
 `{{item.query}}`. Add four evaluators:
 
 | Evaluator | Inputs to verify | Question answered |
@@ -176,7 +185,7 @@ skipped or not applicable, record that separately rather than as a pass.
 
 - The toolbox has three indexed knowledge files, and its file-search call
   returns the weekend policy for an urgent weekend question.
-- `CheckDataset` reports eight valid rows, and `support-golden-v2` previews
+- `CheckDataset` reports eight valid rows, and `lab03-support-golden-jsonl-v2` previews
   eight rows in Foundry.
 - `support-before` completes with per-row results; W1's trace shows whether
   the policy passage was retrieved and the instruction overrode it.
@@ -211,15 +220,15 @@ skipped or not applicable, record that separately rather than as a pass.
    shared environment does not provision; if it fails, copy the question from
    the trace manually. A trace is an observation, not an answer key.
 3. Check the 250,000-row boundary and the history path in the export article.
-   Copy `dataset/support-golden-v2.jsonl` to `dataset/support-golden-v3.jsonl`
+   Copy `dataset/lab03-support-golden-jsonl-v2.jsonl` to `dataset/lab03-support-golden-jsonl-v3.jsonl`
    and append one reviewed line:
 
    ```json
    {"id":"E3","query":"I'm exporting 300,000 rows on version 4.2. Should I wait for a browser download, or can I leave and come back? Where do I check progress?","context":"More than 250,000 rows: The export runs in the background. You can follow every export in Data > Exports > History.","ground_truth":"You can keep working. This export runs in the background; check Data > Exports > History for progress."}
    ```
 
-4. Run `.\lab.ps1 -Action CheckDataset -DatasetPath .\dataset\support-golden-v3.jsonl`,
-   then upload it as `support-golden-v3`. Keep v2 frozen; to compare on v3,
+4. Run `.\lab.ps1 -Action CheckDataset -DatasetPath .\dataset\lab03-support-golden-jsonl-v3.jsonl`,
+   then upload it as `lab03-support-golden-jsonl-v3`. Keep v2 frozen; to compare on v3,
    run **both** agent versions on the nine cases.
 
 ### Run the comparison from GitHub Actions

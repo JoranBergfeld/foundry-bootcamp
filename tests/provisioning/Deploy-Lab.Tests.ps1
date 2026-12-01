@@ -59,7 +59,7 @@ Describe 'Shared baseline dataset' {
         $archive = [IO.Compression.ZipFile]::OpenRead(
             (Join-Path $PSScriptRoot '..\..\labautomation\dataset\support-evals-v2.zip'))
         try {
-            $expected = @('SOURCE-LICENSE.txt', 'dataset/support-golden-v2.jsonl') +
+            $expected = @('SOURCE-LICENSE.txt', 'dataset/lab03-support-golden-jsonl-v2.jsonl') +
                 @(Get-ChildItem (Join-Path $source 'knowledge') -File | ForEach-Object { "knowledge/$($_.Name)" })
             $archive.Entries.FullName | Sort-Object | Should -Be ($expected | Sort-Object)
             foreach ($path in $expected) {
@@ -1035,12 +1035,12 @@ $global:Lab5ProvisionCount++
     It 'uploads the golden dataset separately, verifies binary knowledge file responses, and attaches the toolbox to a prompt agent' {
         $assets = Invoke-TestEvals
         $state = $global:ProvisioningTestDataPlane
-        $assets.EvalsDatasetName | Should -Be 'support-golden-v2'
-        $dataset = $state.Foundry.Datasets['support-golden-v2/1']
+        $assets.EvalsDatasetName | Should -Be 'lab03-support-golden-jsonl-v2'
+        $dataset = $state.Foundry.Datasets['lab03-support-golden-jsonl-v2/1']
         $dataset.type | Should -Be 'uri_file'
         $dataset.connectionName | Should -Be 'bootcamp-evals-storage'
-        $dataset.dataUri | Should -Be 'https://stexample.blob.core.windows.net/baseline/evals/support-golden-v2.jsonl'
-        @($state.Blobs['/baseline/evals/support-golden-v2.jsonl'].Content -split "`n" | Where-Object { $_ }) |
+        $dataset.dataUri | Should -Be 'https://stexample.blob.core.windows.net/baseline/evals/lab03-support-golden-jsonl-v2.jsonl'
+        @($state.Blobs['/baseline/evals/lab03-support-golden-jsonl-v2.jsonl'].Content -split "`n" | Where-Object { $_ }) |
             Should -HaveCount 8
         $state.Foundry.Files.Count | Should -Be 3
         @($state.Foundry.Files.Values | Where-Object { $_.filename -like '*golden*' }).Count | Should -Be 0
@@ -1057,6 +1057,30 @@ $global:Lab5ProvisionCount++
         $agent.definition.tools[0].project_connection_id | Should -Be 'bootcamp-evals-toolbox'
         $state.Foundry.Connections['bootcamp-evals-toolbox'].properties.authType | Should -Be 'UserEntraToken'
         $state.Foundry.Connections['bootcamp-evals-toolbox'].properties.audience | Should -Be 'https://ai.azure.com'
+    }
+
+    It 'publishes a separate JSONL dataset without touching a conflicting legacy CSV dataset' {
+        $state = $global:ProvisioningTestDataPlane
+        $legacy = @{
+            id = 'legacy-csv-dataset'
+            type = 'uri_file'
+            dataUri = 'https://stexample.blob.core.windows.net/baseline/evals/support-golden-v2.csv'
+            tags = @{ sha256 = 'legacy-csv' }
+        }
+        $state.Foundry.Datasets['support-golden-v2/1'] = $legacy.Clone()
+
+        $assets = Invoke-TestEvals
+
+        $assets.EvalsDatasetName | Should -Be 'lab03-support-golden-jsonl-v2'
+        $state.Foundry.Datasets['support-golden-v2/1'] | ConvertTo-Json -Compress |
+            Should -BeExactly ($legacy | ConvertTo-Json -Compress)
+        $state.Foundry.Datasets['lab03-support-golden-jsonl-v2/1'].dataUri |
+            Should -Be 'https://stexample.blob.core.windows.net/baseline/evals/lab03-support-golden-jsonl-v2.jsonl'
+        @($state.Requests | Where-Object {
+            $_.Method -in @('Put', 'Patch', 'Delete') -and $_.Uri -like '*/datasets/support-golden-v2/*'
+        }) | Should -BeNullOrEmpty
+        (Get-FileHash (Join-Path $PSScriptRoot '..\..\labs\03-evaluate\dataset\lab03-support-golden-jsonl-v2.jsonl')).Hash |
+            Should -Be (Get-FileHash (Join-Path $PSScriptRoot '..\..\labs\03-evaluate\dataset\support-golden-v2.jsonl')).Hash
     }
 
     It 'also accepts text responses when verifying evaluation knowledge files' {
@@ -1104,7 +1128,7 @@ $global:Lab5ProvisionCount++
         $state = $global:ProvisioningTestDataPlane
         $state.ProjectProperties.ContainsKey('amlWorkspace') | Should -BeFalse
         $assets = Invoke-TestEvals
-        $assets.EvalsDatasetName | Should -Be 'support-golden-v2'
+        $assets.EvalsDatasetName | Should -Be 'lab03-support-golden-jsonl-v2'
         $fileRequests = @($state.Requests | Where-Object { $_.Uri -like '*/openai/v1/*' })
         $fileRequests.Count | Should -BeGreaterThan 0
         foreach ($request in $fileRequests) {
@@ -1130,11 +1154,11 @@ $global:Lab5ProvisionCount++
             -ProjectResourceId '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/bootcamp' `
             -ChatDeploymentName 'bootcamp-chat' -StorageAccountName 'stexample' -ContainerName 'baseline'
 
-        $assets.EvalsDatasetName | Should -Be 'support-golden-v2'
+        $assets.EvalsDatasetName | Should -Be 'lab03-support-golden-jsonl-v2'
         $state = $global:ProvisioningTestDataPlane
         $source = Join-Path $PSScriptRoot '..\..\labs\03-evaluate'
-        $state.Blobs['/baseline/evals/support-golden-v2.jsonl'].Content |
-            Should -BeExactly ([IO.File]::ReadAllText((Join-Path $source 'dataset\support-golden-v2.jsonl')))
+        $state.Blobs['/baseline/evals/lab03-support-golden-jsonl-v2.jsonl'].Content |
+            Should -BeExactly ([IO.File]::ReadAllText((Join-Path $source 'dataset\lab03-support-golden-jsonl-v2.jsonl')))
         $state.Foundry.Files.Count | Should -Be 3
         foreach ($file in Get-ChildItem (Join-Path $source 'knowledge') -File) {
             $uploaded = @($state.Foundry.Files.Values | Where-Object { $_.filename.EndsWith("-$($file.Name)") })
@@ -1183,7 +1207,7 @@ $global:Lab5ProvisionCount++
         $assets = Invoke-TestEvals
         $state = $global:ProvisioningTestDataPlane
         switch ($Resource) {
-            dataset { $state.Foundry.Datasets['support-golden-v2/1'].tags.sha256 = 'participant' }
+            dataset { $state.Foundry.Datasets['lab03-support-golden-jsonl-v2/1'].tags.sha256 = 'participant' }
             file {
                 $file = $state.Foundry.Files['file-1']
                 $firstCharacter = if ($file.Content[0] -eq 'X') { 'Y' } else { 'X' }

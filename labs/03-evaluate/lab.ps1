@@ -4,7 +4,7 @@ param(
     [string]$SearchEndpoint,
     [ValidatePattern('^[a-z0-9]{3,20}$')][string]$Suffix,
     [string]$Question,
-    [string]$DatasetPath = (Join-Path $PSScriptRoot 'dataset/support-golden-v2.jsonl')
+    [string]$DatasetPath = (Join-Path $PSScriptRoot 'dataset/lab03-support-golden-jsonl-v2.jsonl')
 )
 
 $ErrorActionPreference = 'Stop'

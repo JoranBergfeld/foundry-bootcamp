@@ -406,7 +406,7 @@ Invoke-Pester .\tests\provisioning\Deploy-Lab.Tests.ps1
 
 | Asset | Prepared content |
 |---|---|
-| Dataset `support-golden-v2`, version `1` | Eight validated rows copied byte-for-byte from `labs/03-evaluate/dataset/support-golden-v2.jsonl` to private `baseline/evals/support-golden-v2.jsonl`, registered as `uri_file` |
+| Dataset `lab03-support-golden-jsonl-v2`, version `1` | Eight validated rows copied byte-for-byte from `labs/03-evaluate/dataset/lab03-support-golden-jsonl-v2.jsonl` to private `baseline/evals/lab03-support-golden-jsonl-v2.jsonl`, registered as `uri_file`; legacy `support-golden-v2` CSV assets are left unchanged |
 | Storage connection `bootcamp-evals-storage` | `AzureStorageAccount`, `AAD` (Microsoft Entra ID), no keys or SAS; the project identity can read the dataset. Foundry datasets reject `ProjectManagedIdentity` storage connections |
 | Vector store `bootcamp-support-knowledge-v2` | Exactly the three files in `labs/03-evaluate/knowledge`; the answer-key dataset is never indexed |
 | Toolbox `bootcamp-support-evals` | File Search pinned to that vector store |
@@ -670,7 +670,7 @@ asset verification, the hook emits twenty-one separate
 | `StorageAccountName` | Participant storage account |
 | `StorageBaselineContainerName` | `baseline` |
 | `BaselineIndexName` | `bootcamp-baseline-v1` |
-| `EvalsDatasetName` | `support-golden-v2` |
+| `EvalsDatasetName` | `lab03-support-golden-jsonl-v2` |
 | `EvalsDatasetVersion` | `1` |
 | `EvalsVectorStoreId` | Verified knowledge store ID |
 | `EvalsToolboxName` | `bootcamp-support-evals` |

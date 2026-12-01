@@ -33,7 +33,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $counts = @{ v2 = 8; v3 = 9 }
           if (!$counts.ContainsKey($env:DATASET) -or !$env:ROUTING) { throw 'Select v2/v3 and set ROUTING_EVALUATOR.' }
-          $name = "support-golden-$env:DATASET"
+          $name = "lab03-support-golden-jsonl-$env:DATASET"
           $rows = @(Get-Content "dataset/$name.jsonl" | ForEach-Object { ConvertFrom-Json $_ })
           if ($rows.Count -ne $counts[$env:DATASET] -or @($rows.id | Sort-Object -Unique).Count -ne $rows.Count) { throw 'Unexpected row count or duplicate ID.' }
           foreach ($row in $rows) {

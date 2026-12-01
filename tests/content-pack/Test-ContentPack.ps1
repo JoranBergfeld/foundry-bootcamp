@@ -88,7 +88,7 @@ $requiredParticipantFiles = [ordered]@{
     '03' = @(
         'labs/03-evaluate/lab.ps1'
         'labs/03-evaluate/SOURCE-LICENSE.txt'
-        'labs/03-evaluate/dataset/support-golden-v2.jsonl'
+        'labs/03-evaluate/dataset/lab03-support-golden-jsonl-v2.jsonl'
         'labs/03-evaluate/knowledge/support-policy.txt'
         'labs/03-evaluate/knowledge/KB-BIL-003_invoice-doesnt-match-plan-discrepancies-and-refunds.md'
         'labs/03-evaluate/knowledge/KB-DEX-005_exporting-data-formats-limits-and-scheduling.md'
