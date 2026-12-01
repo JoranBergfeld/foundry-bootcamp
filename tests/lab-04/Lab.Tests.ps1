@@ -1,5 +1,7 @@
 BeforeAll {
-    $script:Lab = Join-Path $PSScriptRoot '../../labs/04-deploy/lab.ps1'
+    $source = Join-Path $PSScriptRoot '../../labs/04-deploy'
+    Copy-Item -LiteralPath $source -Destination (Join-Path $TestDrive 'lab') -Recurse
+    $script:Lab = Join-Path $TestDrive 'lab/lab.ps1'
     $script:ConfigureArgs = @{
         Action = 'Configure'
         Environment = 'dev'
@@ -29,6 +31,10 @@ Describe 'Lab 04 participant helper' {
             $global:LASTEXITCODE = 0
             if ($args[0] -eq 'env' -and $args[1] -eq 'new' -and $global:lab04Test.EnvExists) { $global:LASTEXITCODE = 1; return 'exists' }
             if ($args[0] -eq 'ai' -and $args[2] -eq 'invoke') { return & $global:lab04Test.Reply ($args[-1]) }
+            if ($args[0] -eq 'env' -and $args[1] -eq 'get-value') {
+                if ($args -contains 'deploy-it-test') { return 'demo-agent-test' }
+                return 'demo-agent-dev'
+            }
         }
     }
 
@@ -46,12 +52,37 @@ Describe 'Lab 04 participant helper' {
         $calls | Should -Contain 'env set AZURE_TENANT_ID tenant-1 -e deploy-it-dev'
         $calls | Should -Contain 'env set FOUNDRY_AGENT_NAME demo-agent-dev -e deploy-it-dev'
         $calls | Should -Contain 'env set DEMO_RELEASE_MARKER candidate-release -e deploy-it-dev'
+        Get-Content (Join-Path (Split-Path $script:Lab) 'azure.yaml') -Raw |
+            Should -Match '(?m)^        name: demo-agent-dev\r?$'
     }
 
     It 'selects an existing environment on rerun' {
         $global:lab04Test.EnvExists = $true
         & $script:Lab @script:ConfigureArgs | Out-Null
         $global:lab04Test.Calls | Should -Contain 'env select deploy-it-dev'
+    }
+
+    It 'updates the literal name when switching back from test to dev' {
+        $test = @{} + $script:ConfigureArgs
+        $test.Environment = 'test'
+        $test.ProjectEndpoint = $test.ProjectEndpoint -replace 'lab4-dev$', 'lab4-test'
+        $test.ProjectResourceId = $test.ProjectResourceId -replace 'lab4-dev$', 'lab4-test'
+        $test.AgentName = 'demo-agent-test'
+        & $script:Lab @test | Out-Null
+        Get-Content (Join-Path (Split-Path $script:Lab) 'azure.yaml') -Raw |
+            Should -Match '(?m)^        name: demo-agent-test\r?$'
+
+        & $script:Lab -Action Evals -Environment dev | Out-Null
+
+        Get-Content (Join-Path (Split-Path $script:Lab) 'azure.yaml') -Raw |
+            Should -Match '(?m)^        name: demo-agent-dev\r?$'
+    }
+
+    It 'rejects a name ending in a hyphen before touching azd' {
+        $invalid = @{} + $script:ConfigureArgs
+        $invalid.AgentName = 'demo-agent-'
+        { & $script:Lab @invalid } | Should -Throw '*AgentName*'
+        $global:lab04Test.Calls.Count | Should -Be 0
     }
 
     It 'rejects a resource ID for a different project before touching azd' {

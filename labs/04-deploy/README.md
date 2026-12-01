@@ -59,6 +59,9 @@ Create the dev azd environment from your dashboard values, then check it:
 
 Configure selects `deploy-it-dev` and sets the release marker to
 `candidate-release`; the marker only changes what your next deploy reports.
+It also writes the agent name into `azure.yaml`, because azd validates that
+name before it expands environment variables. Selecting an environment with
+`-Environment` rewrites it, so `azure.yaml` shows as modified locally.
 
 ### 2. Record the baseline (7 minutes)
 
