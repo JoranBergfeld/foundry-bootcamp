@@ -1,0 +1,12 @@
+[project]
+name = "deploy-it-demo-agent"
+version = "0.1.0"
+description = "Foundry Deploy It demo agent"
+requires-python = ">=3.13"
+dependencies = [
+    "agent-framework-foundry",
+    "agent-framework-foundry-hosting>=1.0.0b260813",
+    "debugpy",
+    "python-dotenv",
+]
+

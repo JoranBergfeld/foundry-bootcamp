@@ -23,11 +23,14 @@ if ($AllowedEntraUserIds.Count -eq 0 -or @($AllowedEntraUserIds | Where-Object {
     throw 'AllowedEntraUserIds must contain the participant Entra object IDs.'
 }
 $enableLab5 = $env:BOOTCAMP_SKIP_LAB5 -cne 'true'
+$enableLab4 = $env:BOOTCAMP_SKIP_LAB4 -cne 'true'
 if ($enableLab5) {
     $null = Get-Command az -ErrorAction Stop
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'dataset\lab5-assets-v1.zip') -PathType Leaf)) {
         throw 'The packaged lab5 dataset is missing. No resources were changed.'
     }
+}
+if ($enableLab4 -or $enableLab5) {
     . (Join-Path $PSScriptRoot 'azd-bootstrap.ps1')
     Initialize-BootcampAzd
 }
@@ -131,6 +134,7 @@ $parameters = @{
     existingSearchServiceSkus = $existingSearchServiceSkus
     existingFoundryAccountNames = $existingFoundryAccountNames
     enableLab5 = $enableLab5
+    enableLab4 = $enableLab4
     existingFunctionAppTags = $existingFunctionAppTags
 }
 
@@ -222,6 +226,10 @@ if ($enableLab5) {
         'Lab5FunctionAppResourceId', 'Lab5CallsMcpEndpoint', 'Lab5KnowledgeMcpEndpoint',
         'FoundryAccountName', 'StorageAccountResourceId', 'Lab5CopilotChatDeploymentName')
 }
+if ($enableLab4) {
+    $requiredOutputs += @('Lab4DevProjectEndpoint', 'Lab4DevProjectResourceId', 'Lab4TestProjectEndpoint',
+        'Lab4TestProjectResourceId', 'FoundryAccountName')
+}
 foreach ($key in $requiredOutputs) {
     if (-not $coreDeployment.Outputs.ContainsKey($key) -or [string]::IsNullOrWhiteSpace($coreDeployment.Outputs[$key])) {
         throw "Foundry core deployment is missing required output '$key'. No credentials were published."
@@ -256,6 +264,21 @@ foreach ($key in @('EvalsDatasetName', 'EvalsDatasetVersion', 'EvalsVectorStoreI
     'EvalsToolboxVersion', 'EvalsAgentName', 'EvalsAgentVersion')) {
     if (-not $evals.ContainsKey($key) -or [string]::IsNullOrWhiteSpace($evals[$key])) {
         throw "Evaluation provisioning is missing '$key'. No credentials were published."
+    }
+}
+
+$lab4Values = @{}
+if ($enableLab4) {
+    $lab4Outputs = $coreDeployment.Outputs.Clone()
+    $lab4Outputs.Region = $coreDeployment.LocationUsed
+    $lab4Values = & (Join-Path $PSScriptRoot 'lab4\provision-lab4.ps1') `
+        -Outputs $lab4Outputs -SubscriptionId $SubscriptionId -ResourceGroupName $ResourceGroupName
+    if ($lab4Values -isnot [hashtable]) { throw 'Lab4 provisioning returned no verified outputs. No credentials were published.' }
+    foreach ($key in @('Lab4DevProjectEndpoint', 'Lab4DevProjectResourceId', 'Lab4DevAgentName', 'Lab4DevBaselineVersion',
+        'Lab4TestProjectEndpoint', 'Lab4TestProjectResourceId', 'Lab4TestAgentName', 'Lab4TestBaselineVersion')) {
+        if (-not $lab4Values.ContainsKey($key) -or [string]::IsNullOrWhiteSpace($lab4Values[$key])) {
+            throw "Lab4 provisioning is missing '$key'. No credentials were published."
+        }
     }
 }
 
@@ -295,6 +318,7 @@ $credentialValues = [ordered]@{
     BaselineIndexName = $baselineIndexName
 }
 foreach ($key in $evals.Keys) { $credentialValues[$key] = $evals[$key] }
+foreach ($key in ($lab4Values.Keys | Sort-Object)) { $credentialValues[$key] = $lab4Values[$key] }
 foreach ($key in $lab5Values.Keys) { $credentialValues[$key] = $lab5Values[$key] }
 foreach ($name in $credentialValues.Keys) {
     @{ HackboxCredential = @{ name = $name; value = $credentialValues[$name] } }
