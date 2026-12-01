@@ -1,0 +1,224 @@
+BeforeAll {
+    $script:Automation = Join-Path $PSScriptRoot '..\..\labautomation'
+    $script:Platform = Join-Path $script:Automation 'ai-platform'
+    $script:ProjectId = '/subscriptions/participant-sub/resourceGroups/lab-rg/providers/Microsoft.CognitiveServices/accounts/foundry-x/projects/bootcamp'
+
+    function Get-AzContext {}
+    function Invoke-AzRestMethod { param($Method, $Path, $Payload) }
+    function New-AzResourceGroupDeployment {
+        param($Name, $ResourceGroupName, $TemplateFile, $TemplateParameterObject, $Mode)
+    }
+    function Get-MhhStableHash { param($Value, $Length) }
+
+    function Build-Template([string]$Name) {
+        $out = Join-Path $TestDrive "$Name-$([guid]::NewGuid()).json"
+        & az bicep build --file (Join-Path $script:Platform "$Name.bicep") --outfile $out --only-show-errors
+        if ($LASTEXITCODE -ne 0) { throw "Bicep compilation of $Name failed" }
+        Get-Content $out -Raw | ConvertFrom-Json -AsHashtable
+    }
+    function Get-TemplateResources($Arm) {
+        if ($Arm.resources -is [Collections.IDictionary]) { @($Arm.resources.Values) } else { @($Arm.resources) }
+    }
+    # Role definition IDs of the template's role assignments, with variable references expanded to their GUIDs.
+    function Get-GrantedRoles($Arm, [scriptblock]$Where = { $true }) {
+        $variables = $Arm.variables
+        @(Get-TemplateResources $Arm | Where-Object { $_.type -eq 'Microsoft.Authorization/roleAssignments' } | Where-Object $Where |
+            ForEach-Object {
+                $role = "$($_.properties.roleDefinitionId)"
+                $role = [regex]::Replace($role, "variables\('roles'\)\.(\w+)", { param($m) "'$($variables.roles[$m.Groups[1].Value])'" })
+                [regex]::Replace($role, "variables\('(\w+)'\)", { param($m) "$($variables[$m.Groups[1].Value])" })
+            }) -join "`n"
+    }
+    function Use-MhhEvent {
+        function global:Get-MhhGroupName { [pscustomobject]@{ GroupName = 'winter-bootcamp' } }
+    }
+    function Clear-MhhEvent {
+        while (Test-Path Function:\Get-MhhGroupName) { Remove-Item -LiteralPath Function:\Get-MhhGroupName }
+    }
+    function New-ArmResponse([int]$Status, $Body) {
+        [pscustomobject]@{ StatusCode = $Status; Content = ($Body | ConvertTo-Json -Depth 10) }
+    }
+}
+
+AfterAll { Clear-MhhEvent }
+
+Describe 'AI platform templates' {
+    It 'compiles <_>' -ForEach @(
+        'ai-platform', 'ai-platform-access', 'ai-platform-connections', 'ai-platform-participant-access',
+        'ai-platform-telemetry', 'ai-platform-tool-users', 'ai-platform-viewer-role'
+    ) {
+        { Build-Template $_ } | Should -Not -Throw
+    }
+
+    It 'gives participants read-only views and never an inference or write role' {
+        $arm = Build-Template 'ai-platform'
+        $roles = Get-GrantedRoles $arm { "$($_.properties.principalId)" -match "parameters\('viewers'\)" }
+        $roles | Should -Match 'acdd72a7-3385-48ef-bd42-f606fba81ae7'
+        $roles | Should -Match 'e71899cc-9858-44a9-a0e3-7b95f671540f'
+        $roles | Should -Match 'foundryViewerRoleId'
+        $roles | Should -Match '73c42c96-874c-492b-b04d-ab87d138a893'
+        foreach ($forbidden in @('53ca6127-db72-4b80-b1b0-d745d6d5456d', 'a6b68e3d-a1f0-4c60-8678-237c050cf4ea',
+                'b24988ac-6180-42a0-ab88-20f7382dd24c', '8e3af657-a8ff-443c-a75c-2fe8c4bcb635')) {
+            $roles | Should -Not -Match $forbidden
+        }
+    }
+
+    It 'keeps the viewer role free of inference, write and secret actions' {
+        $arm = Build-Template 'ai-platform-viewer-role'
+        $permissions = (Get-TemplateResources $arm | Where-Object type -eq 'Microsoft.Authorization/roleDefinitions').properties.permissions[0]
+        @($permissions.actions + $permissions.dataActions) | ForEach-Object { $_ | Should -Match '/read$' }
+        $permissions.dataActions | Should -Not -Contain 'Microsoft.CognitiveServices/*'
+    }
+
+    It 'grants participant projects call rights on the gateway only' {
+        $roles = Get-GrantedRoles (Build-Template 'ai-platform-access')
+        $roles | Should -Match 'a6b68e3d-a1f0-4c60-8678-237c050cf4ea'
+        $roles | Should -Match 'dce03f8d-857f-4e40-a90d-67770fa6ecd2'
+        $roles | Should -Not -Match '53ca6127-db72-4b80-b1b0-d745d6d5456d'
+    }
+
+    It 'uses connection names that cannot collide with the bootcamp and lab5 connections' {
+        $catalog = Get-Content (Join-Path $script:Platform 'ai-platform-catalog.json') -Raw | ConvertFrom-Json
+        $catalog.connections.models | Should -BeLike 'ai-platform-*'
+        $catalog.connections.toolPrefix | Should -Be 'ai-platform-'
+        foreach ($alias in $catalog.aliases) { $alias.backend | Should -BeIn $catalog.models.deployment }
+    }
+}
+
+Describe 'AI platform names' {
+    It 'fits the gateway name limit and is stable per subscription and event' {
+        Mock Get-MhhStableHash { 'abcdef0123456789abcdef01'.Substring(0, $Length) }
+        . (Join-Path $script:Platform 'ai-platform-names.ps1')
+        $names = Get-AiPlatformNames -SubscriptionId 'SUB' -EventName 'winter-bootcamp'
+        $names.GatewayName | Should -Be 'aigw-platform-abcdef01'
+        $names.GatewayName.Length | Should -BeLessOrEqual 24
+        $names.ResourceGroupName | Should -Be 'rg-ai-platform'
+        Should -Invoke Get-MhhStableHash -ParameterFilter { $Length -eq 12 -and $Value[0] -ceq 'sub' }
+    }
+}
+
+Describe 'Global event hook' {
+    BeforeEach {
+        $script:Stage = Join-Path $TestDrive ([guid]::NewGuid())
+        $null = New-Item -ItemType Directory -Path (Join-Path $script:Stage 'ai-platform')
+        Copy-Item (Join-Path $script:Automation 'global-event-deploy.ps1') $script:Stage
+        $env:BOOTCAMP_SKIP_AI_PLATFORM = $null
+    }
+    AfterEach { $env:BOOTCAMP_SKIP_AI_PLATFORM = $null }
+
+    It 'never fails the event when the platform cannot be deployed' {
+        Set-Content (Join-Path $script:Stage 'ai-platform\deploy-ai-platform.ps1') "param(`$SubscriptionId, `$Regions, `$ViewerObjectIds) throw 'no quota'"
+        $out = @(& (Join-Path $script:Stage 'global-event-deploy.ps1') -SubscriptionId 'sub' -PreferredLocation 'swedencentral' `
+            -AllowedEntraUserIds @('11111111-1111-1111-1111-111111111111') 3>$null)
+        $out.Count | Should -Be 1
+        $out[0].HackboxCredential.name | Should -Be 'AiPlatformStatus'
+        $out[0].HackboxCredential.value | Should -Be 'Unavailable'
+        $out[0].HackboxCredential.note | Should -Match 'no quota'
+    }
+
+    It 'publishes the platform values when ready' {
+        Set-Content (Join-Path $script:Stage 'ai-platform\deploy-ai-platform.ps1') @'
+param($SubscriptionId, $Regions, $ViewerObjectIds)
+if ($Regions -join ',' -ne 'swedencentral,eastus2') { throw "regions: $($Regions -join ',')" }
+[ordered]@{ AiPlatformGatewayUrl = 'https://gw.example'; AiPlatformModelsConnection = 'ai-platform-models' }
+'@
+        $out = @(& (Join-Path $script:Stage 'global-event-deploy.ps1') -SubscriptionId 'sub' -PreferredLocation 'SwedenCentral, eastus2' `
+            -AllowedEntraUserIds @('11111111-1111-1111-1111-111111111111'))
+        $values = @{}
+        foreach ($item in $out) { $values[$item.HackboxCredential.name] = $item.HackboxCredential.value }
+        $values.AiPlatformStatus | Should -Be 'Ready'
+        $values.AiPlatformGatewayUrl | Should -Be 'https://gw.example'
+    }
+
+    It 'can be switched off' {
+        $env:BOOTCAMP_SKIP_AI_PLATFORM = 'true'
+        $out = @(& (Join-Path $script:Stage 'global-event-deploy.ps1') -SubscriptionId 'sub' -PreferredLocation 'swedencentral')
+        $out.Count | Should -Be 1
+        $out[0].HackboxCredential.value | Should -Be 'Disabled'
+    }
+}
+
+Describe 'Participant hook' {
+    BeforeEach {
+        $script:Connect = Join-Path $script:Platform 'connect-ai-platform.ps1'
+        $env:BOOTCAMP_SKIP_AI_PLATFORM = $null
+        Mock Invoke-AzRestMethod { throw 'unexpected call' }
+        Mock New-AzResourceGroupDeployment { throw 'unexpected deployment' }
+    }
+    AfterEach { Clear-MhhEvent; $env:BOOTCAMP_SKIP_AI_PLATFORM = $null }
+
+    It 'does nothing outside the MicroHack platform' {
+        Clear-MhhEvent
+        & $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId
+        Should -Invoke Invoke-AzRestMethod -Times 0 -Exactly
+    }
+
+    It 'does nothing when switched off' {
+        Use-MhhEvent
+        $env:BOOTCAMP_SKIP_AI_PLATFORM = 'true'
+        & $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId
+        Should -Invoke Invoke-AzRestMethod -Times 0 -Exactly
+    }
+
+    It 'does nothing when the event has no visible platform' {
+        Use-MhhEvent
+        Mock Invoke-AzRestMethod { New-ArmResponse 200 @{ data = @() } } -ParameterFilter { $Method -eq 'POST' }
+        & $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId
+        Should -Invoke New-AzResourceGroupDeployment -Times 0 -Exactly
+    }
+
+    It 'does nothing while the platform is still deploying' {
+        Use-MhhEvent
+        Mock Invoke-AzRestMethod { New-ArmResponse 200 @{ data = @(@{ subscriptionId = 'platform-sub' }) } } -ParameterFilter { $Method -eq 'POST' }
+        Mock Invoke-AzRestMethod { New-ArmResponse 200 @{ tags = @{ 'ai-platform-state' = 'deploying' } } } -ParameterFilter {
+            $Path -like '/subscriptions/platform-sub/resourceGroups/rg-ai-platform?*'
+        }
+        & $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId
+        Should -Invoke New-AzResourceGroupDeployment -Times 0 -Exactly
+    }
+
+    Context 'with a ready platform' {
+        BeforeEach {
+            Use-MhhEvent
+            Mock Invoke-AzRestMethod { New-ArmResponse 200 @{ data = @(@{ subscriptionId = 'platform-sub' }) } } -ParameterFilter { $Method -eq 'POST' }
+            Mock Invoke-AzRestMethod { New-ArmResponse 200 @{ tags = @{ 'ai-platform-state' = 'ready' } } } -ParameterFilter {
+                $Path -like '/subscriptions/platform-sub/resourceGroups/rg-ai-platform?*'
+            }
+            Mock Invoke-AzRestMethod {
+                New-ArmResponse 200 @{ properties = @{ outputs = @{
+                    gatewayName = @{ value = 'aigw-platform-abcdef01' }
+                    gatewayId = @{ value = '/subscriptions/platform-sub/resourceGroups/rg-ai-platform/providers/Microsoft.ApiManagement/aigateways/aigw-platform-abcdef01' }
+                    gatewayUrl = @{ value = 'https://gw.example' }
+                    gatewayLocation = @{ value = 'swedencentral' }
+                } } }
+            } -ParameterFilter { $Path -like '*/deployments/ai-platform?*' }
+            Mock Invoke-AzRestMethod { New-ArmResponse 200 @{ identity = @{ principalId = 'project-mi' } } } -ParameterFilter {
+                $Method -eq 'GET' -and $Path -like '*/accounts/foundry-x/projects/bootcamp?api-version=*'
+            }
+            Mock New-AzResourceGroupDeployment { [pscustomobject]@{ ProvisioningState = 'Succeeded' } } -ParameterFilter {
+                $Name -eq 'ai-platform-connections'
+            }
+        }
+
+        It 'connects the primary project in its own resource group and grants its identity gateway access' {
+            Mock New-AzResourceGroupDeployment { [pscustomobject]@{ ProvisioningState = 'Succeeded' } } -ParameterFilter { $Name -eq 'ai-platform-access' }
+            & $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId 3>$null
+            Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
+                $Name -eq 'ai-platform-connections' -and $ResourceGroupName -eq 'lab-rg' -and
+                $TemplateParameterObject.accountName -eq 'foundry-x' -and $TemplateParameterObject.projectName -eq 'bootcamp' -and
+                $TemplateParameterObject.gatewayUrl -eq 'https://gw.example' -and $TemplateParameterObject.includeUserTokenTools
+            }
+            Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
+                $Name -eq 'ai-platform-access' -and $TemplateParameterObject.platformSubscriptionId -eq 'platform-sub' -and
+                $TemplateParameterObject.principalId -eq 'project-mi'
+            }
+        }
+
+        It 'reports a refused cross-subscription grant as evidence, not as a failure' {
+            Mock New-AzResourceGroupDeployment { throw 'AuthorizationFailed' } -ParameterFilter { $Name -eq 'ai-platform-access' }
+            $warnings = @(& $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId 3>&1 |
+                Where-Object { $_ -is [Management.Automation.WarningRecord] })
+            ($warnings -join ' ') | Should -Match 'AI platform evidence:.*AuthorizationFailed'
+        }
+    }
+}

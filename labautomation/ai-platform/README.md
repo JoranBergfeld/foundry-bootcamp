@@ -1,0 +1,94 @@
+# AI platform (optional, event level)
+
+A central Foundry run by a company platform team, published through an Azure AI
+Gateway. It shows participants how an enterprise governs shared models and tools,
+alongside the models in their own Foundry.
+
+It is an add-on. The six labs neither use nor need it. Without it, or when it
+fails, provisioning behaves exactly as before.
+
+## What gets deployed
+
+**Once per event**, by `../global-event-deploy.ps1`, in resource group
+`rg-ai-platform` of the event's lowest-GUID subscription:
+
+| Resource | Name | Purpose |
+|---|---|---|
+| Foundry account and project | `foundry-ai-platform-<id>`, project `platform` | Central models: `gpt-5.4`, `gpt-5-mini` (GlobalStandard, sized per participant) |
+| Azure AI Gateway | `aigw-platform-<id>` | Governed access to the central models and MCP tools |
+| Aliases | `platform-chat`, `platform-chat-mini` | What callers use. Token limit per caller identity; daily cost limit on the mini alias |
+| Tool server | `learn` | Microsoft Learn MCP, with an allow list and a per-caller rate limit |
+| Log Analytics and Application Insights | `log-ai-platform-<id>`, `appi-ai-platform-<id>` | Foundry diagnostics (all logs, all metrics), platform project tracing, gateway OpenTelemetry (metrics, logs, traces) |
+| Custom role | `AI Platform Foundry Viewer (<subscription>)` | Read-only Foundry data plane; no inference, no writes, no secrets |
+
+`ai-platform-catalog.json` declares the models, aliases, limits and tool servers.
+
+**Per participant**, at the end of `../deploy-lab.ps1`, in the participant's
+`bootcamp` project only:
+
+| Connection | Auth | Use |
+|---|---|---|
+| `ai-platform-models` | Project managed identity | Gateway aliases as `ai-platform-models/platform-chat` |
+| `ai-platform-learn` | Project managed identity | Governed Learn MCP tool |
+| `ai-platform-learn-user` | Signed-in user's token | Same tool, called as the participant |
+
+The participant's local models and existing connections are untouched.
+
+## Who can do what
+
+| Principal | Central Foundry | AI Gateway | Telemetry |
+|---|---|---|---|
+| Participant (user) | Reader + Foundry Viewer: see models, deployments, connections | Reader + AI Gateway Developer: see models, aliases, tool servers and policies | Reader on App Insights, Log Analytics Reader, Monitoring readers on the gateway's OTLP data |
+| Participant (user), runtime | None: can't call central models | Tools User on tool servers only | – |
+| Participant project identity | None | Models User on aliases, Tools User on tool servers | – |
+| Gateway identity | Foundry User (the only inference caller) | – | Metrics Publisher on the OTLP rule |
+
+Nobody but the platform's provisioner can change anything.
+
+## How it is wired
+
+1. `global-event-deploy.ps1` wraps `deploy-ai-platform.ps1` and **never throws**,
+   because a failing global hook stops the whole event. It publishes
+   `AiPlatformStatus` (`Ready`, `Unavailable` with the reason, or `Disabled`)
+   and, when ready, the platform's names and URLs as credentials for everyone.
+2. `deploy-ai-platform.ps1`: registers providers; picks the first supplied region
+   that hosts AI Gateway, offers the models and has quota; deploys the viewer role,
+   then `ai-platform.bicep` as deployment `ai-platform`; configures the gateway
+   telemetry exporter; tags the resource group `ai-platform-state=ready`.
+3. `connect-ai-platform.ps1`, from `deploy-lab.ps1`: finds the event's ready
+   platform with Resource Graph (tag `ai-platform-event`), reads the `ai-platform`
+   deployment outputs, adds the connections to the participant's project, and
+   grants the project identity gateway access in the platform's resource group.
+   Any failure is a warning; the lab is already complete.
+
+## Open questions to settle on a live run
+
+The cross-subscription step is prototyped two ways, because MicroHack documents
+Owner only on the participant's own subscription:
+
+- **A, project identity.** `connect-ai-platform.ps1` writes role assignments into
+  the platform subscription. Works only if the provisioner can write there. Look
+  for the warning starting `AI platform evidence:`.
+- **B, user token.** The `ai-platform-learn-user` connection calls the gateway as
+  the participant, who was granted Tools User by the global hook. Needs no
+  cross-subscription write, but works for tools only: user passthrough isn't
+  documented for model connections.
+
+Also verify:
+
+- the gateway accepts audience `https://ai.gateway.azure.com` for model and tool
+  connections (`connections` in the catalog);
+- participants see the central project's contents with the Foundry Viewer role;
+- the AI Gateway portal's Monitoring pages show data for participants.
+
+## Operate
+
+- Switch off: `BOOTCAMP_SKIP_AI_PLATFORM=true`.
+- Rerun: both hooks are idempotent; names are stable per subscription and event.
+- Remove: delete `rg-ai-platform`, the custom role, and the soft-deleted Foundry
+  account.
+- Cost: `estimatedGlobalDeploymentDailyCostsUsd` in `../lab-defaults.json` must
+  exceed 5 for MicroHack to run the global hook. Re-import the content pack after
+  changing it.
+- Preview limits: AI Gateway is in preview, with no SLA, in a few regions only
+  (East US 2 and Sweden Central at the time of writing).
