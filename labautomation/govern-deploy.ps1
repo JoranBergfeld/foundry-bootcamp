@@ -1,14 +1,15 @@
 <#
 .SYNOPSIS
-Deploys the governance hub of one subscription for Lab 06 (Govern it).
+Deploys the event's governance hub for Lab 06 (Govern it).
 .DESCRIPTION
-Only shared-deploy-lab.ps1 runs this script: once per subscription, before any deploy-lab.ps1, with the object IDs of
-every participant in the subscription. It builds the platform team's hub: Azure AI Gateway, central Foundry models
-behind a standard and a production guardrail, the platform project, a synthetic support cases MCP server and
-monitoring. Participants get Reader on the hub resource group only. deploy-lab.ps1 later connects each participant's
-dev and prod projects, once this script has tagged the hub ready. The script probes regions, models and quota before
+Only global-event-deploy.ps1 runs this script: once per event, in the event's lowest-GUID subscription, before any
+deploy-lab.ps1, with the object IDs of every event participant. It builds the platform team's hub: Azure AI Gateway,
+central Foundry models behind a standard and a production guardrail, the platform project, a synthetic support cases
+MCP server and monitoring. Participants get Reader on the hub resource group only. The hub's resource group is tagged
+with the event's name and, once this script finished, as ready: each participant's deploy-lab.ps1 then finds it, in
+whichever subscription, and connects their dev and prod projects. The script probes regions, models and quota before
 it deploys anything, never deletes resources and converges on rerun. It throws on any failure, which
-shared-deploy-lab.ps1 turns into a warning, so Lab 06 can never stop Labs 01-05 from deploying.
+global-event-deploy.ps1 turns into a warning, so Lab 06 can never stop Labs 01-05 from deploying.
 #>
 param(
     [string]$SubscriptionId,
@@ -41,8 +42,9 @@ if ($regions.Count -eq 0) {
 $participantIds = @($AllowedEntraUserIds | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
     ForEach-Object { ConvertTo-GovernObjectId $_ } | Select-Object -Unique)
 if ($participantIds.Count -eq 0) {
-    throw 'AllowedEntraUserIds must contain the Entra object IDs of the participants in this subscription.'
+    throw 'AllowedEntraUserIds must contain the Entra object IDs of the event participants.'
 }
+$eventName = Get-GovernEventName
 
 Update-MhhToken | Out-Null
 $context = Get-AzContext
@@ -341,11 +343,16 @@ function Connect-GovernTelemetry([hashtable]$Hub) {
     }
 }
 
-Write-GovernProgress "Preparing the Govern it hub for $($participantIds.Count) participants in subscription $SubscriptionId..."
+Write-GovernProgress "Preparing the event's Govern it hub for $($participantIds.Count) participants in subscription $SubscriptionId..."
+# Before anything else, a hub that an earlier run or event left here becomes this event's and deploying. Participants'
+# hooks connect projects only to a ready hub of their own event, so they never use a hub that this run hasn't finished.
+$hubGroup = Get-AzResourceGroup | Where-Object { $_.ResourceGroupName -eq $names.HubResourceGroupName }
+if ($hubGroup) {
+    $null = Update-AzTag -ResourceId $hubGroup.ResourceId -Tag @{ $names.EventTag = $eventName; $names.StateTag = 'deploying' } -Operation Merge
+}
 Register-GovernResourceProvider
 $gatewayRegions = @(Get-GovernGatewayRegion)
 
-$hubGroup = Get-AzResourceGroup | Where-Object { $_.ResourceGroupName -eq $names.HubResourceGroupName }
 $existingCapacities = @{}
 $candidates = $regions
 $placed = $null
@@ -400,13 +407,9 @@ Write-GovernProgress "Govern it hub region: $($selection.Region)."
 
 Invoke-GovernDeletedAccountPurge -AccountNames @($names.HubAccountName)
 
-# Until this run finishes, deploy-lab.ps1 leaves participants' projects unconnected rather than connect them to a hub
-# that is only partly deployed.
 if (-not $hubGroup) {
     $hubGroup = New-AzResourceGroup -Name $names.HubResourceGroupName -Location $selection.Region `
-        -Tag @{ workload = 'govern-it'; $names.StateTag = 'deploying' }
-} else {
-    $null = Update-AzTag -ResourceId $hubGroup.ResourceId -Tag @{ $names.StateTag = 'deploying' } -Operation Merge
+        -Tag @{ workload = 'govern-it'; $names.EventTag = $eventName; $names.StateTag = 'deploying' }
 }
 $hubScope = "/subscriptions/$SubscriptionId/resourceGroups/$($names.HubResourceGroupName)"
 # Reader grants that already exist, ours or anyone's, are left alone so a rerun can't collide with them.
@@ -463,13 +466,14 @@ foreach ($key in @('gatewayName', 'gatewayId', 'gatewayLocation', 'gatewayUrl', 
 }
 
 if (Connect-GovernTelemetry -Hub $hub) { Write-GovernProgress 'The AI Gateway exports metrics, logs and traces to the hub Application Insights.' }
-$null = Update-AzTag -ResourceId $hubGroup.ResourceId -Tag @{ $names.StateTag = 'ready' } -Operation Merge
-Write-GovernProgress "Govern it hub ready: $($hub.gatewayName) for $($participantIds.Count) participants. deploy-lab.ps1 connects their dev and prod projects."
+$null = Update-AzTag -ResourceId $hubGroup.ResourceId -Tag @{ $names.EventTag = $eventName; $names.StateTag = 'ready' } -Operation Merge
+Write-GovernProgress "Govern it hub ready: $($hub.gatewayName) for the event's $($participantIds.Count) participants. Each participant's deploy-lab.ps1 connects their dev and prod projects."
 
 $credentials = [ordered]@{
-    GovernGatewayName = @($hub.gatewayName, 'Lab 06: your subscription''s Azure AI Gateway. Select it in the gateway switcher at https://ai.gateway.azure.com.')
+    GovernGatewayName = @($hub.gatewayName, 'Lab 06: the event''s Azure AI Gateway. Select it in the gateway switcher at https://ai.gateway.azure.com.')
     GovernGatewayUrl = @($hub.gatewayUrl, 'Lab 06: runtime URL that your dev and prod connections call. You never need a key.')
-    GovernHubResourceGroup = @($names.HubResourceGroupName, 'Lab 06: the platform team''s hub resources, read-only for you.')
+    GovernHubSubscriptionId = @($SubscriptionId, 'Lab 06: subscription of the governance hub, usually not yours. Include it in the Azure portal''s subscription filter.')
+    GovernHubResourceGroup = @($names.HubResourceGroupName, 'Lab 06: the platform team''s hub resources in GovernHubSubscriptionId, read-only for you.')
     GovernCentralFoundryName = @($hub.hubAccountName, 'Lab 06: central Foundry account with the models, the guardrails and the platform project.')
     GovernPlatformProject = @($hub.platformProjectName, 'Lab 06: the platform team''s project in GovernCentralFoundryName, with the full catalogue. Read-only for you.')
     GovernRegion = @($selection.Region, 'Lab 06: region of the governance hub.')

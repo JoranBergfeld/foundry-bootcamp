@@ -13,17 +13,18 @@ nothing to deploy.
 
 ## Prerequisites
 
-- The governance hub of your subscription, and your dev and prod projects
-  connected to it. The organizer provisioned both before the event; you don't
-  deploy anything.
+- The event's governance hub, which every participant shares, and your dev and
+  prod projects connected to it. The organizer provisioned both before the
+  event; you don't deploy anything.
 - These dashboard values:
 
   | Value | What it is |
   |---|---|
   | `GovernDevProject` | Your dev project: `<account>/bootcamp` in your primary Foundry account, Sir Prompts-a-Lot |
   | `GovernProdProject` | Your prod project: `<account>/bootcamp` in your secondary Foundry account, Count Tokenstein |
-  | `GovernGatewayName` | Your subscription's Azure AI Gateway |
-  | `GovernHubResourceGroup` | Where the hub lives |
+  | `GovernGatewayName` | The event's Azure AI Gateway |
+  | `GovernHubSubscriptionId` | The subscription that holds the hub, usually not yours |
+  | `GovernHubResourceGroup` | Where the hub lives, in `GovernHubSubscriptionId` |
   | `GovernCentralFoundryName`, `GovernPlatformProject` | The central Foundry account and the platform team's project in it |
 
   If `GovernDevProject` or `GovernGatewayName` isn't on your dashboard, Lab 06
@@ -94,9 +95,11 @@ pre-connected to the gateway, so you never need its connection wizard.
    server has a request rate limit.
 4. Open **Access**. Each project's managed identity holds **AI Gateway Models
    User** on single aliases and **AI Gateway Tools User** on single MCP servers.
-   Find your two projects' identities and compare them: dev holds `dev-chat`,
-   `budget-chat`, `cases-dev` and `learn`; prod holds `prod-chat` and
-   `cases-prod`. Only the platform project's identity holds `premium-chat`.
+   The list holds every participant's projects: find your two by the account
+   names in `GovernDevProject` and `GovernProdProject`, and compare them: dev
+   holds `dev-chat`, `budget-chat`, `cases-dev` and `learn`; prod holds
+   `prod-chat` and `cases-prod`. Only the platform project's identity holds
+   `premium-chat`.
 5. In the [Foundry portal](https://ai.azure.com/), open the project
    `GovernPlatformProject` in the account `GovernCentralFoundryName`, and look at
    its **Connections**, read-only. This is the full catalogue the platform team
@@ -268,7 +271,8 @@ from public model prices; the event's bill comes from Azure Cost Management.
 ## Troubleshooting
 
 - **Your projects, the hub or the gateway don't appear:** check the portal's
-  directory and subscription filters for the participant tenant. Search the
+  directory and subscription filters for the participant tenant. The hub is in
+  the subscription `GovernHubSubscriptionId`, usually not yours. Search the
   project switcher for `bootcamp` and pick the accounts named in
   `GovernDevProject` and `GovernProdProject`. If the dashboard values are
   missing, ask the organizer.

@@ -33,8 +33,8 @@ Anything a lab requires before its first participant action, whether from the pa
 The common dataset available and searchable at the start of all six labs, without requiring any lab to be completed first.
 
 **Governance hub**:
-The Lab 6 (Govern it) environment that the organizer runs as the platform team: an Azure AI Gateway in front of central models and MCP tools, with central policies. MicroHack deploys one per subscription, before the participant environments, and the participants in that subscription share it. Participants can read it but not change it.
-_Avoid_: Participant environment (the hub is shared by every participant in its subscription)
+The Lab 6 (Govern it) environment that the organizer runs as the platform team: an Azure AI Gateway in front of central models and MCP tools, with central policies. MicroHack deploys one per event, in one of the event's subscriptions, before the participant environments, and every participant in the event shares it. Participants can read it but not change it.
+_Avoid_: Participant environment (the hub is shared by every participant in the event)
 
 **Dev and prod projects**:
 In Lab 6, a participant's two existing bootcamp projects acting as spokes of the governance hub: dev is the primary account's project (Sir Prompts-a-Lot), prod the secondary account's (Count Tokenstein). Each reaches the gateway's models and tools with its own managed identity, under its environment's access rules.

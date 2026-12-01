@@ -34,6 +34,19 @@ Describe 'Foundry endpoint routing propagation' {
         Should -Invoke Start-Sleep -Times 1 -Exactly
     }
 
+    It 'retries a new project that the data plane does not know yet for <Method>' -ForEach @(
+        @{ Method = 'Get'; AcceptStatus = @(404) }
+        @{ Method = 'Patch'; AcceptStatus = @() }
+        @{ Method = 'Post'; AcceptStatus = @() }
+    ) {
+        # As a new project's dataset PATCH returned it during a MicroHack deployment.
+        $script:Pending.Content = '{"error":{"code":"NotFound","message":"Project not found"}}'
+        $response = Invoke-ProvisioningRequest @script:Request -Method $Method -AcceptStatus $AcceptStatus
+        $response.StatusCode | Should -Be 200
+        Should -Invoke Invoke-WebRequest -Times 2 -Exactly
+        Should -Invoke Start-Sleep -Times 1 -Exactly
+    }
+
     It 'never treats a permanently unmapped subdomain as an absent dataset' {
         Mock Invoke-WebRequest { $script:Pending }
         { Invoke-ProvisioningRequest @script:Request -Method Get -AcceptStatus 404 } |

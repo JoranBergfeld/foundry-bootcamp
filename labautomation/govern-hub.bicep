@@ -1,7 +1,6 @@
-// Lab 06 (Govern it): the governance hub of one subscription, deployed once per subscription by govern-deploy.ps1
-// from the shared hook. The platform team (the organizer) owns everything here. The subscription's participants get
-// Reader on this resource group only, so they can inspect the gateway, its policies and access, and the platform
-// project, but change nothing.
+// Lab 06 (Govern it): the event's governance hub, deployed once per event by govern-deploy.ps1 from the event hook.
+// The platform team (the organizer) owns everything here. Every event participant gets Reader on this resource group
+// only, so they can inspect the gateway, its policies and access, and the platform project, but change nothing.
 targetScope = 'resourceGroup'
 
 @description('Hub region, chosen by govern-deploy.ps1 from the platform regions.')
@@ -21,7 +20,7 @@ param containerEnvironmentName string
 @maxLength(32)
 param supportCasesAppName string
 
-@description('Participants in this subscription who get read-only access to this resource group.')
+@description('Event participants who get read-only access to this resource group.')
 param readerObjectIds array
 
 @description('Capacity (thousands of tokens per minute) of each central deployment, keyed by deployment name.')

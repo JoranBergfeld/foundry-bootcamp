@@ -297,8 +297,8 @@ $credentialValues = [ordered]@{
 foreach ($key in $evals.Keys) { $credentialValues[$key] = $evals[$key] }
 foreach ($key in $lab5Values.Keys) { $credentialValues[$key] = $lab5Values[$key] }
 # Lab 06 connects the dev (primary) and prod (secondary) bootcamp projects to the governance hub that
-# shared-deploy-lab.ps1 deploys once per subscription. It only reads the hub, and can't fail this hook: anything that
-# fails, including a hub that isn't ready, only leaves out the Lab 06 values.
+# global-event-deploy.ps1 deploys once per event, usually in another subscription. It only reads the hub, and can't
+# fail this hook: anything that fails, including a hub that isn't ready, only leaves out the Lab 06 values.
 try {
     $governValues = & (Join-Path $PSScriptRoot 'provision-govern.ps1') -SubscriptionId $SubscriptionId `
         -ResourceGroupName $ResourceGroupName -DevProjectResourceId $coreDeployment.Outputs.FoundryProjectResourceId `
