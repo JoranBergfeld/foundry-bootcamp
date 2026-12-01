@@ -28,7 +28,13 @@ git fetch origin
 git --no-pager log -1 --format='%H %s' origin/<branch>
 ```
 
-Done when you have the branch name and the full commit SHA on `origin`, and the user has confirmed any unpushed work is either pushed or deliberately excluded.
+Create a detached worktree at that SHA for every later local check and file read (steps 3 and 7), so they inspect the tested revision rather than your current checkout:
+
+```powershell
+git worktree add --detach "$env:TEMP\bootcamp-test-<sha>" <sha>
+```
+
+Done when you have the branch name, the full commit SHA on `origin` and a worktree at that SHA, and the user has confirmed any unpushed work is either pushed or deliberately excluded.
 
 ### 2. Open the console
 
@@ -42,7 +48,7 @@ Done when Copilot Browser is confirmed available and the authenticated console l
 
 Start a scan or import from repository URL `https://github.com/JoranBergfeld/foundry-bootcamp` with the branch from step 1. The content folder is the **repository root**.
 
-Done when the scan reports **one valid hack** for the bootcamp. A scan reporting 0 valid hacks usually means `walkthrough/solution-01.md` to `solution-06.md` are missing or malformed: run `pwsh -NoProfile -File .\tests\content-pack\check-pack.ps1` locally, report the result and stop.
+Done when the scan reports **one valid hack** for the bootcamp. A scan reporting 0 valid hacks usually means `walkthrough/solution-01.md` to `solution-06.md` are missing or malformed: run `pwsh -NoProfile -File .\tests\content-pack\check-pack.ps1` locally, run it in the step 1 worktree, report the result and stop.
 
 ### 4. Import the content
 
@@ -58,7 +64,7 @@ Done when the event exists and you have its name and console URL.
 
 ### 6. Provision users and infrastructure
 
-Start provisioning for the event. Confirm with the user before starting. Provisioning runs the global hook (`labautomation/global-event-deploy.ps1`, optional AI platform) and then `labautomation/deploy-lab.ps1` per participant; it commonly takes well over 30 minutes because it indexes 100,000 tickets, ingests evaluation files and deploys lab5. Poll the event status at a calm interval (every few minutes), reloading the page rather than clicking repeatedly.
+The console imports a mutable branch, so first re-run the step 1 commands and confirm `origin/<branch>` still points at the recorded SHA; if the console shows the imported commit, it must match too. On a mismatch, tell the user and re-import (step 4) rather than provisioning an untracked revision. Then start provisioning for the event. Confirm with the user before starting. Provisioning runs the global hook (`labautomation/global-event-deploy.ps1`, optional AI platform) and then `labautomation/deploy-lab.ps1` per participant; it commonly takes well over 30 minutes because it indexes 100,000 tickets, ingests evaluation files and deploys lab5. Poll the event status at a calm interval (every few minutes), reloading the page rather than clicking repeatedly.
 
 Done when the provision step reaches a terminal state:
 
@@ -67,7 +73,7 @@ Done when the provision step reaches a terminal state:
 
 ### 7. Diagnose a red run
 
-Match the captured error against the known failure modes in `labautomation/README.md` (operator prerequisites, model policy `InvalidResourceProperties`, quota/region and Search Serverless availability, Foundry subdomain routing 404s, Storage network access). Record the likely cause and the evidence. Diagnose only; code fixes go through a pull request per `AGENTS.md`.
+Match the captured error against the known failure modes in `labautomation/README.md` from the step 1 worktree (operator prerequisites, model policy `InvalidResourceProperties`, quota/region and Search Serverless availability, Foundry subdomain routing 404s, Storage network access). Record the likely cause and the evidence. Diagnose only; code fixes go through a pull request per `AGENTS.md`.
 
 Done when the failure has a stated cause with a quoted log line, or is explicitly marked "cause unknown" with the log excerpt.
 
@@ -82,4 +88,4 @@ Reply to the user with:
 - For red: the quoted error and the diagnosis from step 7.
 - The event's current state, and a question whether to keep it for a participant walkthrough or delete it. Leave cleanup to the user's answer.
 
-When the test was run for a pull request or issue, offer to post this report there.
+When the test was run for a pull request or issue, offer to post this report there. Remove the step 1 worktree with `git worktree remove "$env:TEMP\bootcamp-test-<sha>"`.
