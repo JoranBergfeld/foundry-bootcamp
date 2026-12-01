@@ -412,4 +412,5 @@ Write-AiPlatformProgress "Ready: gateway $($platform.gatewayName), Foundry $($pl
     AiPlatformGatewayUrl = $platform.gatewayUrl
     AiPlatformModelsEndpoint = "$($platform.gatewayUrl)/default/models/openai/v1"
     AiPlatformModelsConnection = $catalog.connections.models
+    AiPlatformLearnMcpEndpoint = "$($platform.gatewayUrl)/default/toolservers/learn/mcp"
 }

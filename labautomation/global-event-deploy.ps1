@@ -47,6 +47,7 @@ $notes = @{
     AiPlatformGatewayUrl = 'Runtime URL of the gateway. Your bootcamp project calls it with its managed identity; no key.'
     AiPlatformModelsEndpoint = 'OpenAI v1 endpoint of the gateway''s model aliases.'
     AiPlatformModelsConnection = 'Connection in your bootcamp project. Use a gateway model as <connection>/<alias>, for example ai-platform-models/platform-chat.'
+    AiPlatformLearnMcpEndpoint = 'Microsoft Learn MCP, registered centrally in the AI Gateway. In your bootcamp project add it to an agent as MCP tool with connection ai-platform-learn; it exposes learn_microsoft_docs_search and learn_microsoft_docs_fetch.'
 }
 Write-AiPlatformCredential 'AiPlatformStatus' 'Ready' 'The AI platform is ready.'
 foreach ($name in $values.Keys) {
