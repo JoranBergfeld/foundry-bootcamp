@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$SubscriptionId,
 
-    [Parameter(Mandatory = $true)]
+    # Not mandatory: an empty list must reach the fail-open check below instead of failing parameter binding.
     [string[]]$PreferredLocation = @(),
 
     [string[]]$AllowedEntraUserIds = @()

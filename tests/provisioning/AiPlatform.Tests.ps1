@@ -6,9 +6,22 @@ BeforeAll {
     function Get-AzContext {}
     function Invoke-AzRestMethod { param($Method, $Path, $Payload) }
     function New-AzResourceGroupDeployment {
-        param($Name, $ResourceGroupName, $TemplateFile, $TemplateParameterObject, $Mode)
+        param($Name, $ResourceGroupName, $TemplateFile, $TemplateParameterObject, $Mode, [switch]$AsJob)
     }
+    function Get-AzResourceGroupDeployment { param($ResourceGroupName, $Name) }
+    function Test-AzResourceGroupDeployment { param($ResourceGroupName, $TemplateFile, $TemplateParameterObject, $Mode) }
+    function Get-AzRoleAssignment { param($Scope) }
+    function Update-MhhToken {}
     function Get-MhhStableHash { param($Value, $Length) }
+
+    # Function definitions from deploy-ai-platform.ps1, whose top level needs a live Azure context.
+    function Get-DeployFunctionText([string[]]$Name) {
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $script:Platform 'deploy-ai-platform.ps1'), [ref]$null, [ref]$null)
+        @($Name | ForEach-Object {
+            $n = $_
+            $ast.Find({ param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $n }, $true).Extent.Text
+        }) -join "`n"
+    }
 
     function Build-Template([string]$Name) {
         $out = Join-Path $TestDrive "$Name-$([guid]::NewGuid()).json"
@@ -135,6 +148,58 @@ if ($Regions -join ',' -ne 'swedencentral,eastus2') { throw "regions: $($Regions
         $out = @(& (Join-Path $script:Stage 'global-event-deploy.ps1') -SubscriptionId 'sub' -PreferredLocation 'swedencentral')
         $out.Count | Should -Be 1
         $out[0].HackboxCredential.value | Should -Be 'Disabled'
+    }
+
+    It 'reports an empty region list as unavailable instead of failing the event' {
+        Set-Content (Join-Path $script:Stage 'ai-platform\deploy-ai-platform.ps1') "param(`$SubscriptionId, `$Regions, `$ViewerObjectIds) throw 'not called'"
+        $out = @(& (Join-Path $script:Stage 'global-event-deploy.ps1') -SubscriptionId 'sub' -PreferredLocation @() `
+            -AllowedEntraUserIds @('11111111-1111-1111-1111-111111111111') 3>$null)
+        $out.Count | Should -Be 1
+        $out[0].HackboxCredential.value | Should -Be 'Unavailable'
+        $out[0].HackboxCredential.note | Should -Match 'PreferredLocation'
+    }
+}
+
+Describe 'Platform deployment' {
+    BeforeEach {
+        $SubscriptionId = 'platform-sub'
+        $scope = '/subscriptions/platform-sub/resourceGroups/rg-ai-platform'
+        $viewerIds = @('participant-1')
+        $names = @{ ResourceGroupName = 'rg-ai-platform' }
+        . ([scriptblock]::Create((Get-DeployFunctionText 'Test-AiPlatformSameDeployment', 'Assert-AiPlatformParticipantsCannotWrite',
+            'Invoke-AiPlatformDeployment', 'Write-AiPlatformProgress', 'Get-AiPlatformDeploymentFailure')))
+        Mock Start-Sleep {}
+        Mock Update-MhhToken {}
+    }
+
+    It 'does not accept an earlier run''s success when the new submission is rejected' {
+        Mock Test-AzResourceGroupDeployment {}
+        Mock Get-AzResourceGroupDeployment {
+            [pscustomobject]@{ ProvisioningState = 'Succeeded'; CorrelationId = 'earlier-run'; Timestamp = [datetime]'2026-11-30'; Outputs = @{} }
+        }
+        Mock New-AzResourceGroupDeployment {
+            [pscustomobject]@{ State = 'Failed'; ChildJobs = @(); Error = @([pscustomobject]@{ Exception = [Exception]::new('QuotaExceeded') }) }
+        }
+        { Invoke-AiPlatformDeployment -Name 'ai-platform' -TemplateFile 'x.bicep' -Parameters @{} -TimeoutMinutes 5 } |
+            Should -Throw '*was not accepted*QuotaExceeded*'
+    }
+
+    It 'refuses a subscription where participants inherit write access' {
+        Mock Get-AzRoleAssignment {
+            [pscustomobject]@{ ObjectId = 'participant-1'; Scope = '/subscriptions/platform-sub'
+                RoleDefinitionId = '/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635' }
+        }
+        { Assert-AiPlatformParticipantsCannotWrite } | Should -Throw '*participant-1*'
+    }
+
+    It 'accepts participants who own only their own resource group' {
+        Mock Get-AzRoleAssignment {
+            [pscustomobject]@{ ObjectId = 'participant-1'; Scope = '/subscriptions/platform-sub/resourceGroups/lab-rg'
+                RoleDefinitionId = '/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635' }
+            [pscustomobject]@{ ObjectId = 'participant-1'; Scope = '/subscriptions/platform-sub'
+                RoleDefinitionId = '/providers/Microsoft.Authorization/roleDefinitions/acdd72a7-3385-48ef-bd42-f606fba81ae7' }
+        }
+        { Assert-AiPlatformParticipantsCannotWrite } | Should -Not -Throw
     }
 }
 

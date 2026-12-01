@@ -161,6 +161,34 @@ function Get-AiPlatformDeploymentFailure([string]$ResourceGroupName, [string]$De
     }
 }
 
+function Test-AiPlatformSameDeployment($Deployment, $Previous) {
+    if (-not $Previous) { return $false }
+    $id = $Deployment.PSObject.Properties['CorrelationId']
+    $previousId = $Previous.PSObject.Properties['CorrelationId']
+    if ($id -and $previousId -and $id.Value -and $previousId.Value) { return $id.Value -eq $previousId.Value }
+    $Deployment.Timestamp -eq $Previous.Timestamp
+}
+
+# Reader and viewer roles can't restrict a participant who can already write to the platform's subscription: they
+# could change the gateway or grant themselves inference on the central Foundry. Such a platform isn't offered.
+function Assert-AiPlatformParticipantsCannotWrite {
+    $subscriptionScope = "/subscriptions/$SubscriptionId"
+    $writerRoleIds = @(
+        '8e3af657-a8ff-443c-a75c-2fe8c4bcb635'  # Owner
+        'b24988ac-6180-42a0-ab88-20f7382dd24c'  # Contributor
+        '18d7d88d-d35e-4fb5-a5c3-7773c20a72d9'  # User Access Administrator
+        'f58310d9-a9f6-439a-9e8d-f62e7b41a168'  # Role Based Access Control Administrator
+    )
+    $writers = @(Get-AzRoleAssignment -Scope $subscriptionScope | Where-Object {
+        $_.ObjectId -in $viewerIds -and ($_.RoleDefinitionId -split '/')[-1] -in $writerRoleIds -and (
+            $_.Scope -eq $subscriptionScope -or $_.Scope -notlike '/subscriptions/*' -or
+            $_.Scope -eq $scope -or $_.Scope -like "$scope/*")
+    } | ForEach-Object { $_.ObjectId } | Select-Object -Unique)
+    if ($writers.Count -gt 0) {
+        throw "Participants $($writers -join ', ') can write to subscription $SubscriptionId, for example as subscription owners, so the platform's read-only views can't be enforced. Run the event with DeploymentType 'resourcegroup' or 'subscription', or switch the AI platform off."
+    }
+}
+
 # Submits a long deployment in the background and polls it, refreshing credentials between polls. Preflight runs
 # first, so a rejected template fails with Azure's reasons instead of an empty background job.
 function Invoke-AiPlatformDeployment {
@@ -173,6 +201,8 @@ function Invoke-AiPlatformDeployment {
     if ($problems.Count -gt 0) {
         throw "Deployment '$Name' failed preflight validation: $($problems -join ' | ')"
     }
+    # A rerun reuses the name; until this submission replaces it, the record is the earlier run's result.
+    $previous = Get-AzResourceGroupDeployment -ResourceGroupName $resourceGroupName -Name $Name -ErrorAction SilentlyContinue
     $job = New-AzResourceGroupDeployment -Name $Name -ResourceGroupName $resourceGroupName -TemplateFile $TemplateFile `
         -TemplateParameterObject $Parameters -Mode Incremental -AsJob
     $deadline = [DateTime]::UtcNow.AddMinutes($TimeoutMinutes)
@@ -184,6 +214,7 @@ function Invoke-AiPlatformDeployment {
         } catch {
             $deployment = $null
         }
+        if ($deployment -and (Test-AiPlatformSameDeployment $deployment $previous)) { $deployment = $null }
         $state = if ($deployment) { $deployment.ProvisioningState } else { 'NotStarted' }
         if ($state -in @('Succeeded', 'Failed', 'Canceled')) { break }
         if (-not $deployment -and $job.State -in @('Failed', 'Stopped', 'Completed')) {
@@ -281,16 +312,17 @@ $group = Get-AzResourceGroup | Where-Object { $_.ResourceGroupName -eq $names.Re
 if ($group) {
     $null = Update-AzTag -ResourceId $group.ResourceId -Tag @{ $script:AiPlatformEventTag = $eventName; $script:AiPlatformStateTag = 'deploying' } -Operation Merge
 }
+Assert-AiPlatformParticipantsCannotWrite
 Register-AiPlatformProvider
 $gatewayRegions = @(Get-AiPlatformGatewayRegion)
 
 # Platform resources never move: the gateway URL is in every participant connection.
 $candidates = $Regions
 $existingCapacities = @{}
-$placed = if ($group) {
-    @(Get-AzResource -ResourceGroupName $names.ResourceGroupName | Where-Object { $_.Location -and $_.Location -ne 'global' } |
-        Sort-Object { $_.ResourceType -ne 'Microsoft.ApiManagement/aigateways' } | Select-Object -First 1)
-} else { @() }
+$placed = @(if ($group) {
+    Get-AzResource -ResourceGroupName $names.ResourceGroupName | Where-Object { $_.Location -and $_.Location -ne 'global' } |
+        Sort-Object { $_.ResourceType -ne 'Microsoft.ApiManagement/aigateways' } | Select-Object -First 1
+})
 if ($placed.Count -gt 0) {
     $candidates = @(($placed[0].Location -replace '\s', '').ToLowerInvariant())
     foreach ($deployment in Get-AiPlatformArmList "$scope/providers/Microsoft.CognitiveServices/accounts/$($names.FoundryAccountName)/deployments?api-version=$cognitiveApi") {

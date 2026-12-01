@@ -43,7 +43,13 @@ The participant's local models and existing connections are untouched.
 | Participant project identity | None | Models User on aliases, Tools User on tool servers | – |
 | Gateway identity | Foundry User (the only inference caller) | – | Metrics Publisher on the OTLP rule |
 
-Nobody but the platform's provisioner can change anything.
+Nobody but the platform's provisioner can change anything. This holds only when
+participants can't write to the platform's subscription. The global hook therefore
+reports `Unavailable` when a participant holds Owner, Contributor, User Access
+Administrator or RBAC Administrator on that subscription, its management groups, or
+`rg-ai-platform`. In practice that rules out DeploymentType
+`resourcegroup-with-subscriptionowner`. The check sees direct assignments only: roles
+granted through groups, or granted after the global hook ran, go unnoticed.
 
 ## How it is wired
 
