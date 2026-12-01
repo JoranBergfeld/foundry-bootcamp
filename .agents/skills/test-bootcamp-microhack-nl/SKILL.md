@@ -9,7 +9,7 @@ The test case is one question: **does a branch of this repository provision succ
 
 Console: <https://netherlands.microhack.cloud/>
 
-Drive the console with the `browser-use` skill (Copilot Browser). Read button and field labels from the live page rather than assuming them; the console UI changes.
+Drive the console with the `browser-use` skill (Copilot Browser): it is a web console, so browser use is the right tool and computer use (desktop app UI) is not. Read button and field labels from the live page rather than assuming them; the console UI changes.
 
 ## Ground rules
 
@@ -32,9 +32,11 @@ Done when you have the branch name and the full commit SHA on `origin`, and the 
 
 ### 2. Open the console
 
+Check that Copilot Browser is available: the `browser-use` skill is listed and its browser tools (for example `list_browser`) respond. If it is not activated or does not respond, tell the user that Copilot Browser is required for this test, offer to run the `activate` skill (or `doctor` to diagnose a broken install), and wait for their answer. Do not continue with computer use or another workaround.
+
 Open the console URL in an Agent Tab. Hand over for sign-in as described above.
 
-Done when the authenticated console landing page is visible.
+Done when Copilot Browser is confirmed available and the authenticated console landing page is visible.
 
 ### 3. Scan the branch
 
