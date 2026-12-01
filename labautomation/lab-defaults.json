@@ -9,5 +9,6 @@
       }
     }
   },
-  "Quality": "Testing"
+  "Quality": "Testing",
+  "estimatedGlobalDeploymentDailyCostsUsd": 10
 }

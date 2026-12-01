@@ -299,3 +299,15 @@ foreach ($key in $lab5Values.Keys) { $credentialValues[$key] = $lab5Values[$key]
 foreach ($name in $credentialValues.Keys) {
     @{ HackboxCredential = @{ name = $name; value = $credentialValues[$name] } }
 }
+
+# Optional event-level AI platform (ai-platform\README.md). It publishes no credentials, and its failure never fails
+# this lab, which is already complete at this point.
+$aiPlatformHook = Join-Path $PSScriptRoot 'ai-platform\connect-ai-platform.ps1'
+if (Test-Path -LiteralPath $aiPlatformHook -PathType Leaf) {
+    try {
+        $null = & $aiPlatformHook -SubscriptionId $SubscriptionId -ResourceGroupName $ResourceGroupName `
+            -ProjectResourceId $coreDeployment.Outputs.FoundryProjectResourceId
+    } catch {
+        Write-Warning "The optional AI platform was not connected: $($_.Exception.Message)"
+    }
+}

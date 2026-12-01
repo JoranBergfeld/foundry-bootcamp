@@ -156,6 +156,17 @@ The Copilot service also declares the policy in `azure.yaml` under
 `policies[].raiPolicyName`; the CLI does not preserve a JSON-only `rai_config`.
 Provisioning checks the actual policy and both published agent definitions.
 
+## Optional event-level AI platform
+
+`global-event-deploy.ps1` is the MicroHack **global event** hook. It runs once per
+event and deploys an optional AI platform: a central Foundry run by a company
+platform team, published through an Azure AI Gateway (preview), with read-only
+views for every participant. At the end of `deploy-lab.ps1`, each participant's
+`bootcamp` project is connected to the gateway's models and tools. The hook
+never fails the event, and the labs never depend on it. Set
+`BOOTCAMP_SKIP_AI_PLATFORM=true` to switch it off. See
+[`ai-platform/README.md`](ai-platform/README.md).
+
 ## Operator prerequisites
 
 - MicroHack must authenticate its provisioner, set the subscription context and
