@@ -2,14 +2,11 @@
 # subscription with every participant's object ID. It deploys the optional AI platform (ai-platform\README.md).
 # A failing global hook stops the whole event, so this wrapper never throws: on failure it publishes
 # AiPlatformStatus = Unavailable and the bootcamp's own labs run exactly as without it.
+# The param block is MicroHack's exact contract; the Console skips the hook when the signature differs.
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$SubscriptionId,
-
-    # Not mandatory: an empty list must reach the fail-open check below instead of failing parameter binding.
-    [string[]]$PreferredLocation = @(),
-
-    [string[]]$AllowedEntraUserIds = @()
+    [Parameter(Mandatory=$true)] [string]$SubscriptionId,
+    [Parameter(Mandatory=$true)] [string[]]$PreferredLocation = @(),
+    [Parameter(Mandatory=$false)] [string[]]$AllowedEntraUserIds = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -47,6 +44,7 @@ $notes = @{
     AiPlatformGatewayUrl = 'Runtime URL of the gateway. Your bootcamp project calls it with its managed identity; no key.'
     AiPlatformModelsEndpoint = 'OpenAI v1 endpoint of the gateway''s model aliases.'
     AiPlatformModelsConnection = 'Connection in your bootcamp project. Use a gateway model as <connection>/<alias>, for example ai-platform-models/platform-chat.'
+    AiPlatformLearnMcpEndpoint = 'Microsoft Learn MCP, registered centrally in the AI Gateway. In your bootcamp project add it to an agent as MCP tool with connection ai-platform-learn; it exposes learn_microsoft_docs_search and learn_microsoft_docs_fetch.'
 }
 Write-AiPlatformCredential 'AiPlatformStatus' 'Ready' 'The AI platform is ready.'
 foreach ($name in $values.Keys) {

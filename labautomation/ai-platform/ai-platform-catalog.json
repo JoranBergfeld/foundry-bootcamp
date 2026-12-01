@@ -41,6 +41,7 @@
       "description": "Microsoft Learn documentation search and fetch, published through the AI Gateway.",
       "url": "https://learn.microsoft.com/api/mcp",
       "namespace": "learn",
+      "upstreamTools": ["*"],
       "allowList": ["learn_microsoft_docs_search", "learn_microsoft_docs_fetch"],
       "blockList": []
     }
