@@ -76,8 +76,10 @@ Owner only on the participant's own subscription:
 
 Also verify:
 
-- the gateway accepts audience `https://ai.gateway.azure.com` for model and tool
-  connections (`connections` in the catalog);
+- the tool connections accept audience `https://azure-api.net/aigateway`. The
+  model connection shape (audience, `apimResource`, `ProjectManagedIdentity`, plus
+  AI Gateway Models User on the alias) was verified with a live prompt agent;
+  agents reference the model as `<connection-name>/<alias>`;
 - participants see the central project's contents with the Foundry Viewer role;
 - the AI Gateway portal's Monitoring pages show data for participants.
 
