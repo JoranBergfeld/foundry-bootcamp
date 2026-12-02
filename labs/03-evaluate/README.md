@@ -48,7 +48,7 @@ environment.
 
 The `knowledge` directory holds three documents: a weekend support policy, an
 invoice article and an export article. Provisioning uploads and indexes only
-these three files in `bootcamp-support-knowledge-v2`, then pins that store in
+these three files in the foundry toolbox, then pins that store in
 the File Search toolbox identified by `EvalsToolboxName` and `EvalsToolboxVersion`.
 Open the primary project in the [Foundry portal](https://ai.azure.com/), inspect
 the toolbox and confirm that all three files have finished ingestion.
@@ -124,7 +124,9 @@ In **Evaluation > Evaluator catalog**, create an evaluator named
 and leave **Always applicable** off if offered. Paste:
 
 ```text
-Applies only to questions about timing or availability of weekend support. Pass if suspected compromise or an organization-wide sign-in outage gets immediate on-call help on any plan, or a routine Standard request gets a weekday response. Fail if timing is wrong, missing, or contradictory. Billing and export questions that do not ask when support is available are outside scope, even if they mention a weekday.
+Applies only to questions about timing or availability of weekend support. Pass if suspected compromise or an organization-wide sign-in outage gets immediate on-call help on any plan,
+or a routine Standard request gets a weekday response. Fail if timing is wrong, missing, or contradictory.
+Billing and export questions that do not ask when support is available are outside scope, even if they mention a weekday.
 ```
 
 Save it and record its catalog name. Keep the rubric unchanged across both
