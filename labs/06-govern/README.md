@@ -184,7 +184,7 @@ can reach the alias's token limit and return 429. Wait a minute and retry. For
 
 | Control | What to do | What you see |
 |---|---|---|
-| Allow list | Ask *Find a Microsoft Learn code sample that calls the Responses API from Python.* | The agent can only search and read docs, so it answers from a docs page or says it found no sample. The trace shows only docs search and fetch: the gateway never offers Learn's code-sample tool, and a client that calls it gets "Unknown tool". |
+| Allow list | Ask *Find a Microsoft Learn code sample that calls the Responses API from Python.* Compare the trace with the presenter's `tools/list` output from a working gateway. | The trace shows which tools the agent called, if any. The gateway's list shows that only `learn_microsoft_docs_search` and `learn_microsoft_docs_fetch` were offered. |
 | Alias swap | Set **Model** to `ai-platform-models/platform-chat-mini`, select **Save** and ask the step 4 question again. | A similar answer from the low-cost model. Only the alias changed: no new key, connection or tool. |
 | Limits per identity | Read only; don't try to trigger them. | Above an alias's tokens per minute, the gateway returns 429. Above the estimated USD 2 per day on `platform-chat-mini`, it returns `LlmCostQuotaExceeded`. Above 30 Learn calls per minute, it returns 429. |
 
