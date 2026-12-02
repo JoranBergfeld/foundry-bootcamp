@@ -2,13 +2,13 @@
 
 ## 1a. Create the agent
 
-Create a new agent; never edit a provisioned or another participant's agent. If `Shopping-Assistant` already exists, add your own unique suffix and use that name throughout this lab.
+Create a new agent; never edit a provisioned or another participant's agent. If `IT-Support-Assistant` already exists, add your own unique suffix and use that name throughout this lab.
 
 | # | Click / do | Type |
 |---|---|---|
 | 1 | In project **lab1**, go to **Home** | – |
 | 2 | Click **Create an agent** (or **Build → Agents → + New agent**) | – |
-| 3 | **Agent name** | `Shopping-Assistant` |
+| 3 | **Agent name** | `IT-Support-Assistant` |
 | 4 | Click **Create** | – |
 
 ✅ The agent **Playground** opens: settings on the left, chat on the right.
@@ -30,15 +30,15 @@ Create a new agent; never edit a provisioned or another participant's agent. If 
 Hi! What can you help me with?
 ```
 
-👀 It introduces itself as the assistant for **Contoso Sports**.
+👀 It introduces itself as the assistant for the **Contoso IT service desk**.
 
 ⌨️ Type in the chat:
 
 ```
-Do you have black running shoes under 120 euro?
+Which monitors under 350 euro are in stock?
 ```
 
-👀 It says it **doesn't have the product information yet** – it must not invent products. You fix that in Step 2 with a toolbox.
+👀 It says it **doesn't have the hardware catalog yet** – it must not invent items. You fix that in Step 2 with a toolbox.
 
 💡 Switch the chat pane from **Chat** to **YAML** to see the whole agent as text.
 

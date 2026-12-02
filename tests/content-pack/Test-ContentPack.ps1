@@ -81,8 +81,8 @@ foreach ($lab in $labs) {
 
 $requiredParticipantFiles = [ordered]@{
     '01' = @(
-        'labs/01-build-basic/assets/products.md'
-        'labs/01-build-basic/assets/store-policies.md'
+        'labs/01-build-basic/assets/it-catalog.md'
+        'labs/01-build-basic/assets/it-policies.md'
     )
     '02' = @('labs/02-build-advanced/lab.ps1')
     '03' = @(
