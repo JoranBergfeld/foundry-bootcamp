@@ -17,31 +17,72 @@ param existingStorageAccountTags object = {}
 @description('Existing Search SKUs by service name, supplied by the provisioning hook to prevent in-place serverless migrations.')
 param existingSearchServiceSkus object = {}
 
-@description('Names of existing Cognitive Services accounts in the resource group, supplied by the provisioning hook.')
-param existingFoundryAccountNames array
-
 @description('Provision the integrated lab5 project and support-call dependencies. Organizers may explicitly skip it.')
 param enableLab5 bool = true
 
-@description('Provision the lab4 dev and test projects for the hosted-agent release loop. Organizers may explicitly skip it.')
+@description('Provision the lab4 dev and prod projects for the hosted-agent release loop. Organizers may explicitly skip it.')
 param enableLab4 bool = true
 
 @description('Existing Function tags, preserved by the hook when reconciling lab5.')
 param existingFunctionAppTags object = {}
 
 var suffix = uniqueString(resourceGroup().id)
-var existingFoundryNames = map(existingFoundryAccountNames, name => toLower(name))
-var legacyAccountName = 'foundry-${suffix}'
-var namedAccountName = 'foundry-sir-prompts-a-lot-${suffix}'
-var legacySecondaryAccountName = 'foundry-alt-${suffix}'
-var namedSecondaryAccountName = 'foundry-count-tokenstein-${suffix}'
-var accountName = contains(existingFoundryNames, legacyAccountName) && contains(existingFoundryNames, namedAccountName)
-  ? fail('Both primary Foundry account names exist. An organizer must resolve the ambiguity before provisioning.')
-  : contains(existingFoundryNames, legacyAccountName) ? legacyAccountName : namedAccountName
-var secondaryAccountName = contains(existingFoundryNames, legacySecondaryAccountName) && contains(existingFoundryNames, namedSecondaryAccountName)
-  ? fail('Both secondary Foundry account names exist. An organizer must resolve the ambiguity before provisioning.')
-  : contains(existingFoundryNames, legacySecondaryAccountName) ? legacySecondaryAccountName : namedSecondaryAccountName
-var projectName = 'bootcamp'
+var accountName = 'foundry-bootcamp-${suffix}'
+// Per-participant model capacities, sized for labsPerSubscription participants sharing one subscription quota pool.
+var models = loadJsonContent('lab-config.json').modelDeployments
+// One project per lab on the single account. Indexes are fixed: other resources reference projects[i].
+// Connection names are unique per account, not per project, so every per-project connection carries the lab name.
+var labProjects = [
+  {
+    name: 'lab1'
+    enabled: true
+    displayName: 'Lab 1 - Build it (basic)'
+    tracingConnectionName: 'lab1-tracing'
+  }
+  {
+    name: 'lab2'
+    enabled: true
+    displayName: 'Lab 2 - Build it (advanced)'
+    tracingConnectionName: 'lab2-tracing'
+  }
+  {
+    name: 'lab3'
+    enabled: true
+    displayName: 'Lab 3 - Evaluate it'
+    tracingConnectionName: 'lab3-tracing'
+  }
+  {
+    name: 'lab4-dev'
+    enabled: enableLab4
+    displayName: 'Lab 4 - Deploy it (dev)'
+    tracingConnectionName: 'lab4-dev-telemetry'
+  }
+  {
+    name: 'lab4-prod'
+    enabled: enableLab4
+    displayName: 'Lab 4 - Deploy it (prod)'
+    tracingConnectionName: 'lab4-prod-telemetry'
+  }
+  {
+    name: 'lab5'
+    enabled: enableLab5
+    displayName: 'Lab 5 - Integrate it'
+    tracingConnectionName: 'lab5-telemetry'
+  }
+  {
+    name: 'lab6'
+    enabled: true
+    displayName: 'Lab 6 - Govern it'
+    tracingConnectionName: 'lab6-tracing'
+  }
+]
+var lab1 = 0
+var lab2 = 1
+var lab3 = 2
+var lab4Dev = 3
+var lab4Prod = 4
+var lab5 = 5
+var lab6 = 6
 var mcpEnvironmentName = 'mcp-env-${uniqueString(resourceGroup().id)}'
 var mcpAppName = 'mcp-time-${uniqueString(resourceGroup().id)}'
 var searchName = 'srch-${uniqueString(resourceGroup().id)}'
@@ -53,7 +94,6 @@ var storageName = 'st${uniqueString(resourceGroup().id)}'
 var logsName = 'log-${uniqueString(resourceGroup().id)}'
 var insightsName = 'appi-${uniqueString(resourceGroup().id)}'
 var lab5FunctionName = 'lab5-support-calls-${suffix}'
-var lab4Environments = ['dev', 'test']
 // Azure AI User is now displayed as Foundry User; the built-in role ID is unchanged.
 var azureAiUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '53ca6127-db72-4b80-b1b0-d745d6d5456d')
 var monitoringMetricsPublisherRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '3913510d-42f4-4e42-8a64-420c390055eb')
@@ -130,55 +170,55 @@ resource account 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
   ]
 }
 
-resource project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
+// Projects are created one at a time because the provider rejects concurrent updates on the parent account.
+@batchSize(1)
+resource projects 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = [for lab in labProjects: if (lab.enabled) {
   parent: account
-  name: projectName
+  name: lab.name
   location: location
   identity: {
     type: 'SystemAssigned'
   }
   properties: {
-    displayName: 'Sir Prompts-a-Lot'
-    description: 'One participant project shared by all six independent labs.'
+    displayName: lab.displayName
+    description: 'Participant project for ${lab.displayName}. All lab projects share the account model deployments.'
   }
-}
+}]
 
-// Capacity is 10 units per model per participant. Organizers verify current TPM/RPM mappings and quota.
+// Capacities come from lab-config.json; see labautomation/README.md for the TPM/RPM sizing.
 resource chat 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
   parent: account
-  name: 'bootcamp-chat'
+  name: models.chat.name
   sku: {
-    name: 'GlobalStandard'
-    capacity: 10
+    name: models.chat.sku
+    capacity: models.chat.capacity
   }
   properties: {
     model: {
       format: 'OpenAI'
-      name: 'gpt-5.4-mini'
-      version: '2026-03-17'
+      name: models.chat.model
+      version: models.chat.version
     }
     versionUpgradeOption: 'NoAutoUpgrade'
   }
   // The provider can reject concurrent project and model updates on the parent account.
   dependsOn: [
-    project
-    lab5Project
-    lab4Projects
+    projects
   ]
 }
 
 resource embedding 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
   parent: account
-  name: 'bootcamp-embedding'
+  name: models.embedding.name
   sku: {
-    name: 'GlobalStandard'
-    capacity: 10
+    name: models.embedding.sku
+    capacity: models.embedding.capacity
   }
   properties: {
     model: {
       format: 'OpenAI'
-      name: 'text-embedding-3-small'
-      version: '1'
+      name: models.embedding.model
+      version: models.embedding.version
     }
     versionUpgradeOption: 'NoAutoUpgrade'
   }
@@ -189,16 +229,16 @@ resource embedding 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01'
 
 resource judge 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
   parent: account
-  name: 'bootcamp-judge'
+  name: models.judge.name
   sku: {
-    name: 'GlobalStandard'
-    capacity: 10
+    name: models.judge.sku
+    capacity: models.judge.capacity
   }
   properties: {
     model: {
       format: 'OpenAI'
-      name: 'gpt-5.4-nano'
-      version: '2026-03-17'
+      name: models.judge.model
+      version: models.judge.version
     }
     versionUpgradeOption: 'NoAutoUpgrade'
   }
@@ -209,16 +249,16 @@ resource judge 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
 
 resource lab5CopilotChat 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = if (enableLab5) {
   parent: account
-  name: 'bootcamp-chat-test'
+  name: models.lab5CopilotChat.name
   sku: {
-    name: 'GlobalStandard'
-    capacity: 10
+    name: models.lab5CopilotChat.sku
+    capacity: models.lab5CopilotChat.capacity
   }
   properties: {
     model: {
       format: 'OpenAI'
-      name: 'gpt-6.1-terra'
-      version: '2026-10-26'
+      name: models.lab5CopilotChat.model
+      version: models.lab5CopilotChat.version
     }
     versionUpgradeOption: 'NoAutoUpgrade'
   }
@@ -246,68 +286,14 @@ resource participantAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' 
   }
 }]
 
-resource secondaryAccount 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
-  name: secondaryAccountName
-  location: location
-  kind: 'AIServices'
-  sku: {
-    name: 'S0'
-  }
-  identity: {
-    type: 'SystemAssigned'
-  }
-  properties: {
-    allowProjectManagement: true
-    customSubDomainName: secondaryAccountName
-    disableLocalAuth: true
-    publicNetworkAccess: 'Enabled'
-  }
-  dependsOn: [
-    modelEligibilityPolicy
-    approvedModelsPolicy
-  ]
-}
-
-resource secondaryProject 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
-  parent: secondaryAccount
-  name: projectName
-  location: location
-  identity: {
-    type: 'SystemAssigned'
-  }
-  properties: {
-    displayName: 'Count Tokenstein'
-    description: 'Independent Foundry with a smaller chat model, without the shared lab tools.'
-  }
-}
-
-resource secondaryChat 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
-  parent: secondaryAccount
-  name: 'bootcamp-chat-nano'
-  sku: {
-    name: 'GlobalStandard'
-    capacity: 10
-  }
-  properties: {
-    model: {
-      format: 'OpenAI'
-      name: 'gpt-5.4-nano'
-      version: '2026-03-17'
-    }
-    versionUpgradeOption: 'NoAutoUpgrade'
-  }
-  dependsOn: [
-    secondaryProject
-  ]
-}
-
-resource secondaryParticipantAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for participantId in union(participantObjectIds, []): {
-  name: guid(secondaryAccount.id, participantId, azureAiUserRoleId)
-  scope: secondaryAccount
+// Hosted agents and tools run as the project identity and call the account's model deployments.
+resource projectFoundryAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for (lab, i) in labProjects: if (lab.enabled) {
+  name: guid(account.id, projects[i].id, azureAiUserRoleId)
+  scope: account
   properties: {
     roleDefinitionId: azureAiUserRoleId
-    principalId: participantId
-    principalType: 'User'
+    principalId: projects[i]!.identity.principalId
+    principalType: 'ServicePrincipal'
   }
 }]
 
@@ -386,8 +372,9 @@ resource evalsContainer 'Microsoft.Storage/storageAccounts/blobServices/containe
   }
 }
 
+// Lab 3 evaluation assets (dataset, File Search toolbox) live in the lab3 project.
 resource evalsStorageConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-09-01' = {
-  parent: project
+  parent: projects[lab3]
   name: 'bootcamp-evals-storage'
   properties: {
     category: 'AzureStorageAccount'
@@ -404,11 +391,11 @@ resource evalsStorageConnection 'Microsoft.CognitiveServices/accounts/projects/c
 
 // File Search creates backing blobs through the project identity, so read-only access is insufficient.
 resource projectEvalsBlobContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(storage.id, project.id, storageBlobDataContributorRoleId)
+  name: guid(storage.id, projects[lab3].id, storageBlobDataContributorRoleId)
   scope: storage
   properties: {
     roleDefinitionId: storageBlobDataContributorRoleId
-    principalId: project.identity.principalId
+    principalId: projects[lab3]!.identity.principalId
     principalType: 'ServicePrincipal'
   }
 }
@@ -440,9 +427,9 @@ resource insights 'Microsoft.Insights/components@2020-02-02' = {
 
 // The resource provider requires this routing metadata even with project-managed identity.
 // The RP/SDK accept ProjectManagedIdentity, but the published 2025-06-01 Bicep types predate it.
-resource tracingConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-06-01' = {
-  parent: project
-  name: 'bootcamp-tracing'
+resource tracingConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-06-01' = [for (lab, i) in labProjects: if (lab.enabled) {
+  parent: projects[i]
+  name: lab.tracingConnectionName
   properties: {
     category: 'AppInsights'
     target: insights.id
@@ -455,27 +442,27 @@ resource tracingConnection 'Microsoft.CognitiveServices/accounts/projects/connec
       ApplicationInsightsConnectionString: insights.properties.ConnectionString
     }
   }
-}
+}]
 
-resource projectTraceIngestion 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(insights.id, project.id, monitoringMetricsPublisherRoleId)
+resource projectTraceIngestion 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for (lab, i) in labProjects: if (lab.enabled) {
+  name: guid(insights.id, projects[i].id, monitoringMetricsPublisherRoleId)
   scope: insights
   properties: {
     roleDefinitionId: monitoringMetricsPublisherRoleId
-    principalId: project.identity.principalId
+    principalId: projects[i]!.identity.principalId
     principalType: 'ServicePrincipal'
   }
-}
+}]
 
-resource projectTraceReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(insights.id, project.id, monitoringReaderRoleId)
+resource projectTraceReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for (lab, i) in labProjects: if (lab.enabled) {
+  name: guid(insights.id, projects[i].id, monitoringReaderRoleId)
   scope: insights
   properties: {
     roleDefinitionId: monitoringReaderRoleId
-    principalId: project.identity.principalId
+    principalId: projects[i]!.identity.principalId
     principalType: 'ServicePrincipal'
   }
-}
+}]
 
 // Participants build and query indexes and upload lab data with their own Entra identity.
 resource participantSearchService 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for participantId in union(participantObjectIds, []): {
@@ -557,25 +544,26 @@ resource accountSearchData 'Microsoft.Authorization/roleAssignments@2022-04-01' 
   }
 }
 
-resource projectSearchService 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(search.id, project.id, searchServiceContributorRoleId)
+// Labs 1, 2 and 5 query and build Search indexes and knowledge bases through the project identity.
+resource projectSearchService 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for i in [lab1, lab2, lab5]: if (labProjects[i].enabled) {
+  name: guid(search.id, projects[i].id, searchServiceContributorRoleId)
   scope: search
   properties: {
     roleDefinitionId: searchServiceContributorRoleId
-    principalId: project.identity.principalId
+    principalId: projects[i]!.identity.principalId
     principalType: 'ServicePrincipal'
   }
-}
+}]
 
-resource projectSearchData 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(search.id, project.id, searchIndexDataContributorRoleId)
+resource projectSearchData 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for i in [lab1, lab2, lab5]: if (labProjects[i].enabled) {
+  name: guid(search.id, projects[i].id, searchIndexDataContributorRoleId)
   scope: search
   properties: {
     roleDefinitionId: searchIndexDataContributorRoleId
-    principalId: project.identity.principalId
+    principalId: projects[i]!.identity.principalId
     principalType: 'ServicePrincipal'
   }
-}
+}]
 
 // Search indexers (#17) read the baseline container as the Search identity.
 resource searchBlobReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
@@ -588,9 +576,9 @@ resource searchBlobReader 'Microsoft.Authorization/roleAssignments@2022-04-01' =
   }
 }
 
-resource searchConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-06-01' = {
-  parent: project
-  name: 'bootcamp-search'
+resource searchConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-06-01' = [for i in [lab1, lab2]: {
+  parent: projects[i]
+  name: '${labProjects[i].name}-search'
   properties: {
     category: 'CognitiveSearch'
     target: 'https://${search.name}.search.windows.net'
@@ -602,7 +590,7 @@ resource searchConnection 'Microsoft.CognitiveServices/accounts/projects/connect
       ResourceId: search.id
     }
   }
-}
+}]
 
 resource mcpEnvironment 'Microsoft.App/managedEnvironments@2025-01-01' = {
   name: mcpEnvironmentName
@@ -719,8 +707,9 @@ resource mcpApp 'Microsoft.App/containerApps@2025-01-01' = {
   }
 }
 
+// Lab 1 adds this date-time tool to its agent.
 resource mcpConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-09-01' = {
-  parent: project
+  parent: projects[lab1]
   name: 'bootcamp-date-time'
   properties: {
     category: 'RemoteTool'
@@ -731,18 +720,6 @@ resource mcpConnection 'Microsoft.CognitiveServices/accounts/projects/connection
       type: 'generic_mcp'
     }
   }
-}
-
-resource lab5Project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = if (enableLab5) {
-  parent: account
-  name: 'lab5'
-  location: location
-  identity: { type: 'SystemAssigned' }
-  properties: {
-    displayName: 'Lab 5 - Integrate it'
-    description: 'Support agents with grounded knowledge and approval-protected support-call MCP tools.'
-  }
-  dependsOn: [project]
 }
 
 resource lab5Guardrail 'Microsoft.CognitiveServices/accounts/raiPolicies@2026-09-01' = if (enableLab5) {
@@ -764,7 +741,7 @@ resource lab5Guardrail 'Microsoft.CognitiveServices/accounts/raiPolicies@2026-09
 }
 
 resource lab5DateTimeConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-10-01-preview' = if (enableLab5) {
-  parent: lab5Project
+  parent: projects[lab5]
   name: 'lab5-bootcamp-date-time'
   properties: {
     category: 'RemoteTool'
@@ -889,38 +866,15 @@ resource lab5FunctionTelemetryAccess 'Microsoft.Authorization/roleAssignments@20
   }
 }
 
-resource lab5ProjectFoundryAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableLab5) {
-  name: guid(account.id, lab5Project.id, azureAiUserRoleId)
-  scope: account
-  properties: {
-    roleDefinitionId: azureAiUserRoleId
-    principalId: lab5Project.identity.principalId
-    principalType: 'ServicePrincipal'
-  }
-}
-
 resource lab5ProjectSkillBlobAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableLab5) {
-  name: guid(storage.id, lab5Project.id, storageBlobDataContributorRoleId)
+  name: guid(storage.id, projects[lab5].id, storageBlobDataContributorRoleId)
   scope: storage
   properties: {
     roleDefinitionId: storageBlobDataContributorRoleId
-    principalId: lab5Project.identity.principalId
+    principalId: projects[lab5]!.identity.principalId
     principalType: 'ServicePrincipal'
   }
 }
-
-resource lab5ProjectSearchAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for role in [
-  searchServiceContributorRoleId
-  searchIndexDataContributorRoleId
-]: if (enableLab5) {
-  name: guid(search.id, lab5Project.id, role)
-  scope: search
-  properties: {
-    roleDefinitionId: role
-    principalId: lab5Project.identity.principalId
-    principalType: 'ServicePrincipal'
-  }
-}]
 
 resource lab5SearchModelAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableLab5) {
   name: guid(account.id, search.id, '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd')
@@ -942,108 +896,8 @@ resource lab5ProvisionerSearchData 'Microsoft.Authorization/roleAssignments@2022
   }
 }
 
-resource lab5ProjectTelemetryAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableLab5) {
-  name: guid(insights.id, lab5Project.id, monitoringMetricsPublisherRoleId)
-  scope: insights
-  properties: {
-    roleDefinitionId: monitoringMetricsPublisherRoleId
-    principalId: lab5Project.identity.principalId
-    principalType: 'ServicePrincipal'
-  }
-}
-
-resource lab5ProjectTraceReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableLab5) {
-  name: guid(insights.id, lab5Project.id, monitoringReaderRoleId)
-  scope: insights
-  properties: {
-    roleDefinitionId: monitoringReaderRoleId
-    principalId: lab5Project.identity.principalId
-    principalType: 'ServicePrincipal'
-  }
-}
-
-resource lab5Telemetry 'Microsoft.CognitiveServices/accounts/projects/connections@2025-10-01-preview' = if (enableLab5) {
-  parent: lab5Project
-  name: 'lab5-telemetry'
-  properties: {
-    category: 'AppInsights'
-    authType: 'ProjectManagedIdentity'
-    audience: 'https://monitor.azure.com/'
-    target: insights.id
-    isSharedToAll: true
-    metadata: {
-      ApiType: 'Azure'
-      ResourceId: insights.id
-      ApplicationInsightsConnectionString: insights.properties.ConnectionString
-    }
-  }
-}
-
-// Lab 4 release loop: separate dev and test projects that share the account's bootcamp-chat deployment.
-// Projects are created one at a time because the provider rejects concurrent updates on the parent account.
-@batchSize(1)
-resource lab4Projects 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = [for environment in lab4Environments: if (enableLab4) {
-  parent: account
-  name: 'lab4-${environment}'
-  location: location
-  identity: { type: 'SystemAssigned' }
-  properties: {
-    displayName: 'Lab 4 - Deploy it (${environment})'
-    description: 'Hosted-agent ${environment} environment for the deploy, validate, promote and roll back release loop.'
-  }
-  dependsOn: [project, lab5Project]
-}]
-
-// The hosted agent runs as the project identity and calls the shared chat deployment on the account.
-resource lab4ProjectFoundryAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for (environment, i) in lab4Environments: if (enableLab4) {
-  name: guid(account.id, lab4Projects[i].id, azureAiUserRoleId)
-  scope: account
-  properties: {
-    roleDefinitionId: azureAiUserRoleId
-    principalId: lab4Projects[i].identity.principalId
-    principalType: 'ServicePrincipal'
-  }
-}]
-
-resource lab4ProjectTelemetryAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for (environment, i) in lab4Environments: if (enableLab4) {
-  name: guid(insights.id, lab4Projects[i].id, monitoringMetricsPublisherRoleId)
-  scope: insights
-  properties: {
-    roleDefinitionId: monitoringMetricsPublisherRoleId
-    principalId: lab4Projects[i].identity.principalId
-    principalType: 'ServicePrincipal'
-  }
-}]
-
-resource lab4ProjectTraceReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for (environment, i) in lab4Environments: if (enableLab4) {
-  name: guid(insights.id, lab4Projects[i].id, monitoringReaderRoleId)
-  scope: insights
-  properties: {
-    roleDefinitionId: monitoringReaderRoleId
-    principalId: lab4Projects[i].identity.principalId
-    principalType: 'ServicePrincipal'
-  }
-}]
-
-resource lab4Telemetry 'Microsoft.CognitiveServices/accounts/projects/connections@2025-10-01-preview' = [for (environment, i) in lab4Environments: if (enableLab4) {
-  parent: lab4Projects[i]
-  name: 'lab4-${environment}-telemetry'
-  properties: {
-    category: 'AppInsights'
-    authType: 'ProjectManagedIdentity'
-    audience: 'https://monitor.azure.com/'
-    target: insights.id
-    isSharedToAll: true
-    metadata: {
-      ApiType: 'Azure'
-      ResourceId: insights.id
-      ApplicationInsightsConnectionString: insights.properties.ConnectionString
-    }
-  }
-}]
-
 resource lab5KnowledgeConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-10-01-preview' = if (enableLab5) {
-  parent: lab5Project
+  parent: projects[lab5]
   name: 'lab5-support-knowledge'
   properties: {
     category: 'RemoteTool'
@@ -1055,27 +909,33 @@ resource lab5KnowledgeConnection 'Microsoft.CognitiveServices/accounts/projects/
   }
 }
 
-output Lab5ProjectEndpoint string = enableLab5 ? uri(account.properties.endpoints['AI Foundry API'], 'api/projects/lab5') : ''
-output Lab5ProjectResourceId string = enableLab5 ? lab5Project!.id : ''
+var foundryApi = account.properties.endpoints['AI Foundry API']
+
+output Lab1ProjectEndpoint string = uri(foundryApi, 'api/projects/${projects[lab1].name}')
+output Lab1ProjectResourceId string = projects[lab1].id
+output Lab2ProjectEndpoint string = uri(foundryApi, 'api/projects/${projects[lab2].name}')
+output Lab2ProjectResourceId string = projects[lab2].id
+output Lab3ProjectEndpoint string = uri(foundryApi, 'api/projects/${projects[lab3].name}')
+output Lab3ProjectResourceId string = projects[lab3].id
+output Lab4DevProjectEndpoint string = enableLab4 ? uri(foundryApi, 'api/projects/${labProjects[lab4Dev].name}') : ''
+output Lab4DevProjectResourceId string = enableLab4 ? projects[lab4Dev].id : ''
+output Lab4ProdProjectEndpoint string = enableLab4 ? uri(foundryApi, 'api/projects/${labProjects[lab4Prod].name}') : ''
+output Lab4ProdProjectResourceId string = enableLab4 ? projects[lab4Prod].id : ''
+output Lab5ProjectEndpoint string = enableLab5 ? uri(foundryApi, 'api/projects/${labProjects[lab5].name}') : ''
+output Lab5ProjectResourceId string = enableLab5 ? projects[lab5].id : ''
 output Lab5CopilotChatDeploymentName string = enableLab5 ? lab5CopilotChat!.name : ''
 output Lab5FunctionAppName string = enableLab5 ? lab5Function!.name : ''
 output Lab5FunctionAppResourceId string = enableLab5 ? lab5Function!.id : ''
 output Lab5CallsMcpEndpoint string = enableLab5 ? 'https://${lab5Function!.properties.defaultHostName}/runtime/webhooks/mcp' : ''
 output Lab5KnowledgeMcpEndpoint string = enableLab5 ? lab5KnowledgeConnection!.properties.target : ''
 output Lab5GuardrailResourceId string = enableLab5 ? lab5Guardrail!.id : ''
-output Lab4DevProjectEndpoint string = enableLab4 ? uri(account.properties.endpoints['AI Foundry API'], 'api/projects/lab4-dev') : ''
-output Lab4DevProjectResourceId string = enableLab4 ? lab4Projects[0].id : ''
-output Lab4TestProjectEndpoint string = enableLab4 ? uri(account.properties.endpoints['AI Foundry API'], 'api/projects/lab4-test') : ''
-output Lab4TestProjectResourceId string = enableLab4 ? lab4Projects[1].id : ''
+output Lab6ProjectEndpoint string = uri(foundryApi, 'api/projects/${projects[lab6].name}')
+output Lab6ProjectResourceId string = projects[lab6].id
 output FoundryAccountName string = account.name
 output StorageAccountResourceId string = storage.id
-output FoundryProjectEndpoint string = uri(account.properties.endpoints['AI Foundry API'], 'api/projects/${project.name}')
 output ChatDeploymentName string = chat.name
 output JudgeDeploymentName string = judge.name
-output FoundryProjectResourceId string = project.id
 output EmbeddingDeploymentName string = embedding.name
-output SecondaryFoundryProjectEndpoint string = uri(secondaryAccount.properties.endpoints['AI Foundry API'], 'api/projects/${secondaryProject.name}')
-output SecondaryChatDeploymentName string = secondaryChat.name
 output McpServerUrl string = mcpConnection.properties.target
 output McpConnectionName string = mcpConnection.name
 output SearchEndpoint string = 'https://${search.name}.search.windows.net'

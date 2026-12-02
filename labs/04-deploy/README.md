@@ -1,17 +1,17 @@
 # Lab 04: Deploy it
 
 An IT support policy assistant runs as a Foundry hosted agent in two
-environments, **dev** and **test**. Version 1 (`baseline-release`) is already
+environments, **dev** and **prod**. Version 1 (`baseline-release`) is already
 serving traffic in both. You ship a candidate version, prove it works before
 users see it, switch traffic to it, roll back without rebuilding, promote the
-same release to test and watch live logs.
+same release to prod and watch live logs.
 
 ## Prerequisites
 
 - Your organizer-provided participant environment. No other lab is required.
 - The dashboard values `Lab4DevProjectEndpoint`, `Lab4DevProjectResourceId`,
-  `Lab4DevAgentName`, `Lab4DevBaselineVersion`, `Lab4TestProjectEndpoint`,
-  `Lab4TestProjectResourceId`, `Lab4TestAgentName`, `Lab4TestBaselineVersion`
+  `Lab4DevAgentName`, `Lab4DevBaselineVersion`, `Lab4ProdProjectEndpoint`,
+  `Lab4ProdProjectResourceId`, `Lab4ProdAgentName`, `Lab4ProdBaselineVersion`
   and `ChatDeploymentName`.
 - PowerShell 7, Azure CLI, Azure Developer CLI (`azd`) 1.38 or later with the
   Foundry agents extension (`azd extension install azure.ai.agents`), a browser
@@ -35,9 +35,9 @@ event environment.
 
 | Already deployed by provisioning | You deploy and operate during the lab |
 |---|---|
-| Foundry projects `lab4-dev` and `lab4-test`, sharing the account's chat deployment | The local azd environments `deploy-it-dev` and `deploy-it-test` |
-| Application Insights tracing connection and the projects' role assignments | A candidate version (`candidate-release`) in dev, then in test |
-| Hosted agents `Lab4DevAgentName` and `Lab4TestAgentName` at their baseline version (`baseline-release`) | Simple evals against the candidate and the routed endpoint |
+| Foundry projects `lab4-dev` and `lab4-prod`, sharing the account's chat deployment | The local azd environments `deploy-it-dev` and `deploy-it-prod` |
+| Application Insights tracing connection and the projects' role assignments | A candidate version (`candidate-release`) in dev, then in prod |
+| Hosted agents `Lab4DevAgentName` and `Lab4ProdAgentName` at their baseline version (`baseline-release`) | Simple evals against the candidate and the routed endpoint |
 | | Activating the candidate, rolling back to the baseline and monitoring logs |
 
 ## Follow-along (40-45 minutes)
@@ -116,23 +116,23 @@ whose evals fail.
    repeat the fresh invocation. It names `baseline-release` again. Rollback
    only changes routing; nothing is rebuilt or redeployed.
 
-### 5. Promote to test (10 minutes)
+### 5. Promote to prod (10 minutes)
 
-Repeat the same controls in test:
+Repeat the same controls in prod:
 
 ```powershell
-./lab.ps1 -Action Configure -Environment test `
-    -ProjectEndpoint '<Lab4TestProjectEndpoint>' -ProjectResourceId '<Lab4TestProjectResourceId>' `
-    -ModelDeploymentName '<ChatDeploymentName>' -AgentName '<Lab4TestAgentName>'
-./lab.ps1 -Action Preflight -Environment test
+./lab.ps1 -Action Configure -Environment prod `
+    -ProjectEndpoint '<Lab4ProdProjectEndpoint>' -ProjectResourceId '<Lab4ProdProjectResourceId>' `
+    -ModelDeploymentName '<ChatDeploymentName>' -AgentName '<Lab4ProdAgentName>'
+./lab.ps1 -Action Preflight -Environment prod
 azd deploy demo-agent --no-prompt
-azd ai agent show '<Lab4TestAgentName>'
-./lab.ps1 -Action Evals -Environment test -Version N
+azd ai agent show '<Lab4ProdAgentName>'
+./lab.ps1 -Action Evals -Environment prod -Version N
 ```
 
-Record `Lab4TestBaselineVersion` as the test rollback target, activate the
-test candidate in the `lab4-test` project, then run
-`./lab.ps1 -Action Evals -Environment test` against the routed endpoint. If
+Record `Lab4ProdBaselineVersion` as the prod rollback target, activate the
+prod candidate in the `lab4-prod` project, then run
+`./lab.ps1 -Action Evals -Environment prod` against the routed endpoint. If
 a routed eval fails, roll back.
 
 ### 6. Monitor (5 minutes)
@@ -149,7 +149,7 @@ the log stream.
 
 ## Checkpoints
 
-- Preflight passes for both `deploy-it-dev` and `deploy-it-test`.
+- Preflight passes for both `deploy-it-dev` and `deploy-it-prod`.
 - You recorded each environment's baseline version before deploying.
 - The candidate answers `candidate-release` through `--version N` while the
   routed endpoint still answers `baseline-release`.
@@ -185,7 +185,7 @@ at commit `9f1a2f231b1e580f21721307e54c9ee3f3d801d0`. The release loop, the
 agent, its `azure.yaml`, the simple evals and the troubleshooting guidance
 are retained. Changes:
 
-- Provisioning creates the dev and test projects and deploys the baseline
+- Provisioning creates the dev and prod projects and deploys the baseline
   version of each agent, so participants start from a routed, known-good
   release.
 - The Azure AI Search grounding configuration is removed; the agent states

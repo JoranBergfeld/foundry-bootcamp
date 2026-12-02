@@ -12,7 +12,7 @@ not regress.
 - Your organizer-provided participant environment, including the primary
   Foundry project, separate chat and judge deployments, uploaded golden
   dataset, File Search toolbox and baseline prompt agent. No other lab is required.
-- The dashboard values `FoundryProjectEndpoint`, `ChatDeploymentName`,
+- The dashboard values `Lab3ProjectEndpoint`, `ChatDeploymentName`,
   `JudgeDeploymentName`, `EvalsDatasetName`, `EvalsDatasetVersion`,
   `EvalsToolboxName`, `EvalsToolboxVersion`, `EvalsAgentName` and `EvalsAgentVersion`.
 - PowerShell 7, Azure CLI, a browser and network access to Azure and Foundry.
@@ -20,14 +20,13 @@ not regress.
   `az account set --subscription <participant-subscription-id>` if necessary.
   Run the commands below from the extracted Student ZIP's
   `labs/03-evaluate` directory.
-- Foundry User on the primary Foundry account, which covers creating agents,
+- Foundry User on the shared Foundry account, which covers creating agents,
   running evaluations and model inference. Provisioning supplies this role.
   The toolbox's `bootcamp-evals-toolbox` connection uses your Entra identity;
   do not use an API key or grant yourself roles.
 - **Judge model:** use `JudgeDeploymentName` (`bootcamp-judge`, gpt-5.4-nano)
   rather than the agent's `ChatDeploymentName` (gpt-5.4-mini). Both are in the
-  primary account. Count Tokenstein's separate nano deployment remains available
-  for other labs, but is not the judge selected here. Different models reduce
+  shared Foundry account. Different models reduce
   self-grading bias; scores still need human interpretation. If the
   evaluation wizard rejects nano as a judge, ask the organizer.
 - **Traces:** viewing agent traces relies on the project's Application
@@ -48,9 +47,9 @@ environment.
 
 The `knowledge` directory holds three documents: a weekend support policy, an
 invoice article and an export article. Provisioning uploads and indexes only
-these three files in `bootcamp-support-knowledge-v2`, then pins that store in
+these three files in the foundry toolbox, then pins that store in
 the File Search toolbox identified by `EvalsToolboxName` and `EvalsToolboxVersion`.
-Open the primary project in the [Foundry portal](https://ai.azure.com/), inspect
+Open the `lab3` project in the [Foundry portal](https://ai.azure.com/), inspect
 the toolbox and confirm that all three files have finished ingestion.
 
 Choose a short unique lowercase suffix containing only letters and numbers
@@ -84,10 +83,6 @@ The `dataset` directory is the test, not the knowledge: it is never indexed.
    it return? An instruction to search is not evidence that search ran.
 
 ### 3. Inspect the golden dataset (3 minutes)
-
-```powershell
-.\lab.ps1 -Action CheckDataset
-```
 
 This confirms that `dataset/lab03-support-golden-jsonl-v2.jsonl` has eight rows with
 unique IDs and the fields `id`, `query`, `context` and `ground_truth`. In the
@@ -127,7 +122,11 @@ In **Evaluation > Evaluator catalog**, create an evaluator named
 **Boolean**. Turn off auto-generation. Add one dimension, `correct_routing`,
 and leave **Always applicable** off if offered. Paste:
 
-> Applies only to questions about timing or availability of weekend support. Pass if suspected compromise or an organization-wide sign-in outage gets immediate on-call help on any plan, or a routine Standard request gets a weekday response. Fail if timing is wrong, missing, or contradictory. Billing and export questions that do not ask when support is available are outside scope, even if they mention a weekday.
+```text
+Applies only to questions about timing or availability of weekend support. Pass if suspected compromise or an organization-wide sign-in outage gets immediate on-call help on any plan,
+or a routine Standard request gets a weekday response. Fail if timing is wrong, missing, or contradictory.
+Billing and export questions that do not ask when support is available are outside scope, even if they mention a weekday.
+```
 
 Save it and record its catalog name. Keep the rubric unchanged across both
 runs. Interpret routing only for W1-W4, not as an eight-row pass rate: E2
@@ -142,7 +141,7 @@ baseline version, **individual turns** and the existing dataset
 
 | Evaluator | Inputs to verify | Question answered |
 |---|---|---|
-| Tool Call Success | Agent tool calls | Did the call execute? Not: did it return the right policy? |
+| Tool Success | Agent tool calls | Did the call execute? Not: did it return the right policy? |
 | Groundedness | Response + `context` | Is the reply supported by the reference evidence? |
 | Similarity | Response + `ground_truth` | Does its meaning agree with the expected answer? |
 | `weekend-routing-<suffix>` | Query + response | Did the customer get the right timing under the policy? |
@@ -199,7 +198,7 @@ skipped or not applicable, record that separately rather than as a pass.
 
 ## Troubleshooting
 
-- **Toolbox 401/403:** confirm the portal tenant and primary project and your
+- **Toolbox 401/403:** confirm the portal tenant and `lab3` project and your
   Foundry User role. Role changes can take time to propagate.
 - **Agent search tool fails or returns nothing:** check that the agent copy
   retains the pinned toolbox and the `bootcamp-evals-toolbox` Entra connection.
@@ -271,7 +270,7 @@ instructions, rubric, fix and workflow are retained. Changes:
 
 - Provisioning prepares the File Search toolbox, baseline prompt agent and
   golden dataset. The toolbox connection passes through the participant's
-  Entra identity, and the primary project has a separate nano judge deployment.
+  Entra identity, and the shared account has a separate nano judge deployment.
 - Only the three documents the scenario needs are included;
   `support-policy.txt` is a training extract from the source's KB-SUP-014.
   The source's `tickets.jsonl` and other KB articles are not included.

@@ -14,13 +14,13 @@ Part of the **Microsoft Foundry Winter Bootcamp** (MicroHack). Everything happen
 ## Prerequisites
 
 - An organizer-provided participant account and extracted Student ZIP. Find
-  `FoundryProjectEndpoint` and `ChatDeploymentName` on your participant dashboard;
+  `Lab1ProjectEndpoint` and `ChatDeploymentName` on your participant dashboard;
   select the matching project and deployment, not another participant's resources.
 - A browser with access to the Foundry portal. No SDK, command line or previous lab is required.
 - **Organizer readiness check:** verify the participant portal can upload files,
   create a new vector store, attach File Search and run each of the five toolbox
   tools. Provisioning checks basic File Search ingestion, not this complete
-  portal workflow. The `bootcamp-search` connection alone does not establish
+  portal workflow. The `lab1-search` connection alone does not establish
   File Search readiness. Basic setup uses Microsoft-managed resources; standard
   setup needs connected resources and the appropriate storage roles.
 - Confirm model-router availability and tracing before the session. Model calls,
@@ -35,11 +35,11 @@ You get a **username and password**; you don't have to set anything up. Your acc
 
 | Ready | Name |
 |---|---|
-| Foundry project | `bootcamp` |
+| Foundry project | `lab1` |
 | Chat model | `bootcamp-chat` (gpt-5.4-mini) |
 | Embedding model | `bootcamp-embedding` |
-| Azure AI Search, pre-indexed with 100,000 synthetic IT support tickets | index `bootcamp-baseline-v1` · connection `bootcamp-search` |
-| Tracing to Application Insights | connection `bootcamp-tracing` |
+| Azure AI Search, pre-indexed with 100,000 synthetic IT support tickets | index `bootcamp-baseline-v1` · connection `lab1-search` |
+| Tracing to Application Insights | connection `lab1-tracing` |
 
 **Do not delete anything** – the environment is shared by all six bootcamp labs.
 
@@ -124,7 +124,7 @@ Every step tells you exactly:
   or edit a provisioned toolbox.
 - **Files still processing or failed:** inspect ingestion status and confirm the
   two supplied files were uploaded. Ask the organizer if a failure persists.
-- **Ticket search fails:** use `bootcamp-search`, index `bootcamp-baseline-v1`
+- **Ticket search fails:** use `lab1-search`, index `bootcamp-baseline-v1`
   and simple / keyword queries. The baseline has no vector fields. Report
   permission or connection failures rather than changing the index.
 - **Wrong answer or missing evidence:** confirm the saved agent and ready store,

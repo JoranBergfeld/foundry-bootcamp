@@ -1,7 +1,7 @@
 BeforeAll {
     $script:Automation = Join-Path $PSScriptRoot '..\..\labautomation'
     $script:Platform = Join-Path $script:Automation 'ai-platform'
-    $script:ProjectId = '/subscriptions/participant-sub/resourceGroups/lab-rg/providers/Microsoft.CognitiveServices/accounts/foundry-x/projects/bootcamp'
+    $script:ProjectId = '/subscriptions/participant-sub/resourceGroups/lab-rg/providers/Microsoft.CognitiveServices/accounts/foundry-x/projects/lab6'
 
     function Get-AzContext {}
     function Invoke-AzRestMethod { param($Method, $Path, $Payload) }
@@ -265,19 +265,19 @@ Describe 'Participant hook' {
                 } } }
             } -ParameterFilter { $Path -like '*/deployments/ai-platform?*' }
             Mock Invoke-AzRestMethod { New-ArmResponse 200 @{ identity = @{ principalId = 'project-mi' } } } -ParameterFilter {
-                $Method -eq 'GET' -and $Path -like '*/accounts/foundry-x/projects/bootcamp?api-version=*'
+                $Method -eq 'GET' -and $Path -like '*/accounts/foundry-x/projects/lab6?api-version=*'
             }
             Mock New-AzResourceGroupDeployment { [pscustomobject]@{ ProvisioningState = 'Succeeded' } } -ParameterFilter {
                 $Name -eq 'ai-platform-connections'
             }
         }
 
-        It 'connects the primary project in its own resource group and grants its identity gateway access' {
+        It 'connects the lab6 project in its own resource group and grants its identity gateway access' {
             Mock New-AzResourceGroupDeployment { [pscustomobject]@{ ProvisioningState = 'Succeeded' } } -ParameterFilter { $Name -eq 'ai-platform-access' }
             & $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId 3>$null
             Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
                 $Name -eq 'ai-platform-connections' -and $ResourceGroupName -eq 'lab-rg' -and
-                $TemplateParameterObject.accountName -eq 'foundry-x' -and $TemplateParameterObject.projectName -eq 'bootcamp' -and
+                $TemplateParameterObject.accountName -eq 'foundry-x' -and $TemplateParameterObject.projectName -eq 'lab6' -and
                 $TemplateParameterObject.gatewayUrl -eq 'https://gw.example' -and $TemplateParameterObject.includeUserTokenTools
             }
             Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {

@@ -19,7 +19,7 @@ platform team's view of usage.
 | **You will see** | Aliases, an allow list, limits per identity, Azure Policy and usage |
 
 ```text
-learn-helper (your agent, in your bootcamp project)
+learn-helper (your agent, in your lab6 project)
   │  model ai-platform-models/platform-chat · tool ai-platform-learn
   │  signs in as your project's managed identity; no keys
   ▼
@@ -35,7 +35,7 @@ AI Gateway AiPlatformGatewayName (run by the platform team)
 - Your organizer-provided participant environment and the extracted Student
   ZIP. No other lab is required.
 - From your participant dashboard: `ResourceGroupName`,
-  `FoundryProjectEndpoint` and `ChatDeploymentName`, and these shared event
+  `Lab6ProjectEndpoint` and `ChatDeploymentName`, and these shared event
   values:
 
   | Value | What it is |
@@ -56,8 +56,9 @@ AI Gateway AiPlatformGatewayName (run by the platform team)
   - the [AI Gateway portal](https://ai.gateway.azure.com);
   - the [Azure portal](https://portal.azure.com).
 - Provisioning gives you read-only access to the platform and keyless
-  connections in your `bootcamp` project. Do not grant yourself other roles,
-  create keys or delete anything you didn't create.
+  connections in your `lab6` project, the only one of your lab projects that is
+  connected to the platform. Do not grant yourself other roles, create keys or
+  delete anything you didn't create.
 - **Costs:** AI credits are provided. Calls through the gateway use the event's
   central models and count toward the limits you'll see.
 
@@ -72,7 +73,7 @@ the event environment.
 |---|---|
 | The platform team's AI Gateway with aliases `platform-chat` and `platform-chat-mini` and tool server `learn` | Tour the gateway read-only |
 | The central Foundry `AiPlatformFoundryName` and its project `platform` | Look at the platform team's catalogue |
-| Connections `ai-platform-models` and `ai-platform-learn` in your `bootcamp` project, plus the experimental `ai-platform-learn-user` | Build the agent `learn-helper` on the first two |
+| Connections `ai-platform-models` and `ai-platform-learn` in your `lab6` project, plus the experimental `ai-platform-learn-user` | Build the agent `learn-helper` on the first two |
 | Gateway access for your project's managed identity | Try the allow list, an alias swap and the limits |
 | Two Azure Policy assignments on your resource group | Check them and their compliance |
 | Gateway telemetry | Check usage and estimated cost |
@@ -129,9 +130,9 @@ won't answer here. If the project doesn't open for you, the presenter shows it.
 
 ### 3. Open your project's connections (3 minutes)
 
-Switch to your own `bootcamp` project, in the Foundry account named in your
-`FoundryProjectEndpoint`. Open **Connections** in the project details, or
-**Models → Connections**:
+Switch to your own project **lab6** (**Lab 6 - Govern it**), in the account
+matching your `Lab6ProjectEndpoint`. Open **Connections** in the project
+details, or **Models → Connections**:
 
 | Connection | Signs in as | Gives you |
 |---|---|---|
@@ -149,7 +150,7 @@ so this lab doesn't use it.
 
 ### 4. Build an agent on the governed model and tool (10 minutes)
 
-1. In `bootcamp`, select **Build → Agents → + New agent** (or **Create an
+1. In `lab6`, select **Build → Agents → + New agent** (or **Create an
    agent**) and name it `learn-helper`. If that name is taken, add your own
    suffix.
 2. **Model**: select `platform-chat` from the connection `ai-platform-models`
@@ -264,7 +265,7 @@ The split matches the two parts of the
   gateway.
 - You saw `gpt-5.4` and `gpt-5-mini` in the `platform` project, or the
   presenter showed them.
-- Your `bootcamp` project has the three `ai-platform-*` connections, none with
+- Your `lab6` project has the three `ai-platform-*` connections, none with
   a key.
 - `learn-helper` answered on `ai-platform-models/platform-chat` with
   learn.microsoft.com citations, and its trace shows
@@ -286,7 +287,7 @@ The split matches the two parts of the
 - **The gateway or the `platform` project isn't listed**: sign in with your
   MicroHack account only, and check the directory and subscription filters.
   The platform lives in subscription `AiPlatformSubscriptionId`.
-- **The `ai-platform-*` connections are missing from `bootcamp`**: provisioning
+- **The `ai-platform-*` connections are missing from `lab6`**: provisioning
   couldn't connect your project. Tell the organizer and follow the presenter.
 - **`platform-chat` isn't in the model picker**: check that
   `ai-platform-models` is listed under **Connections**, then reload the agent.
@@ -335,7 +336,7 @@ read-only gateway tour, the controls table, the monitoring step and the
 troubleshooting approach are retained. Changes:
 
 - The lab uses the event's AI platform (`labautomation/ai-platform`) instead of
-  a separate governance hub, and the participant's `bootcamp` project instead
+  a separate governance hub, and the participant's `lab6` project instead
   of dev and prod projects.
 - The governed tool is Microsoft Learn instead of the synthetic support cases
   MCP servers, so the promotion, contact-lookup and guardrail steps are

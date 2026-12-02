@@ -18,7 +18,7 @@ Describe 'Foundry endpoint routing propagation' {
             @{ StatusCode = 200; Content = '{"id":"dataset-version"}' }
         }
         $script:Request = @{
-            Uri = 'https://foundry-example.services.ai.azure.com/api/projects/bootcamp/datasets/lab03-support-golden-jsonl-v2/versions/1?api-version=v1'
+            Uri = 'https://foundry-example.services.ai.azure.com/api/projects/lab3/datasets/lab03-support-golden-jsonl-v2/versions/1?api-version=v1'
             ResourceUrl = 'https://ai.azure.com/'
         }
     }
