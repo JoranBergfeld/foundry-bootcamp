@@ -363,7 +363,7 @@ Describe 'MicroHack Foundry provisioning hook' {
                 }
             }
         }
-        Mock Invoke-MhhDeploymentWithRegionFallback {
+        $global:ProvisioningTestCoreDeployment = {
             @{
                 Success = $true
                 LocationUsed = 'region-second'
@@ -387,13 +387,14 @@ Describe 'MicroHack Foundry provisioning hook' {
                 }
             }
         }
+        Mock Invoke-MhhDeploymentWithRegionFallback { & $global:ProvisioningTestCoreDeployment }
     }
 
     AfterEach {
         $env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING = $script:PreviousOptIn
         $env:BOOTCAMP_SKIP_LAB5 = $script:PreviousSkipLab5
         $env:BOOTCAMP_SKIP_LAB4 = $script:PreviousSkipLab4
-        Remove-Variable -Name ProvisioningTestDataPlane -Scope Global -ErrorAction SilentlyContinue
+        Remove-Variable -Name ProvisioningTestDataPlane, ProvisioningTestCoreDeployment -Scope Global -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath Function:\global:azd -ErrorAction SilentlyContinue
     }
 
@@ -634,6 +635,24 @@ $global:Lab4ProvisionInputs += $Outputs
         $values.StorageAccountName | Should -Be 'stexample'
         $values.StorageBaselineContainerName | Should -Be 'shared-baseline'
         $values.BaselineIndexName | Should -Be 'bootcamp-baseline-v1'
+    }
+
+    It 'keeps running from its own copy when the shared lab content is replaced mid-run' {
+        $staged = Join-Path $TestDrive 'shared-content'
+        Copy-Item (Join-Path $PSScriptRoot '..\..\labautomation') $staged -Recurse
+        $global:SharedContent = $staged
+        Mock Invoke-MhhDeploymentWithRegionFallback {
+            Remove-Item -LiteralPath $global:SharedContent -Recurse -Force
+            & $global:ProvisioningTestCoreDeployment
+        }
+        try {
+            $credentials = @(& (Join-Path $staged 'deploy-lab.ps1') @script:Inputs)
+            ($credentials | Where-Object { $_.HackboxCredential.name -eq 'BaselineIndexName' }).HackboxCredential.value |
+                Should -Be 'bootcamp-baseline-v1'
+            $env:BOOTCAMP_CONTENT_SNAPSHOT | Should -BeNullOrEmpty
+        } finally {
+            Remove-Variable SharedContent -Scope Global
+        }
     }
 
     It 'never calls destructive fallback on a populated RG even with organizer opt-in' {
