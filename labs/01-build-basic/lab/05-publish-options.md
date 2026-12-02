@@ -6,7 +6,7 @@
 
 | # | Click / do | What you see |
 |---|---|---|
-| 1 | Open **Shopping-Assistant** → **Details** tab | Your agent's settings |
+| 1 | Open **IT-Support-Assistant** → **Details** tab | Your agent's settings |
 | 2 | Look at **Active version** | **Always use latest** – every **Save** creates a new version, and the endpoint serves the active one |
 
 ## 5b. Endpoints

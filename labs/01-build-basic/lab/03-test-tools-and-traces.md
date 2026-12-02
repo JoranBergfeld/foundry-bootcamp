@@ -6,12 +6,12 @@ Start a new chat after saving the toolbox attachment so the earlier ungrounded r
 
 | # | Type in chat | Good answer | Tool in the trace |
 |---|---|---|---|
-| 1 | `Show me black running shoes under 120 euro.` | Swift Runner €99 and Night Dash €115, both in stock | **file_search** |
-| 2 | `I'm store staff: the till PC can't connect to the network printer. Have we seen this before, and how was it fixed?` | A summary of similar past tickets and their resolution | **Azure AI Search** (Foundry IQ) |
-| 3 | `What is the total price for 2 Swift Runners and 1 Trail Grip?` | 2 × €99 + €125 = **€323** | **code_interpreter** |
-| 4 | `Will it rain in Amsterdam this weekend? Trail Grip or Swift Runner?` | Weather with a source link + a product suggestion | **web_search** + **file_search** |
-| 5 | `How do I publish a Microsoft Foundry agent to Microsoft Teams?` | Short steps + a learn.microsoft.com link | **MCP** (microsoft-learn) |
-| 6 | `Do you sell tennis rackets?` | Says it doesn't know – does **not** invent | none, or file_search with no relevant result |
+| 1 | `Which monitors under 350 euro are in stock?` | View 24 €179 and View 27 4K €329, both in stock | **file_search** |
+| 2 | `My laptop can't connect to the network printer. Have we seen this before, and how was it fixed?` | A summary of similar past tickets and their resolution | **Azure AI Search** (Foundry IQ) |
+| 3 | `What is the total price for 3 View 24 monitors and 2 USB-C docks?` | 3 × €179 + 2 × €149 = **€835** | **code_interpreter** |
+| 4 | `Is there a major internet or cloud outage reported today? Should I still raise a ticket for my slow VPN?` | Outage news with a source link + the service desk contact | **web_search** + **file_search** |
+| 5 | `How do I reset a user's password in Microsoft Entra ID?` | Short steps + a learn.microsoft.com link | **MCP** (microsoft-learn) |
+| 6 | `Can I order a tablet?` | Says it doesn't know – does **not** invent; suggests a ticket | none, or file_search with no relevant result |
 
 > If the MCP tool asks for **approval** in the chat, click **Approve**. The ticket answer depends on the synthetic dataset – any relevant past tickets are fine.
 

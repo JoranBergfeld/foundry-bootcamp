@@ -2,15 +2,15 @@
 
 ## The assignment
 
-> **Shopping-Assistant** helps Contoso Sports shoppers with products, store policies, live information and totals – and helps **store staff** solve IT problems using past support tickets and Microsoft Learn.
+> **IT-Support-Assistant** helps Contoso employees order hardware, understand IT policies, check live information and work out totals – and solves IT problems using past support tickets and Microsoft Learn.
 
 All tools for this assignment go into **one Toolbox**, behind **one MCP endpoint** that any agent can reuse.
 
 | Part of the assignment | Tool in the toolbox | Grounded on |
 |---|---|---|
-| Products, prices, stock, delivery, returns | **File search** | `assets/products.md`, `assets/store-policies.md` |
-| Store staff IT problems | **Foundry IQ** (Azure AI Search) | Pre-indexed `bootcamp-baseline-v1` – 100,000 IT support tickets |
-| Live / general info (weather, running tips) | **Web search** | The public web, with sources |
+| Hardware, prices, stock, IT policies | **File search** | `assets/it-catalog.md`, `assets/it-policies.md` |
+| IT problems | **Foundry IQ** (Azure AI Search) | Pre-indexed `bootcamp-baseline-v1` – 100,000 IT support tickets |
+| Live / general info (outages, news) | **Web search** | The public web, with sources |
 | Totals and comparisons | **Code interpreter** | – |
 | Microsoft how-to questions | **MCP server – Microsoft Learn** (existing, no sign-in) | Official Microsoft Learn docs |
 
@@ -23,17 +23,17 @@ Create your own toolbox; if the name is taken, add a unique suffix and use it th
 | # | Click / do | Choose / type |
 |---|---|---|
 | 1 | **Build → Tools → Toolboxes** tab → **+ Create toolbox** | – |
-| 2 | **Name** | `contoso-store-toolbox` |
-| 3 | **Description** | `Tools for the Contoso Sports assistant` |
+| 2 | **Name** | `contoso-it-toolbox` |
+| 3 | **Description** | `Tools for the Contoso IT support assistant` |
 
 ## 2b. Add the five tools
 
 | # | Click / do | Choose / type |
 |---|---|---|
-| 1 | **+ Add tool → File search** → **Upload files** | `assets/products.md` and `assets/store-policies.md` – wait for **Ready** |
-| 2 | Description | `Contoso product catalog and store policies` |
+| 1 | **+ Add tool → File search** → **Upload files** | `assets/it-catalog.md` and `assets/it-policies.md` – wait for **Ready** |
+| 2 | Description | `Contoso IT hardware catalog and IT policies` |
 | 3 | **+ Add tool → Foundry IQ** (Azure AI Search) | Connection: `lab1-search` · Index: `bootcamp-baseline-v1` · Query type: **Simple** (keyword) |
-| 4 | Description | `Past IT support tickets – use for store staff IT problems` |
+| 4 | Description | `Past IT support tickets – use for IT problems` |
 | 5 | **+ Add tool → Web search** | Description: `Live or general information that is not in the files` |
 | 6 | **+ Add tool → Code interpreter** | Description: `Maths, totals and price comparisons` |
 | 7 | **+ Add tool → MCP** → pick **Microsoft Learn** from the catalog, or **Custom → MCP** | Name `microsoft-learn` · Endpoint `https://learn.microsoft.com/api/mcp` · Authentication **Unauthenticated** |
@@ -52,8 +52,8 @@ Web search can send query data outside the Azure compliance boundary. Use only t
 
 | # | Click / do | Choose / type |
 |---|---|---|
-| 1 | **Build → Agents** → open **Shopping-Assistant** | – |
-| 2 | **Tools → + Add → Toolbox** | `contoso-store-toolbox` |
+| 1 | **Build → Agents** → open **IT-Support-Assistant** | – |
+| 2 | **Tools → + Add → Toolbox** | `contoso-it-toolbox` |
 | 3 | **Save** | – |
 
 ✅ **Checkpoint:** the agent shows one toolbox with 5 tools.

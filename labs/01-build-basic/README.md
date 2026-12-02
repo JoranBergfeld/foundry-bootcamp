@@ -9,7 +9,7 @@ Part of the **Microsoft Foundry Winter Bootcamp** (MicroHack). Everything happen
 | **Level** | Beginner |
 | **Time** | 45 minutes follow-along; any theory introduction is separate |
 | **You need** | The **username and password** from the MicroHack – everything else is already provisioned |
-| **You will build** | `Shopping-Assistant` – a prompt agent with one toolbox of five tools |
+| **You will build** | `IT-Support-Assistant` – a prompt agent with one toolbox of five tools |
 
 ## Prerequisites
 
@@ -45,14 +45,14 @@ You get a **username and password**; you don't have to set anything up. Your acc
 
 ## What you will build
 
-**Assignment:** *Shopping-Assistant helps Contoso Sports shoppers with products, policies, live information and totals – and helps store staff solve IT problems using past support tickets and Microsoft Learn.*
+**Assignment:** *IT-Support-Assistant helps Contoso employees order hardware, understand IT policies, check live information and work out totals – and solves IT problems using past support tickets and Microsoft Learn.*
 
 ```
- Shopper / store staff ──► Shopping-Assistant (prompt agent · bootcamp-chat, then model-router)
+ Employee ──► IT-Support-Assistant (prompt agent · bootcamp-chat, then model-router)
                                │  instructions: which tool to use when
                                ▼
-                 contoso-store-toolbox  (one MCP endpoint)
-                    ├─ File search ──► products.md + store-policies.md
+                 contoso-it-toolbox  (one MCP endpoint)
+                    ├─ File search ──► it-catalog.md + it-policies.md
                     ├─ Foundry IQ ──► AI Search index bootcamp-baseline-v1 (IT tickets)
                     ├─ Web search ──► live / general info, with sources
                     ├─ Code interpreter ──► totals and comparisons
@@ -87,8 +87,8 @@ Every step tells you exactly:
 | File | Used in | Purpose |
 |---|---|---|
 | [assets/agent-instructions.txt](assets/agent-instructions.txt) | Step 1 | Instructions, including which tool to use when |
-| [assets/products.md](assets/products.md) | Step 2 (File search) | Sample product catalog (fictional) |
-| [assets/store-policies.md](assets/store-policies.md) | Step 2 (File search) | Sample returns & delivery policy (fictional) |
+| [assets/it-catalog.md](assets/it-catalog.md) | Step 2 (File search) | Sample IT hardware catalog (fictional) |
+| [assets/it-policies.md](assets/it-policies.md) | Step 2 (File search) | Sample IT policies: orders, devices, accounts, support (fictional) |
 | [assets/test-prompts.md](assets/test-prompts.md) | Steps 3–4 | Prompts to try, with expected answers |
 
 ## Key ideas (in one line each)
@@ -107,7 +107,7 @@ Every step tells you exactly:
 - You created your own prompt agent using the provided chat deployment.
 - Your toolbox includes File Search, Foundry IQ / Azure AI Search, Web search,
   Code interpreter and Microsoft Learn MCP. Uploaded files finished processing.
-- Product and policy answers agree with the files. Ticket answers cite relevant
+- Hardware and policy answers agree with the files. Ticket answers cite relevant
   synthetic tickets, and traces expose tool calls and retrieved evidence.
   A plausible answer or citation alone is not proof of correctness.
 - You tried model router, or watched the trainer's prepared example if deployment
@@ -144,7 +144,7 @@ Every step tells you exactly:
 - Publish to Microsoft Copilot and Teams – https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/publish-copilot
 - Add a Foundry agent in Copilot Studio – https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/add-agent-foundry
 
-> Product and policy data in this repo is fictional and for training only. The IT support tickets dataset is *Synthetic IT Support Tickets* by Muhammad Ahsan (CC BY 4.0), provisioned by the bootcamp organisers.
+> Hardware catalog and IT policy data in this repo is fictional and for training only. The IT support tickets dataset is *Synthetic IT Support Tickets* by Muhammad Ahsan (CC BY 4.0), provisioned by the bootcamp organisers.
 > The Foundry portal changes often – if a button name differs slightly, look for the closest match.
 
 ## Source and adaptation

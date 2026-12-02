@@ -26,19 +26,19 @@ Create a deployment only as directed by the trainer. If `model-router` already e
 
 ## 4b. Use it in your agent
 
-**Build → Agents → Shopping-Assistant → Model:** `model-router` → **Save**. The toolbox keeps working.
+**Build → Agents → IT-Support-Assistant → Model:** `model-router` → **Save**. The toolbox keeps working.
 
 ## 4c. Compare an easy and a hard question
 
 ```
-What colours does the Swift Runner come in?
+Which monitor sizes can I order?
 ```
 
 ```
-I run 3 times a week, half on muddy trails and half on the road in the dark. My budget is 250 euro for two pairs. Which two shoes, and what is the total?
+I work from home 3 days a week. My budget is 1,300 euro for a laptop, a monitor and a dock. Which items, what is the total, and do I need approval?
 ```
 
-👀 Trail Grip (€125) + Night Dash (€115) = **€240**.
+👀 ProBook 14 16 GB (€899) + View 24 (€179) + USB-C Dock (€149) = **€1,227**. The laptop is above €250, so it needs manager approval.
 
 Open **Traces** → compare the **model** that answered each question.
 
