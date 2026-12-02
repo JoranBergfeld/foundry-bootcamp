@@ -186,11 +186,19 @@ Describe 'Runner azd bootstrap' {
     BeforeEach {
         $script:PreviousPath = $env:PATH
         $script:PreviousAzdConfig = $env:AZD_CONFIG_DIR
+        $script:PreviousTemp = $env:TEMP
+        $script:PreviousTmp = $env:TMP
+        $script:PreviousTmpDir = $env:TMPDIR
+        $script:PreviousAzdTelemetry = $env:AZURE_DEV_COLLECT_TELEMETRY
     }
 
     AfterEach {
         $env:PATH = $script:PreviousPath
         $env:AZD_CONFIG_DIR = $script:PreviousAzdConfig
+        $env:TEMP = $script:PreviousTemp
+        $env:TMP = $script:PreviousTmp
+        $env:TMPDIR = $script:PreviousTmpDir
+        $env:AZURE_DEV_COLLECT_TELEMETRY = $script:PreviousAzdTelemetry
     }
 
     It 'keeps an operator-installed azd without downloading' {
@@ -207,6 +215,67 @@ Describe 'Runner azd bootstrap' {
         { Initialize-BootcampAzd } | Should -Throw '*SHA-256*No resources were changed*'
         $env:PATH | Should -Be $script:PreviousPath
         $env:AZD_CONFIG_DIR | Should -Be $script:PreviousAzdConfig
+    }
+
+    Context 'Parallel runner extension installation' {
+        BeforeEach {
+            $script:BootstrapRoots = [System.Collections.Generic.List[string]]::new()
+            Mock Get-Command {} -ParameterFilter { $Name -eq 'azd' }
+            Mock Get-BootcampAzdPlatform { 'linux-amd64' }
+            Mock Invoke-WebRequest {
+                $script:BootstrapRoots.Add((Split-Path $OutFile))
+                Set-Content -LiteralPath $OutFile -Value 'archive'
+            }
+            Mock Get-FileHash { @{ Hash = $script:BootcampAzdSha256['linux-amd64'] } }
+            Mock tar {
+                Set-Content -LiteralPath (Join-Path $args[3] 'azd-linux-amd64') -Value 'binary'
+                $global:LASTEXITCODE = 0
+            }
+            $env:TEMP = $env:TMP = $env:TMPDIR = $TestDrive
+            $script:InstallTemps = [System.Collections.Generic.List[string]]::new()
+            Mock Invoke-BootcampAzd {
+                if ($Arguments[0] -eq 'extension') {
+                    $env:TMPDIR | Should -Not -Be $TestDrive
+                    $env:TMPDIR | Should -Be (Join-Path (Split-Path $env:AZD_CONFIG_DIR) 'tmp')
+                    $env:TMP | Should -Be $env:TMPDIR
+                    $env:TEMP | Should -Be $env:TMPDIR
+                    $env:TMPDIR | Should -Exist
+                    $script:InstallTemps.Add($env:TMPDIR)
+                }
+            }
+        }
+
+        AfterEach {
+            foreach ($root in $script:BootstrapRoots) {
+                Remove-Item -LiteralPath $root -Recurse -Force
+            }
+        }
+
+        It 'gives each bootstrap private dependency downloads and restores the caller temp environment' {
+            Initialize-BootcampAzd
+            $env:TEMP | Should -Be $TestDrive
+            $env:TMP | Should -Be $TestDrive
+            $env:TMPDIR | Should -Be $TestDrive
+            Initialize-BootcampAzd
+            $script:InstallTemps.Count | Should -Be 8
+            @($script:InstallTemps | Select-Object -Unique).Count | Should -Be 2
+        }
+
+        It 'restores unset temp variables and propagates an extension install failure' {
+            $env:TEMP = $env:TMP = $env:TMPDIR = $null
+            Mock Invoke-BootcampAzd {
+                if ($Arguments[0] -eq 'extension') {
+                    $env:TMPDIR | Should -Be (Join-Path (Split-Path $env:AZD_CONFIG_DIR) 'tmp')
+                    $env:TMP | Should -Be $env:TMPDIR
+                    $env:TEMP | Should -Be $env:TMPDIR
+                    throw 'dependency install failed'
+                }
+            }
+            { Initialize-BootcampAzd } | Should -Throw '*dependency install failed*'
+            $env:TEMP | Should -BeNullOrEmpty
+            $env:TMP | Should -BeNullOrEmpty
+            $env:TMPDIR | Should -BeNullOrEmpty
+        }
     }
 }
 

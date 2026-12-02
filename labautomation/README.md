@@ -25,7 +25,11 @@ created. Register `Microsoft.Web`, provide authenticated Azure CLI, and check
 regional Flex quota before allocation. The MicroHack runner image has no azd, so
 `azd-bootstrap.ps1` installs pinned azd 1.40.0 (SHA-256 verified from its GitHub
 release) and the `azure.ai.agents`, `azure.ai.projects`, `azure.ai.skills` and
-`azure.ai.toolboxes` extensions into a per-run temp directory. That azd uses the
+`azure.ai.toolboxes` extensions into a per-run temp directory. Extension installs
+also use a private `TMPDIR`/`TMP`/`TEMP`, restored afterwards: azd stages dependency
+archives at fixed filenames outside `AZD_CONFIG_DIR`, so concurrent participant
+jobs otherwise corrupt or remove each other's downloads (checksum errors,
+missing archives or `unexpected EOF`). That azd uses the
 platform's lab-isolated Azure CLI login (`auth.useAzCliAuth`), so the runner
 needs outbound HTTPS to GitHub releases and the azd extension registry. An azd
 already on `PATH`, such as an organizer's, is used unchanged and must have its
