@@ -14,6 +14,41 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# The platform can replace the shared content folder while participant jobs still run, so each job runs from a
+# private, verified copy instead of reading lab files from that folder for its whole duration.
+if (-not $env:BOOTCAMP_CONTENT_SNAPSHOT) {
+    function Get-BootcampContentManifest([string]$Root) {
+        $prefix = $Root.TrimEnd('\', '/').Length + 1
+        @(Get-ChildItem -LiteralPath $Root -Recurse -File -Force | ForEach-Object {
+            "$($_.FullName.Substring($prefix).Replace('\', '/'))|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)"
+        } | Sort-Object -CaseSensitive) -join "`n"
+    }
+    $snapshot = $null
+    for ($attempt = 1; -not $snapshot; $attempt++) {
+        $candidate = Join-Path ([IO.Path]::GetTempPath()) "bootcamp-content-$([guid]::NewGuid().ToString('N'))"
+        try {
+            Copy-Item -LiteralPath $PSScriptRoot -Destination $candidate -Recurse -Force -ErrorAction Stop
+            if ((Get-BootcampContentManifest $candidate) -ceq (Get-BootcampContentManifest $PSScriptRoot)) {
+                $snapshot = $candidate
+            } else {
+                throw 'the lab content changed while it was being copied'
+            }
+        } catch {
+            Remove-Item -LiteralPath $candidate -Recurse -Force -ErrorAction SilentlyContinue
+            if ($attempt -ge 3) { throw "The lab content could not be copied consistently: $_. No resources were changed." }
+            Start-Sleep -Seconds 10
+        }
+    }
+    $env:BOOTCAMP_CONTENT_SNAPSHOT = $snapshot
+    try {
+        & (Join-Path $snapshot 'deploy-lab.ps1') @PSBoundParameters
+    } finally {
+        $env:BOOTCAMP_CONTENT_SNAPSHOT = $null
+        Remove-Item -LiteralPath $snapshot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    return
+}
+
 $regions = @($PreferredLocation | ForEach-Object { $_ -split ',' } |
     ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
 if ($regions.Count -eq 0) {

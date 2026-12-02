@@ -46,12 +46,15 @@ function Invoke-ProvisioningRequest {
             continue
         }
         $status = [int]$response.StatusCode
-        # Foundry can report ARM success before its data-plane subdomain is routed.
-        # These requests never reached the project; even POST/PATCH can be retried.
+        # Foundry can report ARM success before its data-plane subdomain is routed, or before
+        # the endpoint knows a newly created project. These requests never reached the project;
+        # even POST/PATCH can be retried.
         $routingPending = $status -eq 404 -and
-            ([uri]$Uri).DnsSafeHost.EndsWith('.services.ai.azure.com', [StringComparison]::OrdinalIgnoreCase) -and
-            $response.Content -match '"code"\s*:\s*"ResourceNotFound"' -and
-            $response.Content -match '"message"\s*:\s*"Subdomain does not map to a resource\."'
+            ([uri]$Uri).DnsSafeHost.EndsWith('.services.ai.azure.com', [StringComparison]::OrdinalIgnoreCase) -and (
+                ($response.Content -match '"code"\s*:\s*"ResourceNotFound"' -and
+                    $response.Content -match '"message"\s*:\s*"Subdomain does not map to a resource\."') -or
+                ($response.Content -match '"code"\s*:\s*"NotFound"' -and
+                    $response.Content -match '"message"\s*:\s*"Project not found"'))
         if ($routingPending -and $attempt -lt 61) {
             if ($attempt -eq 1) {
                 Write-Warning "Foundry endpoint routing is not ready for $Uri. Retrying for up to 10 minutes."

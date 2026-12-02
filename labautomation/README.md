@@ -790,7 +790,8 @@ Do not equate the local tests or a content-pack import with those acceptance che
 
 ARM deployment success can precede Foundry data-plane routing readiness. The HTTP
 helper retries only Foundry HTTP 404 responses with `ResourceNotFound` and
-`Subdomain does not map to a resource.` for up to 60 ten-second waits. These
+`Subdomain does not map to a resource.`, or with `NotFound` and `Project not found`
+(a just-created project the endpoint does not know yet), for up to 60 ten-second waits. These
 requests were rejected before reaching the project, including dataset PATCH
 requests. Routing errors are never interpreted as an absent dataset, even when
 the caller accepts ordinary 404 responses. If routing remains unavailable, the
