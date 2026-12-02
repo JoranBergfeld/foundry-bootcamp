@@ -4,7 +4,7 @@
 >
 > Progress: 🟩🟩🟩🟩🟩🟩 — *Final boss: keep your agent safe, compliant and under control.* 🛡️
 
-A central platform team publishes approved models and tools through one **Azure AI Gateway**. You build an agent on top of it, with no keys required.
+A central platform team publishes approved models and tools through one **Azure AI Gateway**. You build an IT support agent on top of it, with no keys required. It answers Microsoft and Azure questions from Microsoft Learn.
 
 ## 🤔 Why this session?
 
@@ -20,7 +20,7 @@ Follow along with the presenter. Everything happens in the browser.
 
 1. **Tour the gateway** and the platform team's catalog of models and tools in read-only mode.
 2. **Open your project's connections**: keyless, signed in as your project's identity.
-3. **Build an agent** on a governed model and the Microsoft Learn tool.
+3. **Build an IT support agent** on a governed model and the Microsoft Learn tool.
 4. **Try the controls**: aliases, the allow list and per-identity limits.
 5. **Check Azure Policy** on your own resources.
 6. **See usage and estimated cost** from the platform team's point of view.
