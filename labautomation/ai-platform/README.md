@@ -22,6 +22,12 @@ Without it, or when it fails, provisioning behaves exactly as before.
 | Custom role | `AI Platform Foundry Viewer (<subscription>)` | Read-only Foundry data plane; no inference, no writes, no secrets |
 
 `ai-platform-catalog.json` declares the models, aliases, limits and tool servers.
+Each central deployment gets `capacityPerParticipant` capacity units (1 unit =
+1,000 TPM) per participant, at least `minimumCapacity`, and at most
+`maximumCapacity` or the region's free GlobalStandard quota ([Tier 1](https://learn.microsoft.com/azure/foundry/openai/quotas-limits):
+250K TPM for `gpt-5.4`, 1M for `gpt-5-mini`). An agent turn with Learn results
+can use tens of thousands of tokens: at 10K TPM the first one returned 429, so
+the floor is 100K TPM and each alias allows 50,000 tokens per minute per identity.
 
 **Per participant**, at the end of `../deploy-lab.ps1`, in the participant's
 `lab6` project only (the other lab projects are not connected to the hub):

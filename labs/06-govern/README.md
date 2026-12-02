@@ -98,8 +98,8 @@ workspace `default`. Your access here is read-only.
 
    | Alias | Routes to | Limits per calling identity |
    |---|---|---|
-   | `platform-chat` | `gpt-5.4`, the flagship model | 10,000 tokens per minute |
-   | `platform-chat-mini` | `gpt-5-mini`, the low-cost model | 20,000 tokens per minute; an estimated USD 2 per day |
+   | `platform-chat` | `gpt-5.4`, the flagship model | 50,000 tokens per minute |
+   | `platform-chat-mini` | `gpt-5-mini`, the low-cost model | 50,000 tokens per minute; an estimated USD 2 per day |
 
 2. Open **Tools** (or **MCP servers**), then `learn` (**Microsoft Learn**). The
    gateway publishes Microsoft Learn's MCP server
