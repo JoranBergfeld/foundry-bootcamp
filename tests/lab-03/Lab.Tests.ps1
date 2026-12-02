@@ -72,7 +72,7 @@ Describe 'Lab 03 participant path' {
     It 'never indexes the golden dataset' {
         & $script:Lab -Action Setup -SearchEndpoint $script:Endpoint -Suffix 'abc' | Out-Null
 
-        $golden = Get-Content (Join-Path $PSScriptRoot '../../labs/03-evaluate/dataset/support-golden-v2.jsonl') |
+        $golden = Get-Content (Join-Path $PSScriptRoot '../../labs/03-evaluate/dataset/lab03-support-golden-jsonl-v2.jsonl') |
             ForEach-Object { ($_ | ConvertFrom-Json).ground_truth }
         foreach ($doc in $global:lab03Test.docs.Values) {
             $doc.source | Should -Not -Match '\.jsonl$'

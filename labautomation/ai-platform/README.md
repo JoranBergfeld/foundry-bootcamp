@@ -4,8 +4,8 @@ A central Foundry run by a company platform team, published through an Azure AI
 Gateway. It shows participants how an enterprise governs shared models and tools,
 alongside the models in their own Foundry.
 
-It is an add-on. The six labs neither use nor need it. Without it, or when it
-fails, provisioning behaves exactly as before.
+It is an add-on: Lab 6 uses it, and the other labs neither use nor need it.
+Without it, or when it fails, provisioning behaves exactly as before.
 
 ## What gets deployed
 
@@ -24,7 +24,7 @@ fails, provisioning behaves exactly as before.
 `ai-platform-catalog.json` declares the models, aliases, limits and tool servers.
 
 **Per participant**, at the end of `../deploy-lab.ps1`, in the participant's
-`bootcamp` project only:
+`lab6` project only (the other lab projects are not connected to the hub):
 
 | Connection | Auth | Use |
 |---|---|---|
@@ -45,7 +45,7 @@ identity, and records every call.
 1. **See it.** In the AI Gateway portal (`https://ai.gateway.azure.com`), open
    gateway `AiPlatformGatewayName` > **Tools** > `learn`: the backend URL, allow
    list, policy and endpoint. The **Monitoring** pages show the calls.
-2. **Use it.** In your `bootcamp` project, create an agent with model
+2. **Use it.** In your `lab6` project, create an agent with model
    `ai-platform-models/platform-chat` and add tool **MCP**, server label `learn`,
    server URL `AiPlatformLearnMcpEndpoint`, connection `ai-platform-learn`,
    approval `never`. In code:

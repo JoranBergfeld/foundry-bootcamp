@@ -14,6 +14,41 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# The platform can replace the shared content folder while participant jobs still run, so each job runs from a
+# private, verified copy instead of reading lab files from that folder for its whole duration.
+if (-not $env:BOOTCAMP_CONTENT_SNAPSHOT) {
+    function Get-BootcampContentManifest([string]$Root) {
+        $prefix = $Root.TrimEnd('\', '/').Length + 1
+        @(Get-ChildItem -LiteralPath $Root -Recurse -File -Force | ForEach-Object {
+            "$($_.FullName.Substring($prefix).Replace('\', '/'))|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)"
+        } | Sort-Object -CaseSensitive) -join "`n"
+    }
+    $snapshot = $null
+    for ($attempt = 1; -not $snapshot; $attempt++) {
+        $candidate = Join-Path ([IO.Path]::GetTempPath()) "bootcamp-content-$([guid]::NewGuid().ToString('N'))"
+        try {
+            Copy-Item -LiteralPath $PSScriptRoot -Destination $candidate -Recurse -Force -ErrorAction Stop
+            if ((Get-BootcampContentManifest $candidate) -ceq (Get-BootcampContentManifest $PSScriptRoot)) {
+                $snapshot = $candidate
+            } else {
+                throw 'the lab content changed while it was being copied'
+            }
+        } catch {
+            Remove-Item -LiteralPath $candidate -Recurse -Force -ErrorAction SilentlyContinue
+            if ($attempt -ge 3) { throw "The lab content could not be copied consistently: $_. No resources were changed." }
+            Start-Sleep -Seconds 10
+        }
+    }
+    $env:BOOTCAMP_CONTENT_SNAPSHOT = $snapshot
+    try {
+        & (Join-Path $snapshot 'deploy-lab.ps1') @PSBoundParameters
+    } finally {
+        $env:BOOTCAMP_CONTENT_SNAPSHOT = $null
+        Remove-Item -LiteralPath $snapshot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    return
+}
+
 $regions = @($PreferredLocation | ForEach-Object { $_ -split ',' } |
     ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
 if ($regions.Count -eq 0) {
@@ -23,11 +58,14 @@ if ($AllowedEntraUserIds.Count -eq 0 -or @($AllowedEntraUserIds | Where-Object {
     throw 'AllowedEntraUserIds must contain the participant Entra object IDs.'
 }
 $enableLab5 = $env:BOOTCAMP_SKIP_LAB5 -cne 'true'
+$enableLab4 = $env:BOOTCAMP_SKIP_LAB4 -cne 'true'
 if ($enableLab5) {
     $null = Get-Command az -ErrorAction Stop
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'dataset\lab5-assets-v1.zip') -PathType Leaf)) {
         throw 'The packaged lab5 dataset is missing. No resources were changed.'
     }
+}
+if ($enableLab4 -or $enableLab5) {
     . (Join-Path $PSScriptRoot 'azd-bootstrap.ps1')
     Initialize-BootcampAzd
 }
@@ -86,14 +124,6 @@ try {
 
 $group = Get-AzResourceGroup | Where-Object { $_.ResourceGroupName -eq $ResourceGroupName }
 $resources = @(if ($group) { Get-AzResource -ResourceGroupName $ResourceGroupName })
-$existingFoundryAccountNames = @($resources | Where-Object {
-    $_.ResourceType -eq 'Microsoft.CognitiveServices/accounts'
-} | ForEach-Object {
-    if ([string]::IsNullOrWhiteSpace($_.Name)) {
-        throw 'Foundry account inventory contains a resource without a name.'
-    }
-    $_.Name
-})
 $existingStorageAccountTags = @{}
 $existingSearchServiceSkus = @{}
 $existingFunctionAppTags = @{}
@@ -129,8 +159,8 @@ $parameters = @{
     provisionerObjectId = $provisionerId.ToString()
     existingStorageAccountTags = $existingStorageAccountTags
     existingSearchServiceSkus = $existingSearchServiceSkus
-    existingFoundryAccountNames = $existingFoundryAccountNames
     enableLab5 = $enableLab5
+    enableLab4 = $enableLab4
     existingFunctionAppTags = $existingFunctionAppTags
 }
 
@@ -212,15 +242,20 @@ if ($env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING -ceq 'true' -and $resources.Cou
 }
 
 $requiredOutputs = @(
-    'FoundryProjectEndpoint', 'ChatDeploymentName', 'EmbeddingDeploymentName',
+    'Lab1ProjectEndpoint', 'Lab2ProjectEndpoint', 'Lab3ProjectEndpoint', 'Lab3ProjectResourceId',
+    'Lab6ProjectEndpoint', 'Lab6ProjectResourceId', 'ChatDeploymentName', 'EmbeddingDeploymentName',
     'SearchEndpoint', 'StorageAccountName', 'StorageBaselineContainerName',
-    'SecondaryFoundryProjectEndpoint', 'SecondaryChatDeploymentName', 'McpServerUrl', 'McpConnectionName'
-    'JudgeDeploymentName', 'FoundryProjectResourceId'
+    'StorageArticlesContainerName', 'StorageEvalsContainerName', 'McpServerUrl', 'McpConnectionName',
+    'JudgeDeploymentName'
 )
 if ($enableLab5) {
     $requiredOutputs += @('Lab5ProjectEndpoint', 'Lab5ProjectResourceId', 'Lab5FunctionAppName',
         'Lab5FunctionAppResourceId', 'Lab5CallsMcpEndpoint', 'Lab5KnowledgeMcpEndpoint',
         'FoundryAccountName', 'StorageAccountResourceId', 'Lab5CopilotChatDeploymentName')
+}
+if ($enableLab4) {
+    $requiredOutputs += @('Lab4DevProjectEndpoint', 'Lab4DevProjectResourceId', 'Lab4ProdProjectEndpoint',
+        'Lab4ProdProjectResourceId', 'FoundryAccountName')
 }
 foreach ($key in $requiredOutputs) {
     if (-not $coreDeployment.Outputs.ContainsKey($key) -or [string]::IsNullOrWhiteSpace($coreDeployment.Outputs[$key])) {
@@ -243,19 +278,34 @@ if ([string]::IsNullOrWhiteSpace($baselineIndexName)) {
 
 & (Join-Path $PSScriptRoot 'provision-articles.ps1') `
     -StorageAccountName $coreDeployment.Outputs.StorageAccountName `
-    -ContainerName $coreDeployment.Outputs.StorageBaselineContainerName
+    -ContainerName $coreDeployment.Outputs.StorageArticlesContainerName
 
 $evals = & (Join-Path $PSScriptRoot 'provision-evals.ps1') `
-    -ProjectEndpoint $coreDeployment.Outputs.FoundryProjectEndpoint `
-    -ProjectResourceId $coreDeployment.Outputs.FoundryProjectResourceId `
+    -ProjectEndpoint $coreDeployment.Outputs.Lab3ProjectEndpoint `
+    -ProjectResourceId $coreDeployment.Outputs.Lab3ProjectResourceId `
     -ChatDeploymentName $coreDeployment.Outputs.ChatDeploymentName `
     -StorageAccountName $coreDeployment.Outputs.StorageAccountName `
-    -ContainerName $coreDeployment.Outputs.StorageBaselineContainerName
+    -ContainerName $coreDeployment.Outputs.StorageEvalsContainerName
 if ($evals -isnot [hashtable]) { throw 'Evaluation provisioning did not return its prepared assets. No credentials were published.' }
 foreach ($key in @('EvalsDatasetName', 'EvalsDatasetVersion', 'EvalsVectorStoreId', 'EvalsToolboxName',
     'EvalsToolboxVersion', 'EvalsAgentName', 'EvalsAgentVersion')) {
     if (-not $evals.ContainsKey($key) -or [string]::IsNullOrWhiteSpace($evals[$key])) {
         throw "Evaluation provisioning is missing '$key'. No credentials were published."
+    }
+}
+
+$lab4Values = @{}
+if ($enableLab4) {
+    $lab4Outputs = $coreDeployment.Outputs.Clone()
+    $lab4Outputs.Region = $coreDeployment.LocationUsed
+    $lab4Values = & (Join-Path $PSScriptRoot 'lab4\provision-lab4.ps1') `
+        -Outputs $lab4Outputs -SubscriptionId $SubscriptionId -ResourceGroupName $ResourceGroupName
+    if ($lab4Values -isnot [hashtable]) { throw 'Lab4 provisioning returned no verified outputs. No credentials were published.' }
+    foreach ($key in @('Lab4DevProjectEndpoint', 'Lab4DevProjectResourceId', 'Lab4DevAgentName', 'Lab4DevBaselineVersion',
+        'Lab4ProdProjectEndpoint', 'Lab4ProdProjectResourceId', 'Lab4ProdAgentName', 'Lab4ProdBaselineVersion')) {
+        if (-not $lab4Values.ContainsKey($key) -or [string]::IsNullOrWhiteSpace($lab4Values[$key])) {
+            throw "Lab4 provisioning is missing '$key'. No credentials were published."
+        }
     }
 }
 
@@ -281,12 +331,13 @@ if ($enableLab5) {
 $credentialValues = [ordered]@{
     ResourceGroupName = $ResourceGroupName
     Region = $coreDeployment.LocationUsed
-    FoundryProjectEndpoint = $coreDeployment.Outputs.FoundryProjectEndpoint
+    Lab1ProjectEndpoint = $coreDeployment.Outputs.Lab1ProjectEndpoint
+    Lab2ProjectEndpoint = $coreDeployment.Outputs.Lab2ProjectEndpoint
+    Lab3ProjectEndpoint = $coreDeployment.Outputs.Lab3ProjectEndpoint
+    Lab6ProjectEndpoint = $coreDeployment.Outputs.Lab6ProjectEndpoint
     ChatDeploymentName = $coreDeployment.Outputs.ChatDeploymentName
     JudgeDeploymentName = $coreDeployment.Outputs.JudgeDeploymentName
     EmbeddingDeploymentName = $coreDeployment.Outputs.EmbeddingDeploymentName
-    SecondaryFoundryProjectEndpoint = $coreDeployment.Outputs.SecondaryFoundryProjectEndpoint
-    SecondaryChatDeploymentName = $coreDeployment.Outputs.SecondaryChatDeploymentName
     McpServerUrl = $coreDeployment.Outputs.McpServerUrl
     McpConnectionName = $coreDeployment.Outputs.McpConnectionName
     SearchEndpoint = $coreDeployment.Outputs.SearchEndpoint
@@ -295,18 +346,19 @@ $credentialValues = [ordered]@{
     BaselineIndexName = $baselineIndexName
 }
 foreach ($key in $evals.Keys) { $credentialValues[$key] = $evals[$key] }
+foreach ($key in ($lab4Values.Keys | Sort-Object)) { $credentialValues[$key] = $lab4Values[$key] }
 foreach ($key in $lab5Values.Keys) { $credentialValues[$key] = $lab5Values[$key] }
 foreach ($name in $credentialValues.Keys) {
     @{ HackboxCredential = @{ name = $name; value = $credentialValues[$name] } }
 }
 
-# Optional event-level AI platform (ai-platform\README.md). It publishes no credentials, and its failure never fails
+# Optional event-level AI platform (ai-platform\README.md), connected to the lab6 project only. It publishes no credentials, and its failure never fails
 # this lab, which is already complete at this point.
 $aiPlatformHook = Join-Path $PSScriptRoot 'ai-platform\connect-ai-platform.ps1'
 if (Test-Path -LiteralPath $aiPlatformHook -PathType Leaf) {
     try {
         $null = & $aiPlatformHook -SubscriptionId $SubscriptionId -ResourceGroupName $ResourceGroupName `
-            -ProjectResourceId $coreDeployment.Outputs.FoundryProjectResourceId
+            -ProjectResourceId $coreDeployment.Outputs.Lab6ProjectResourceId
     } catch {
         Write-Warning "The optional AI platform was not connected: $($_.Exception.Message)"
     }

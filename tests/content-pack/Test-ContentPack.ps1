@@ -88,11 +88,20 @@ $requiredParticipantFiles = [ordered]@{
     '03' = @(
         'labs/03-evaluate/lab.ps1'
         'labs/03-evaluate/SOURCE-LICENSE.txt'
-        'labs/03-evaluate/dataset/support-golden-v2.jsonl'
+        'labs/03-evaluate/dataset/lab03-support-golden-jsonl-v2.jsonl'
         'labs/03-evaluate/knowledge/support-policy.txt'
         'labs/03-evaluate/knowledge/KB-BIL-003_invoice-doesnt-match-plan-discrepancies-and-refunds.md'
         'labs/03-evaluate/knowledge/KB-DEX-005_exporting-data-formats-limits-and-scheduling.md'
         'labs/03-evaluate/optional/foundry-evals.yml'
+    )
+    '04' = @(
+        'labs/04-deploy/lab.ps1'
+        'labs/04-deploy/azure.yaml'
+        'labs/04-deploy/.agentignore'
+        'labs/04-deploy/evals/simple_evals.tsv'
+        'labs/04-deploy/src/demo_agent/main.py'
+        'labs/04-deploy/src/demo_agent/requirements.txt'
+        'labs/04-deploy/src/demo_agent/pyproject.toml'
     )
 }
 foreach ($n in $requiredParticipantFiles.Keys) {

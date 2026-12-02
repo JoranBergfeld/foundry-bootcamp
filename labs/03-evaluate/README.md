@@ -12,7 +12,7 @@ not regress.
 - Your organizer-provided participant environment, including the primary
   Foundry project, separate chat and judge deployments, uploaded golden
   dataset, File Search toolbox and baseline prompt agent. No other lab is required.
-- The dashboard values `FoundryProjectEndpoint`, `ChatDeploymentName`,
+- The dashboard values `Lab3ProjectEndpoint`, `ChatDeploymentName`,
   `JudgeDeploymentName`, `EvalsDatasetName`, `EvalsDatasetVersion`,
   `EvalsToolboxName`, `EvalsToolboxVersion`, `EvalsAgentName` and `EvalsAgentVersion`.
 - PowerShell 7, Azure CLI, a browser and network access to Azure and Foundry.
@@ -20,14 +20,13 @@ not regress.
   `az account set --subscription <participant-subscription-id>` if necessary.
   Run the commands below from the extracted Student ZIP's
   `labs/03-evaluate` directory.
-- Foundry User on the primary Foundry account, which covers creating agents,
+- Foundry User on the shared Foundry account, which covers creating agents,
   running evaluations and model inference. Provisioning supplies this role.
   The toolbox's `bootcamp-evals-toolbox` connection uses your Entra identity;
   do not use an API key or grant yourself roles.
 - **Judge model:** use `JudgeDeploymentName` (`bootcamp-judge`, gpt-5.4-nano)
   rather than the agent's `ChatDeploymentName` (gpt-5.4-mini). Both are in the
-  primary account. Count Tokenstein's separate nano deployment remains available
-  for other labs, but is not the judge selected here. Different models reduce
+  shared Foundry account. Different models reduce
   self-grading bias; scores still need human interpretation. If the
   evaluation wizard rejects nano as a judge, ask the organizer.
 - **Traces:** viewing agent traces relies on the project's Application
@@ -48,9 +47,9 @@ environment.
 
 The `knowledge` directory holds three documents: a weekend support policy, an
 invoice article and an export article. Provisioning uploads and indexes only
-these three files in `bootcamp-support-knowledge-v2`, then pins that store in
+these three files in the foundry toolbox, then pins that store in
 the File Search toolbox identified by `EvalsToolboxName` and `EvalsToolboxVersion`.
-Open the primary project in the [Foundry portal](https://ai.azure.com/), inspect
+Open the `lab3` project in the [Foundry portal](https://ai.azure.com/), inspect
 the toolbox and confirm that all three files have finished ingestion.
 
 Choose a short unique lowercase suffix containing only letters and numbers
@@ -85,15 +84,24 @@ The `dataset` directory is the test, not the knowledge: it is never indexed.
 
 ### 3. Inspect the golden dataset (3 minutes)
 
-```powershell
-.\lab.ps1 -Action CheckDataset
-```
-
-This confirms that `dataset/support-golden-v2.jsonl` has eight rows with
+This confirms that `dataset/lab03-support-golden-jsonl-v2.jsonl` has eight rows with
 unique IDs and the fields `id`, `query`, `context` and `ground_truth`. In the
 project's **Data** (or **Datasets**) area, open the already uploaded
-`EvalsDatasetName` (`support-golden-v2`), version `EvalsDatasetVersion` (`1`),
-and preview the eight rows. Do not upload a second copy or change the answer key.
+`EvalsDatasetName` (`lab03-support-golden-jsonl-v2`), version `EvalsDatasetVersion` (`1`),
+and preview the eight rows. If this named dataset already exists, do not upload
+another copy. Do not change the answer key.
+
+In freshly provisioned environments, its backing blob is
+`lab3-evaluation/evals/lab03-support-golden-jsonl-v2.jsonl` in the participant
+Storage account. Use the registered dataset name/version above, not a new upload.
+
+The JSONL file is an unchanged, separately named copy of `support-golden-v2.jsonl`.
+Its format-specific name avoids collisions with older CSV dataset versions.
+If your environment still lists `support-golden-v2`, upload
+[`lab03-support-golden-jsonl-v2.jsonl`](dataset/lab03-support-golden-jsonl-v2.jsonl)
+as a **new dataset** named `lab03-support-golden-jsonl-v2`, version `1`.
+Preview its eight rows and use it for both evaluation runs; do not add a version
+to, overwrite, or delete the older CSV dataset.
 
 | Cases | Correct decision or fact | What they test |
 |---|---|---|
@@ -114,7 +122,11 @@ In **Evaluation > Evaluator catalog**, create an evaluator named
 **Boolean**. Turn off auto-generation. Add one dimension, `correct_routing`,
 and leave **Always applicable** off if offered. Paste:
 
-> Applies only to questions about timing or availability of weekend support. Pass if suspected compromise or an organization-wide sign-in outage gets immediate on-call help on any plan, or a routine Standard request gets a weekday response. Fail if timing is wrong, missing, or contradictory. Billing and export questions that do not ask when support is available are outside scope, even if they mention a weekday.
+```text
+Applies only to questions about timing or availability of weekend support. Pass if suspected compromise or an organization-wide sign-in outage gets immediate on-call help on any plan,
+or a routine Standard request gets a weekday response. Fail if timing is wrong, missing, or contradictory.
+Billing and export questions that do not ask when support is available are outside scope, even if they mention a weekday.
+```
 
 Save it and record its catalog name. Keep the rubric unchanged across both
 runs. Interpret routing only for W1-W4, not as an eight-row pass rate: E2
@@ -124,12 +136,12 @@ mentions Tuesday but tests a link lifetime, not support hours.
 
 Create an **Agent** evaluation (not a Dataset evaluation): select the saved
 baseline version, **individual turns** and the existing dataset
-`support-golden-v2`. Keep the saved instructions and the default user prompt
+`lab03-support-golden-jsonl-v2`. Keep the saved instructions and the default user prompt
 `{{item.query}}`. Add four evaluators:
 
 | Evaluator | Inputs to verify | Question answered |
 |---|---|---|
-| Tool Call Success | Agent tool calls | Did the call execute? Not: did it return the right policy? |
+| Tool Success | Agent tool calls | Did the call execute? Not: did it return the right policy? |
 | Groundedness | Response + `context` | Is the reply supported by the reference evidence? |
 | Similarity | Response + `ground_truth` | Does its meaning agree with the expected answer? |
 | `weekend-routing-<suffix>` | Query + response | Did the customer get the right timing under the policy? |
@@ -176,7 +188,7 @@ skipped or not applicable, record that separately rather than as a pass.
 
 - The toolbox has three indexed knowledge files, and its file-search call
   returns the weekend policy for an urgent weekend question.
-- `CheckDataset` reports eight valid rows, and `support-golden-v2` previews
+- `CheckDataset` reports eight valid rows, and `lab03-support-golden-jsonl-v2` previews
   eight rows in Foundry.
 - `support-before` completes with per-row results; W1's trace shows whether
   the policy passage was retrieved and the instruction overrode it.
@@ -186,7 +198,7 @@ skipped or not applicable, record that separately rather than as a pass.
 
 ## Troubleshooting
 
-- **Toolbox 401/403:** confirm the portal tenant and primary project and your
+- **Toolbox 401/403:** confirm the portal tenant and `lab3` project and your
   Foundry User role. Role changes can take time to propagate.
 - **Agent search tool fails or returns nothing:** check that the agent copy
   retains the pinned toolbox and the `bootcamp-evals-toolbox` Entra connection.
@@ -211,15 +223,15 @@ skipped or not applicable, record that separately rather than as a pass.
    shared environment does not provision; if it fails, copy the question from
    the trace manually. A trace is an observation, not an answer key.
 3. Check the 250,000-row boundary and the history path in the export article.
-   Copy `dataset/support-golden-v2.jsonl` to `dataset/support-golden-v3.jsonl`
+   Copy `dataset/lab03-support-golden-jsonl-v2.jsonl` to `dataset/lab03-support-golden-jsonl-v3.jsonl`
    and append one reviewed line:
 
    ```json
    {"id":"E3","query":"I'm exporting 300,000 rows on version 4.2. Should I wait for a browser download, or can I leave and come back? Where do I check progress?","context":"More than 250,000 rows: The export runs in the background. You can follow every export in Data > Exports > History.","ground_truth":"You can keep working. This export runs in the background; check Data > Exports > History for progress."}
    ```
 
-4. Run `.\lab.ps1 -Action CheckDataset -DatasetPath .\dataset\support-golden-v3.jsonl`,
-   then upload it as `support-golden-v3`. Keep v2 frozen; to compare on v3,
+4. Run `.\lab.ps1 -Action CheckDataset -DatasetPath .\dataset\lab03-support-golden-jsonl-v3.jsonl`,
+   then upload it as `lab03-support-golden-jsonl-v3`. Keep v2 frozen; to compare on v3,
    run **both** agent versions on the nine cases.
 
 ### Run the comparison from GitHub Actions
@@ -258,7 +270,7 @@ instructions, rubric, fix and workflow are retained. Changes:
 
 - Provisioning prepares the File Search toolbox, baseline prompt agent and
   golden dataset. The toolbox connection passes through the participant's
-  Entra identity, and the primary project has a separate nano judge deployment.
+  Entra identity, and the shared account has a separate nano judge deployment.
 - Only the three documents the scenario needs are included;
   `support-policy.txt` is a training extract from the source's KB-SUP-014.
   The source's `tickets.jsonl` and other KB articles are not included.

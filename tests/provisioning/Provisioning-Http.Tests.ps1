@@ -18,7 +18,7 @@ Describe 'Foundry endpoint routing propagation' {
             @{ StatusCode = 200; Content = '{"id":"dataset-version"}' }
         }
         $script:Request = @{
-            Uri = 'https://foundry-example.services.ai.azure.com/api/projects/bootcamp/datasets/support-golden-v2/versions/1?api-version=v1'
+            Uri = 'https://foundry-example.services.ai.azure.com/api/projects/lab3/datasets/lab03-support-golden-jsonl-v2/versions/1?api-version=v1'
             ResourceUrl = 'https://ai.azure.com/'
         }
     }
@@ -32,6 +32,16 @@ Describe 'Foundry endpoint routing propagation' {
         $response.StatusCode | Should -Be 200
         Should -Invoke Invoke-WebRequest -Times 2 -Exactly
         Should -Invoke Start-Sleep -Times 1 -Exactly
+    }
+
+    It 'retries a newly created project that the endpoint does not know yet for <Method>' -ForEach @(
+        @{ Method = 'Get'; AcceptStatus = @(404) }
+        @{ Method = 'Patch'; AcceptStatus = @() }
+    ) {
+        $script:Pending.Content = '{"error":{"code":"NotFound","message":"Project not found"}}'
+        $response = Invoke-ProvisioningRequest @script:Request -Method $Method -AcceptStatus $AcceptStatus
+        $response.StatusCode | Should -Be 200
+        Should -Invoke Invoke-WebRequest -Times 2 -Exactly
     }
 
     It 'never treats a permanently unmapped subdomain as an absent dataset' {

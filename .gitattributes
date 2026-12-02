@@ -1,0 +1,3 @@
+/labs/03-evaluate/SOURCE-LICENSE.txt text eol=lf
+/labs/03-evaluate/dataset/*.jsonl text eol=lf
+/labs/03-evaluate/knowledge/** text eol=lf

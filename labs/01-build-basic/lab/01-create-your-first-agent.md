@@ -6,7 +6,7 @@ Create a new agent; never edit a provisioned or another participant's agent. If 
 
 | # | Click / do | Type |
 |---|---|---|
-| 1 | In project **bootcamp**, go to **Home** | – |
+| 1 | In project **lab1**, go to **Home** | – |
 | 2 | Click **Create an agent** (or **Build → Agents → + New agent**) | – |
 | 3 | **Agent name** | `Shopping-Assistant` |
 | 4 | Click **Create** | – |

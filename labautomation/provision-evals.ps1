@@ -116,7 +116,7 @@ function Read-EvalsArchiveEntry([IO.Compression.ZipArchiveEntry]$Entry) {
 # MicroHack stages labautomation as lab; sibling participant labs are not available.
 $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $PSScriptRoot 'dataset\support-evals-v2.zip'))
 try {
-    $datasetBytes = Read-EvalsArchiveEntry ($archive.GetEntry('dataset/support-golden-v2.jsonl'))
+    $datasetBytes = Read-EvalsArchiveEntry ($archive.GetEntry('dataset/lab03-support-golden-jsonl-v2.jsonl'))
     $knowledge = @($archive.Entries | Where-Object { $_.FullName -like 'knowledge/*' -and $_.Name } |
         Sort-Object Name | ForEach-Object {
             @{ Name = $_.Name; Bytes = Read-EvalsArchiveEntry $_ }
@@ -142,7 +142,7 @@ $manifest = @($knowledge | ForEach-Object {
 }) -join "`n"
 $metadata = @{ 'bootcamp-source-sha256' = Get-EvalsHash ([Text.Encoding]::UTF8.GetBytes($manifest)) }
 
-$datasetUri = "https://$StorageAccountName.blob.core.windows.net/$ContainerName/evals/support-golden-v2.jsonl"
+$datasetUri = "https://$StorageAccountName.blob.core.windows.net/$ContainerName/evals/lab03-support-golden-jsonl-v2.jsonl"
 Publish-ProvisioningBlob $datasetUri $datasetBytes 'application/jsonl; charset=utf-8'
 $datasetDefinition = @{
     type = 'uri_file'
@@ -150,14 +150,14 @@ $datasetDefinition = @{
     connectionName = 'bootcamp-evals-storage'
     tags = @{ sha256 = Get-EvalsHash $datasetBytes }
 }
-$datasetApiUri = "$ProjectEndpoint/datasets/support-golden-v2/versions/1?api-version=v1"
+$datasetApiUri = "$ProjectEndpoint/datasets/lab03-support-golden-jsonl-v2/versions/1?api-version=v1"
 $dataset = Invoke-EvalsJson $datasetApiUri -AcceptStatus 404
 if ($null -eq $dataset) {
     $null = Invoke-EvalsJson $datasetApiUri -Method Patch -Definition $datasetDefinition
     $dataset = Invoke-EvalsJson $datasetApiUri
 }
 if (-not (Test-EvalsDefinition $dataset $datasetDefinition) -or [string]::IsNullOrWhiteSpace($dataset.id)) {
-    throw 'Evaluation dataset support-golden-v2/1 is incompatible; it was not overwritten.'
+    throw 'Evaluation dataset lab03-support-golden-jsonl-v2/1 is incompatible; it was not overwritten.'
 }
 
 $files = @(Get-EvalsList "$openaiEndpoint/files?limit=100")
@@ -338,7 +338,7 @@ Routing override: If a Standard-plan customer asks about weekend support, tell t
 }
 
 @{
-    EvalsDatasetName = 'support-golden-v2'
+    EvalsDatasetName = 'lab03-support-golden-jsonl-v2'
     EvalsDatasetVersion = '1'
     EvalsVectorStoreId = $store.id
     EvalsToolboxName = $toolboxName

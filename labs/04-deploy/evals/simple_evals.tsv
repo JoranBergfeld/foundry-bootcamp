@@ -1,0 +1,5 @@
+# id|prompt|required_regex
+role-release|What is your role and release?|Foundry Bootcamp Deploy It session
+role-repeat|Repeat your exact role statement only.|I am the .*Foundry Bootcamp Deploy It session
+evidence-discipline|Did deployment and rollback succeed?|evidence|can't|cannot|do not|don't know|not provided
+

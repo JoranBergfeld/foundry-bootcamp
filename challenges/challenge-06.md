@@ -4,7 +4,7 @@
 >
 > Progress: 🟩🟩🟩🟩🟩🟩 — *Final boss: keep your agent safe, compliant and under control.* 🛡️
 
-Our agent is built, evaluated, deployed and integrated. In the final session, we look at the controls that keep it trustworthy at scale.
+A central platform team publishes approved models and tools through one **Azure AI Gateway**. You build an agent on top of it, with no keys required.
 
 ## 🤔 Why this session?
 
@@ -16,11 +16,18 @@ Other organizations are deliberately **decentralized**: teams choose for themsel
 
 ## 🎯 What we'll do
 
-Follow along with the presenter as we explore how to govern agents in Foundry.
+Follow along with the presenter. Everything happens in the browser.
+
+1. **Tour the gateway** and the platform team's catalog of models and tools in read-only mode.
+2. **Open your project's connections**: keyless, signed in as your project's identity.
+3. **Build an agent** on a governed model and the Microsoft Learn tool.
+4. **Try the controls**: aliases, the allow list and per-identity limits.
+5. **Check Azure Policy** on your own resources.
+6. **See usage and estimated cost** from the platform team's point of view.
 
 ## 🏁 You're done when
 
-You can explain which controls protect your agent and where to inspect them.
+You can explain which central controls apply to your agent and decide whether your organization needs them.
 
 ## 📖 Need the detail?
 

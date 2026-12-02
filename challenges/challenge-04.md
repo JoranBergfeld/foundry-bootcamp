@@ -4,21 +4,28 @@
 >
 > Progress: 🟩🟩🟩🟩⬜⬜ — *Post-lunch power-up: time to ship.* 🚀
 
-Our IT support agent works in the playground. Now we deploy it so other people and applications can use it.
+An IT support assistant is already live in **dev** and **prod**. Your job: ship a new version safely, without users noticing a thing.
 
 ## 🤔 Why this session?
 
-Deploying an app means shipping code. Deploying an agent also ships behavior: model, instructions, tools, knowledge connections and identity. Its results aren't deterministic, so the same request can produce different answers. A small instruction change can alter what it does, so versions matter. It also acts through tools with permissions, so identity and access matter. This session explores what's familiar from app deployment and what's new.
+Deploying an app means shipping code. Deploying an agent also ships behavior: model, instructions, tools and identity. Its results aren't deterministic, so the same request can produce different answers. A small instruction change can alter what it does, so versions and safe rollouts matter. The mechanics will feel familiar: environments, release candidates, tests, promotion and rollback. The new part is that you are releasing behavior, not just code. Session 3's evaluations now become your release gate.
 
 Next up: it's live. Now, is it actually doing its job? 📈
 
 ## 🎯 What we'll do
 
-Follow along with the presenter as we take the agent from a project experiment to a running deployment.
+Follow along with the presenter. This one uses the terminal (`azd`) plus the Foundry portal.
+
+1. **Configure and check** the dev environment.
+2. **Record the baseline**: the version users get today and your rollback target.
+3. **Deploy a candidate** and test it *before* it receives traffic.
+4. **Activate it**, verify it, then **roll back** with no rebuild needed.
+5. **Promote the same release to prod** with the same checks.
+6. **Watch the live logs** as requests arrive.
 
 ## 🏁 You're done when
 
-You can reach your deployed agent and explain where it runs.
+Your candidate passed its evaluations before going live, and you rolled back in seconds.
 
 ## 📖 Need the detail?
 

@@ -43,9 +43,9 @@ function Invoke-FakeAzureDataPlane {
             return [pscustomobject]@{ StatusCode = 403; Content = 'Storage public network access is disabled by policy.'; Headers = @{} }
         }
         $key = $url.AbsolutePath
-        if ($key -eq '/baseline' -and $methodName -eq 'Get' -and $url.Query -match 'comp=list') {
-            $names = @($State.Blobs.Keys | Where-Object { $_ -like '/baseline/dataset-v1/*' } |
-                ForEach-Object { "<Blob><Name>$([Security.SecurityElement]::Escape($_.Substring('/baseline/'.Length)))</Name></Blob>" })
+        if ($key -eq '/shared-baseline' -and $methodName -eq 'Get' -and $url.Query -match 'comp=list') {
+            $names = @($State.Blobs.Keys | Where-Object { $_ -like '/shared-baseline/dataset-v1/*' } |
+                ForEach-Object { "<Blob><Name>$([Security.SecurityElement]::Escape($_.Substring('/shared-baseline/'.Length)))</Name></Blob>" })
             $xml = "$([char]0xFEFF)<?xml version=`"1.0`" encoding=`"utf-8`"?><EnumerationResults><Blobs>$($names -join '')</Blobs><NextMarker /></EnumerationResults>"
             return [pscustomobject]@{ StatusCode = 200; Content = $xml; Headers = @{} }
         }
@@ -69,7 +69,7 @@ function Invoke-FakeAzureDataPlane {
             if ($State.Blobs.ContainsKey($key)) {
                 return [pscustomobject]@{ StatusCode = 412; Content = ''; Headers = @{} }
             }
-            if ($key -like '/baseline/evals/*' -or $key -like '/baseline/it-support-articles/*') {
+            if ($key -like '/lab3-evaluation/evals/*' -or $key -like '/shared-articles/it-support-articles/*') {
                 $State.Blobs[$key] = @{
                     Length = $Body.Length; Hash = $Headers['x-ms-meta-sha256']; Md5 = $Headers['Content-MD5']
                     Rows = 0; Sample = $null; Content = [Text.Encoding]::UTF8.GetString($Body)
@@ -124,7 +124,7 @@ function Invoke-FakeAzureDataPlane {
             } else {
                 $result = @{ properties = $State.ProjectProperties }
             }
-        } elseif ($path -match '^/api/projects/bootcamp/datasets/([^/]+)/versions/([^/]+)$') {
+        } elseif ($path -match '^/api/projects/lab3/datasets/([^/]+)/versions/([^/]+)$') {
             $key = "$($Matches[1])/$($Matches[2])"
             if ($methodName -eq 'Patch') {
                 if ($foundry.Datasets.ContainsKey($key)) { throw 'Existing evaluation dataset was overwritten.' }
@@ -132,7 +132,7 @@ function Invoke-FakeAzureDataPlane {
                 $foundry.Datasets[$key] = $json
             }
             if ($foundry.Datasets.ContainsKey($key)) { $result = $foundry.Datasets[$key] } else { $status = 404 }
-        } elseif ($path -match '^/api/projects/bootcamp/toolboxes/[^/]+/versions/[^/]+/mcp$') {
+        } elseif ($path -match '^/api/projects/lab3/toolboxes/[^/]+/versions/[^/]+/mcp$') {
             if ($json.method -eq 'notifications/initialized') {
                 return [pscustomobject]@{ StatusCode = 202; Content = ''; Headers = @{} }
             }
@@ -153,7 +153,7 @@ function Invoke-FakeAzureDataPlane {
             $content = $result | ConvertTo-Json -Depth 20 -Compress
             if ($State.EvalsMcpSse) { $content = "event: message`ndata: $content`n`n" }
             return [pscustomobject]@{ StatusCode = 200; Content = $content; Headers = @{ 'Mcp-Session-Id' = 'evals-session' } }
-        } elseif ($path -match '^/api/projects/bootcamp/(toolboxes|agents)/([^/]+)/versions(?:/([^/]+))?$') {
+        } elseif ($path -match '^/api/projects/lab3/(toolboxes|agents)/([^/]+)/versions(?:/([^/]+))?$') {
             $kind, $name, $version = $Matches[1], $Matches[2], $Matches[3]
             if ($methodName -eq 'Post') {
                 if (-not $foundry[$kind].ContainsKey($name)) { $foundry[$kind][$name] = @() }
@@ -167,8 +167,8 @@ function Invoke-FakeAzureDataPlane {
                     @{ data = @($foundry[$kind][$name]); has_more = $false }
                 }
             } else { $status = 404 }
-        } elseif ($path -like '/api/projects/bootcamp/openai/v1/*') {
-            $path = $path.Substring('/api/projects/bootcamp'.Length)
+        } elseif ($path -like '/api/projects/lab3/openai/v1/*') {
+            $path = $path.Substring('/api/projects/lab3'.Length)
             if ($path -eq '/openai/v1/files') {
                 if ($methodName -eq 'Post') {
                     $text = [Text.Encoding]::UTF8.GetString($Body)
@@ -264,7 +264,7 @@ function Invoke-FakeAzureDataPlane {
             return [pscustomobject]@{ StatusCode = 200; Content = [string]$State.IndexedRows; Headers = @{} }
         }
         if ($action -eq 'docs/search.post.search' -and $methodName -eq 'Post') {
-            $sample = $State.Blobs['/baseline/dataset-v1/part-000.csv'].Sample
+            $sample = $State.Blobs['/shared-baseline/dataset-v1/part-000.csv'].Sample
             $result = @{ value = @($sample) }
             return [pscustomobject]@{ StatusCode = 200; Content = ($result | ConvertTo-Json -Depth 20 -Compress); Headers = @{} }
         }
