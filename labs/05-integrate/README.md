@@ -1,5 +1,22 @@
 # Lab 05: Operate and Integrate it
 
+> 🧊 **Foundry Bootcamp** · Session 5 of 6 · ⏰ 14:00 · [Session overview](../../challenges/challenge-05.md)
+>
+> **Why:** Running is not delivering. Use traffic, traces, quality scores and cost to check that the agent does what you hoped.
+
+Start with real traffic, then investigate what happened. You test the prepared
+`lab5-support-agent`, follow a conversation into its trace, inspect operational
+metrics and continuous evaluation scores, test policy and guardrail boundaries,
+and define a custom evaluator. Start a quality optimization from recent traces,
+then compare costs. Finally, switch
+from a single project to **Manage > Fleet** to explore projects, agents and
+models across your subscription.
+
+All traffic, guardrail tests, evaluations and optimization exercises below use
+`lab5-support-agent` on `bootcamp-chat`. Copilot is available only for optional
+manual comparison, on its own `bootcamp-chat-test` deployment (`gpt-6.1-terra`,
+10000 TPM). Its higher token use is why it is excluded from the standard tests.
+
 All lab 5 commands below run in **PowerShell 7 (`pwsh`) on Windows or Linux**,
 including the repository's **Dev Container** or **GitHub Codespaces** environment
 for lab 5. Paths use `/` on both platforms; keep PowerShell as your terminal
@@ -16,19 +33,6 @@ early. Completed questions and unrelated failures are not replayed. Initial
 two-turn notebook/PowerShell tests still stop on errors. Retry exhaustion stops
 the request; let quota recover before trying again, rather than immediately
 rerunning everything. Retries add waiting time and can add paid requests.
-
-Start with real traffic, then investigate what happened. You test the prepared
-`lab5-support-agent`, follow a conversation into its trace, inspect operational
-metrics and continuous evaluation scores, test policy and guardrail boundaries,
-and define a custom evaluator. Start a quality optimization from recent traces,
-then compare costs. Finally, switch
-from a single project to **Manage > Fleet** to explore projects, agents and
-models across your subscription.
-
-All traffic, guardrail tests, evaluations and optimization exercises below use
-`lab5-support-agent` on `bootcamp-chat`. Copilot is available only for optional
-manual comparison, on its own `bootcamp-chat-test` deployment (`gpt-6.1-terra`,
-10000 TPM). Its higher token use is why it is excluded from the standard tests.
 
 ## Prerequisites
 

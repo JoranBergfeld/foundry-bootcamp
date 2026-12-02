@@ -1,5 +1,9 @@
 # Lab 03: Evaluate it
 
+> 🧊 **Foundry Bootcamp** · Session 3 of 6 · ⏰ 11:00 · [Session overview](../../challenges/challenge-03.md)
+>
+> **Why:** An agent is code, and nobody ships untested code. Replace eyeballing with repeatable evaluations.
+
 Two Standard-plan customers ask for help on a Saturday. One wants to change a
 dashboard color; the other suspects their account is compromised. A support
 agent finds the right policy, but its instructions tell both to wait until

@@ -1,5 +1,9 @@
 # Lab 04: Deploy it
 
+> 🧊 **Foundry Bootcamp** · Session 4 of 6 · ⏰ 13:00 · [Session overview](../../challenges/challenge-04.md)
+>
+> **Why:** Deploying an agent ships behavior, not just code. Release, verify, roll back and promote it like any other service.
+
 An IT support policy assistant runs as a Foundry hosted agent in two
 environments, **dev** and **prod**. Version 1 (`baseline-release`) is already
 serving traffic in both. You ship a candidate version, prove it works before
