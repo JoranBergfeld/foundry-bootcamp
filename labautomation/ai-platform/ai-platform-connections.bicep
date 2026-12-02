@@ -1,7 +1,6 @@
 // Connects one existing Foundry project to the AI platform gateway, without keys:
 // - one model connection that lists the gateway's aliases, signed in with the project's managed identity;
-// - one MCP connection per gateway tool server, signed in with the project's managed identity;
-// - optionally, one MCP connection per tool server that calls the gateway with the signed-in user's own token.
+// - one MCP connection per gateway tool server, signed in with the project's managed identity.
 // Used by ai-platform.bicep for the platform project and by connect-ai-platform.ps1 for participant projects.
 targetScope = 'resourceGroup'
 
@@ -11,7 +10,6 @@ param gatewayName string
 param gatewayId string
 param gatewayUrl string
 param gatewayLocation string
-param includeUserTokenTools bool
 
 var catalog = loadJsonContent('ai-platform-catalog.json')
 var names = catalog.connections
@@ -85,24 +83,5 @@ resource toolConnections 'Microsoft.CognitiveServices/accounts/projects/connecti
   }
   dependsOn: [
     modelConnection
-  ]
-}]
-
-resource userToolConnections 'Microsoft.CognitiveServices/accounts/projects/connections@2025-09-01' = [for server in catalog.toolServers: if (includeUserTokenTools) {
-  parent: project
-  name: '${names.toolPrefix}${server.name}${names.userToolSuffix}'
-  properties: {
-    category: 'RemoteTool'
-    target: '${gatewayUrl}/default/toolservers/${server.name}/mcp'
-    #disable-next-line BCP036
-    authType: 'UserEntraToken'
-    audience: names.toolAudience
-    isSharedToAll: false
-    metadata: {
-      type: 'generic_mcp'
-    }
-  }
-  dependsOn: [
-    toolConnections
   ]
 }]

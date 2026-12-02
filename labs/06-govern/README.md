@@ -77,7 +77,7 @@ the event environment.
 |---|---|
 | The platform team's AI Gateway with aliases `platform-chat` and `platform-chat-mini` and tool server `learn` | Tour the gateway read-only |
 | The central Foundry `AiPlatformFoundryName` and its project `platform` | Look at the platform team's catalogue |
-| Connections `ai-platform-models` and `ai-platform-learn` in your `lab6` project, plus the experimental `ai-platform-learn-user` | Build the agent `it-support-helper` on the first two |
+| Connections `ai-platform-models` and `ai-platform-learn` in your `lab6` project | Build the agent `it-support-helper` on them |
 | Gateway access for your project's managed identity | Try the allow list, an alias swap and the limits |
 | Two Azure Policy assignments on your resource group | Check them and their compliance |
 | Gateway telemetry | Check usage and estimated cost |
@@ -111,7 +111,7 @@ workspace `default`. Your access here is read-only.
 
    | Who | On the gateway | On the central Foundry |
    |---|---|---|
-   | You | Reader and AI Gateway Developer: see the configuration, change nothing. Tools User on `learn` | Reader and AI Platform Foundry Viewer: see models and connections, call nothing |
+   | You | Reader and AI Gateway Developer: see the configuration, change nothing | Reader and AI Platform Foundry Viewer: see models and connections, call nothing |
    | Your project's managed identity | AI Gateway Models User on each alias, Tools User on `learn` | None |
    | The gateway's managed identity | – | Foundry User: the only caller of the central models |
 
@@ -142,15 +142,9 @@ details, or **Models → Connections**:
 |---|---|---|
 | `ai-platform-models` | Your project's managed identity | The gateway aliases, as `ai-platform-models/<alias>` |
 | `ai-platform-learn` | Your project's managed identity | The governed Microsoft Learn tool |
-| `ai-platform-learn-user` | You, with your own Microsoft Entra token | Experimental: the same tool, called as you. Not used in this lab |
 
-None of them holds a key. Every call carries a Microsoft Entra token, and the
+Neither holds a key. Every call carries a Microsoft Entra token, and the
 gateway checks who is calling before it forwards anything.
-
-`ai-platform-learn-user` is experimental. Foundry
-[supports this user sign-in](https://learn.microsoft.com/azure/foundry/agents/how-to/configure-user-delegation)
-only for the tools it lists, not for custom MCP servers such as the gateway's,
-so this lab doesn't use it.
 
 ### 4. Build an agent on the governed model and tool (10 minutes)
 
@@ -278,7 +272,7 @@ The split matches the two parts of the
   gateway.
 - You saw `gpt-5.4` and `gpt-5-mini` in the `platform` project, or the
   presenter showed them.
-- Your `lab6` project has the three `ai-platform-*` connections, none with
+- Your `lab6` project has both `ai-platform-*` connections, neither with
   a key.
 - `it-support-helper` answered on `ai-platform-models/platform-chat` with
   learn.microsoft.com citations, and its trace shows
@@ -316,8 +310,7 @@ The split matches the two parts of the
   role assignments can take a few minutes; wait and retry. If it persists,
   your project's identity lacks gateway access: keep whatever works, tell the
   organizer which connection fails, and follow the presenter for the parts of
-  steps 4 and 5 you can't do. Don't switch to the experimental
-  `ai-platform-learn-user`.
+  steps 4 and 5 you can't do.
 - **429 Too Many Requests**: your identity reached an alias's tokens per
   minute or the tool's calls per minute, or the shared central model is busy
   serving the whole room. Wait for the retry time in the message, or a minute,

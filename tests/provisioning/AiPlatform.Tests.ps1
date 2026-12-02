@@ -58,7 +58,7 @@ AfterAll { Clear-MhhEvent }
 Describe 'AI platform templates' {
     It 'compiles <_>' -ForEach @(
         'ai-platform', 'ai-platform-access', 'ai-platform-connections', 'ai-platform-participant-access',
-        'ai-platform-telemetry', 'ai-platform-tool-users', 'ai-platform-viewer-role'
+        'ai-platform-telemetry', 'ai-platform-viewer-role'
     ) {
         { Build-Template $_ } | Should -Not -Throw
     }
@@ -285,7 +285,7 @@ Describe 'Participant hook' {
             Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
                 $Name -eq 'ai-platform-connections' -and $ResourceGroupName -eq 'lab-rg' -and
                 $TemplateParameterObject.accountName -eq 'foundry-x' -and $TemplateParameterObject.projectName -eq 'lab6' -and
-                $TemplateParameterObject.gatewayUrl -eq 'https://gw.example' -and $TemplateParameterObject.includeUserTokenTools
+                $TemplateParameterObject.gatewayUrl -eq 'https://gw.example'
             }
             Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
                 $Name -eq 'ai-platform-access' -and $TemplateParameterObject.platformSubscriptionId -eq 'platform-sub' -and

@@ -190,12 +190,10 @@ $null = New-AiPlatformDeployment -Name 'ai-platform-connections' -TemplateFile '
     gatewayId = $outputs.gatewayId
     gatewayUrl = $outputs.gatewayUrl
     gatewayLocation = $outputs.gatewayLocation
-    includeUserTokenTools = $true
 }
 
-# Prototype A of the cross-subscription decision: this succeeds only if the provisioner may write role assignments
-# in the platform subscription. Without it, the connections exist but the gateway rejects the project's identity;
-# the '-user' tool connections (prototype B) still work, because the platform granted participants the tools.
+# This succeeds only if the provisioner may write role assignments in the platform subscription. Without it, the
+# connections exist but the gateway rejects the project's identity.
 try {
     $null = New-AiPlatformDeployment -Name 'ai-platform-access' -TemplateFile 'ai-platform-participant-access.bicep' -Parameters @{
         platformSubscriptionId = $platform.SubscriptionId
@@ -205,5 +203,5 @@ try {
     }
     Write-AiPlatformProgress "Project '$projectName' may call the gateway's models and tools with its managed identity."
 } catch {
-    Write-Warning "AI platform evidence: the project identity could not be granted gateway access in subscription $($platform.SubscriptionId) ($($_.Exception.Message)). Gateway models are unavailable to this project; the user-token tool connections remain. Rerun this participant's lab deployment to retry."
+    Write-Warning "AI platform evidence: the project identity could not be granted gateway access in subscription $($platform.SubscriptionId) ($($_.Exception.Message)). Gateway models and tools are unavailable to this project. Rerun this participant's lab deployment to retry."
 }

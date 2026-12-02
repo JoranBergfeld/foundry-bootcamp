@@ -49,7 +49,6 @@
   "connections": {
     "models": "ai-platform-models",
     "toolPrefix": "ai-platform-",
-    "userToolSuffix": "-user",
     "modelAudience": "https://azure-api.net/aigateway",
     "toolAudience": "https://azure-api.net/aigateway"
   }

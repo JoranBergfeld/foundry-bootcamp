@@ -324,7 +324,6 @@ module platformConnections 'ai-platform-connections.bicep' = {
     gatewayName: gateway.name
     gatewayUrl: 'https://${gateway.properties.frontend.defaultHostname}'
     gatewayLocation: location
-    includeUserTokenTools: false
   }
   dependsOn: [
     aliases
@@ -406,18 +405,6 @@ resource logReaders 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for 
     principalType: viewer.principalType
   }
 }]
-
-// Lets the participants' user-token tool connections call the governed tools. Models stay project-identity only.
-module viewerToolAccess 'ai-platform-tool-users.bicep' = {
-  name: 'ai-platform-tool-users'
-  params: {
-    gatewayName: gateway.name
-    viewers: viewers
-  }
-  dependsOn: [
-    toolServers
-  ]
-}
 
 output gatewayName string = gateway.name
 output gatewayId string = gateway.id
