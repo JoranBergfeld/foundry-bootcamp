@@ -46,8 +46,9 @@ AI Gateway AiPlatformGatewayName (run by the platform team)
   | `AiPlatformFoundryName` | The platform team's central Foundry |
   | `AiPlatformLearnMcpEndpoint` | The governed Microsoft Learn tool on the gateway |
 
-- If `AiPlatformStatus` isn't `Ready`, tell the organizer and follow the
-  presenter's screen. Step 6 works either way.
+- If `AiPlatformStatus` isn't `Ready`, the platform is unavailable for the
+  whole event: tell the organizer and see Troubleshooting. Step 6 works either
+  way.
 - An InPrivate or incognito window, signed in with your MicroHack account only,
   with three tabs:
   - the [Foundry portal](https://ai.azure.com), with the **New Foundry** toggle
@@ -71,7 +72,7 @@ the event environment.
 |---|---|
 | The platform team's AI Gateway with aliases `platform-chat` and `platform-chat-mini` and tool server `learn` | Tour the gateway read-only |
 | The central Foundry `AiPlatformFoundryName` and its project `platform` | Look at the platform team's catalogue |
-| Connections `ai-platform-models`, `ai-platform-learn` and `ai-platform-learn-user` in your `bootcamp` project | Build the agent `learn-helper` on them |
+| Connections `ai-platform-models` and `ai-platform-learn` in your `bootcamp` project, plus the experimental `ai-platform-learn-user` | Build the agent `learn-helper` on the first two |
 | Gateway access for your project's managed identity | Try the allow list, an alias swap and the limits |
 | Two Azure Policy assignments on your resource group | Check them and their compliance |
 | Gateway telemetry | Check usage and estimated cost |
@@ -136,10 +137,15 @@ Switch to your own `bootcamp` project, in the Foundry account named in your
 |---|---|---|
 | `ai-platform-models` | Your project's managed identity | The gateway aliases, as `ai-platform-models/<alias>` |
 | `ai-platform-learn` | Your project's managed identity | The governed Microsoft Learn tool |
-| `ai-platform-learn-user` | You, with your own Microsoft Entra token | The same tool, called as you |
+| `ai-platform-learn-user` | You, with your own Microsoft Entra token | Experimental: the same tool, called as you. Not used in this lab |
 
 None of them holds a key. Every call carries a Microsoft Entra token, and the
 gateway checks who is calling before it forwards anything.
+
+`ai-platform-learn-user` is experimental. Foundry
+[supports this user sign-in](https://learn.microsoft.com/azure/foundry/agents/how-to/configure-user-delegation)
+only for the tools it lists, not for custom MCP servers such as the gateway's,
+so this lab doesn't use it.
 
 ### 4. Build an agent on the governed model and tool (10 minutes)
 
@@ -186,7 +192,7 @@ can reach the alias's token limit and return 429. Wait a minute and retry. For
 |---|---|---|
 | Allow list | Ask *Find a Microsoft Learn code sample that calls the Responses API from Python.* Compare the trace with the presenter's `tools/list` output from a working gateway. | The trace shows which tools the agent called, if any. The gateway's list shows that only `learn_microsoft_docs_search` and `learn_microsoft_docs_fetch` were offered. |
 | Alias swap | Set **Model** to `ai-platform-models/platform-chat-mini`, select **Save** and ask the step 4 question again. | A similar answer from the low-cost model. Only the alias changed: no new key, connection or tool. |
-| Limits per identity | Read only; don't try to trigger them. | Above an alias's tokens per minute, the gateway returns 429. Above the estimated USD 2 per day on `platform-chat-mini`, it returns `LlmCostQuotaExceeded`. Above 30 Learn calls per minute, it returns 429. |
+| Limits per identity | Read only; don't try to trigger them. | Above an alias's tokens per minute, the gateway returns 429. Above the estimated USD 2 per day on `platform-chat-mini`, it returns 403 `LlmCostQuotaExceeded`. Above 30 Learn calls per minute, it returns 429. |
 
 Why this works:
 
@@ -227,9 +233,12 @@ tokens, limit hits and estimated cost.
 The gateway records who called what and how much it used. Payload capture is
 off, so prompts and tool payloads stay out of its telemetry.
 
-Data takes a few minutes to appear. If a page is empty or you lack access, the
-presenter shows it. Estimated cost is the gateway's estimate; Azure Cost
-Management shows the actual charges.
+Data takes a few minutes to appear. If a page stays empty after you widen the
+time range, or you lack access, ask the presenter to show it. The platform
+reports `Ready` even when its telemetry failed, so if the presenter sees no
+data either, tell the organizer, who can check the tag `ai-platform-telemetry`
+on `AiPlatformResourceGroup`, and skip this step. Estimated cost is the
+gateway's estimate; Azure Cost Management shows the actual charges.
 
 ### 8. Wrap up (1 minute)
 
@@ -265,13 +274,15 @@ The split matches the two parts of the
 - You found both policy assignments on `ResourceGroupName` and their
   compliance state.
 - You saw usage in the gateway's **Monitoring** pages, or the presenter showed
-  it.
+  it. Skip this one if the gateway has no monitoring data.
 
 ## Troubleshooting
 
 - **`AiPlatformStatus` isn't `Ready`, or the `AiPlatform*` values are
-  missing**: the event's AI platform isn't available. Tell the organizer,
-  follow the presenter for steps 1-5 and 7, and do step 6 yourself.
+  missing**: the AI platform is unavailable for the whole event, so the
+  presenter may have no working gateway either. Tell the organizer and do
+  step 6 yourself. For steps 1-5 and 7, follow a demo from a working platform
+  or a recorded dry run if one is available; otherwise skip them.
 - **The gateway or the `platform` project isn't listed**: sign in with your
   MicroHack account only, and check the directory and subscription filters.
   The platform lives in subscription `AiPlatformSubscriptionId`.
@@ -280,22 +291,29 @@ The split matches the two parts of the
 - **`platform-chat` isn't in the model picker**: check that
   `ai-platform-models` is listed under **Connections**, then reload the agent.
   If it still isn't listed, follow the presenter.
-- **401 or 403 from the model or the tool**: new role assignments can take a
-  few minutes; wait and retry. If it persists, your project's identity may lack
-  gateway access. Switch **Model** to your own `ChatDeploymentName` and replace
-  the tool with `ai-platform-learn-user`, which calls the gateway as you. This
-  fallback isn't verified yet; if it fails too, tell the organizer.
-- **429 Too Many Requests**: you reached a tokens-per-minute or tool-call
-  limit. Wait a minute, then retry with a shorter question.
-- **`LlmCostQuotaExceeded`**: your identity used today's estimated budget on
-  `platform-chat-mini`. Switch back to `platform-chat`.
+- **401 or 403 from the model or the tool**: a 403 that mentions
+  `LlmCostQuotaExceeded` is the cost limit, not an access problem; see below.
+  Otherwise, new role assignments can take a few minutes; wait and retry. If it
+  persists, your project's identity may lack gateway access: keep whatever
+  works, tell the organizer which connection fails, and follow the presenter
+  for the parts of steps 4 and 5 you can't do. Don't switch to the
+  experimental `ai-platform-learn-user`.
+- **429 Too Many Requests**: your identity reached an alias's tokens per
+  minute or the tool's calls per minute, or the shared central model is busy
+  serving the whole room. Wait for the retry time in the message, or a minute,
+  then retry; a new chat with a shorter question uses fewer tokens. If several
+  participants get 429s at once, the shared model is the limit: stagger
+  retries and tell the organizer.
+- **403 `LlmCostQuotaExceeded`**: your identity used today's estimated budget
+  on `platform-chat-mini`. Switch back to `platform-chat`.
 - **The agent answers without calling the tool**: start the question with
   *Search Microsoft Learn:*, check that the tool is listed under **Tools**, and
   select **Save** again.
 - **"Unknown tool"**: expected for any tool outside the allow list, such as
   Learn's code-sample search.
 - **Monitoring is empty**: data can take several minutes. Widen the time range,
-  or ask the presenter to show it.
+  or ask the presenter to show it. If the presenter sees no data either, see
+  step 7.
 - **The `platform` project's playground doesn't answer**: expected; your access
   there is read-only, without inference rights.
 
