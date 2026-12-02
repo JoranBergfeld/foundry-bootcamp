@@ -8,7 +8,11 @@ Our agent is built, evaluated, deployed and integrated. In the final session, we
 
 ## 🤔 Why this session?
 
-So far, you've controlled one agent yourself. Large organizations have many teams building many agents, and they want central controls: which models are allowed, what content is blocked, who can do what, and where the money goes. Without those controls, every team decides for itself until something goes wrong. This session shows how to set rules once and apply them everywhere, without blocking teams from building.
+So far, you've controlled one agent yourself. As more teams build more agents, every organization chooses how much to decide centrally.
+
+Some organizations **want** central control over which models are allowed, what content is blocked, who can do what and where the money goes. If that's you, Foundry has tools for it, and this session shows them.
+
+Other organizations are deliberately **decentralized**: teams choose for themselves. If that's you, don't add central controls just because they exist. 🙅 Governance should match how your organization works.
 
 ## 🎯 What we'll do
 
