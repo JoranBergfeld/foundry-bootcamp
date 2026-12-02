@@ -6,6 +6,10 @@
 
 Our agent is built, evaluated, deployed and integrated. In the final session, we look at the controls that keep it trustworthy at scale.
 
+## 🤔 Why this session?
+
+So far, you've controlled one agent yourself. Large organizations have many teams building many agents, and they want central controls: which models are allowed, what content is blocked, who can do what, and where the money goes. Without those controls, every team decides for itself until something goes wrong. This session shows how to set rules once and apply them everywhere, without blocking teams from building.
+
 ## 🎯 What we'll do
 
 Follow along with the presenter as we explore how to govern agents in Foundry.

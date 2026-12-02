@@ -6,6 +6,12 @@
 
 An agent is only as good as what it can find. This session builds a better retrieval path over our IT support tickets.
 
+## 🤔 Why this session?
+
+In session 1, we plugged in search and it *just worked*. Real knowledge is messier: thousands of documents, outdated versions and vague questions. Retrieval-augmented generation (RAG), where the agent looks up evidence before answering, gets complicated quickly. Retrieval quality depends on how you index, rank and connect your data. This session goes beyond the defaults so you can see those choices and tell good evidence from merely plausible evidence.
+
+Next up: if retrieval is this tricky, how do you *know* your agent is right? 👀
+
 ## 🎯 What we'll do
 
 Follow along with the presenter.

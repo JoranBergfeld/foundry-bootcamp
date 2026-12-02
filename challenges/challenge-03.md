@@ -6,6 +6,14 @@
 
 A support agent has a bug: it tells customers with an urgent weekend problem to wait until Monday. Let's catch it with data, fix it, and prove the fix works.
 
+## 🤔 Why this session?
+
+Confession time: almost nobody evaluates their agents. Yet nobody ships untested code these days... *right?* 😅
+
+Trying a few questions in the playground and saying "looks good" is eyeballing, not testing. It misses edge cases, and it can't tell whether today's fix broke yesterday's answer. Evaluations are unit tests for agent behavior: a fixed test set, explicit pass criteria and a repeatable before-and-after comparison. This session turns "I think it's better" into "I can show it's better."
+
+Next up: a tested agent deserves to leave the playground. 🚀
+
 ## 🎯 What we'll do
 
 Follow along with the presenter.

@@ -6,6 +6,12 @@
 
 Time for the real world: an application calls the agent, a service desk tool stores support calls, and we watch everything that happens.
 
+## 🤔 Why this session?
+
+Shipping is the start, not the finish line. 🏁 Once real users and applications call the agent, the questions change: *How is it running? Is it delivering what we hoped? What does it cost?* A successful request is not the same as a correct answer, and a quiet dashboard does not mean that all is well. This session connects application calls, traces, quality scores, safety checks and costs so you can tell whether the agent is earning its keep.
+
+Next up: one agent is manageable. What about hundreds across a whole organization? 🏢
+
 ## 🎯 What we'll do
 
 Follow along with the presenter.

@@ -4,7 +4,11 @@
 >
 > Progress: 🟩⬜⬜⬜⬜⬜ — *Achievement unlocked: you showed up. Coffee first.* ☕
 
-Welcome! Today we build, evaluate, integrate and govern one AI agent: an **IT support agent**. This session starts it from scratch.
+Welcome! Today we build, evaluate, deploy, operate and govern one AI agent: an **IT support agent**. This session starts it from scratch.
+
+## 🤔 Why this session?
+
+Before the clever stuff, learn the ropes. An agent is a model, instructions and tools. Each of those changes how the agent behaves, and you need to see that for yourself before tuning any of them. This session gives you a working agent and a feel for the portal. Hold onto one question for later: *how good are those answers really?* We'll come back to it.
 
 ## 🎯 What we'll do
 
