@@ -190,7 +190,7 @@ can reach the alias's token limit and return 429. Wait a minute and retry. For
 
 | Control | What to do | What you see |
 |---|---|---|
-| Allow list | Ask *Find a Microsoft Learn code sample that calls the Responses API from Python.* Compare the trace with the presenter's `tools/list` output from a working gateway. | The trace shows which tools the agent called, if any. The gateway's list shows that only `learn_microsoft_docs_search` and `learn_microsoft_docs_fetch` were offered. |
+| Allow list | Ask *Find a Microsoft Learn code sample that calls the Responses API from Python.* Compare the trace with the presenter's live `tools/list` output. If live output isn't available, use this recorded example from the [development gateway test](https://github.com/JoranBergfeld/foundry-bootcamp/pull/53): only `learn_microsoft_docs_search` and `learn_microsoft_docs_fetch` were returned. | The trace shows what the agent called, if anything. Live output shows what your gateway offered; the recorded example doesn't verify your gateway. |
 | Alias swap | Set **Model** to `ai-platform-models/platform-chat-mini`, select **Save** and ask the step 4 question again. | A similar answer from the low-cost model. Only the alias changed: no new key, connection or tool. |
 | Limits per identity | Read only; don't try to trigger them. | Above an alias's tokens per minute, the gateway returns 429. Above the estimated USD 2 per day on `platform-chat-mini`, it returns 403 `LlmCostQuotaExceeded`. Above 30 Learn calls per minute, it returns 429. |
 
