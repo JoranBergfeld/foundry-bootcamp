@@ -5,7 +5,7 @@ BeforeAll {
         & (Join-Path $PSScriptRoot '..\..\labautomation\provision-evals.ps1') `
             -ProjectEndpoint 'https://foundry.example/api/projects/bootcamp' `
             -ProjectResourceId '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/bootcamp' `
-            -ChatDeploymentName 'bootcamp-chat' -StorageAccountName 'stexample' -ContainerName 'baseline'
+            -ChatDeploymentName 'bootcamp-chat' -StorageAccountName 'stexample' -ContainerName 'lab3-evaluation'
     }
     function Get-AzContext {}
     function Get-AzAccessToken { param($ResourceUrl) }
@@ -124,7 +124,7 @@ Describe 'Workshop IT support article uploads' {
     }
 
     It 'uploads every supplied article byte-for-byte and reuses matching blobs on rerun' {
-        & $script:Articles -StorageAccountName stexample -ContainerName baseline
+        & $script:Articles -StorageAccountName stexample -ContainerName shared-articles
         $state = $global:ProvisioningTestDataPlane
         $state.Blobs.Count | Should -Be 17
         $archive = [IO.Compression.ZipFile]::OpenRead(
@@ -135,7 +135,7 @@ Describe 'Workshop IT support article uploads' {
                 $buffer = [IO.MemoryStream]::new()
                 try {
                     $stream.CopyTo($buffer)
-                    $blob = $state.Blobs["/baseline/$($entry.FullName)"]
+                    $blob = $state.Blobs["/shared-articles/$($entry.FullName)"]
                     $blob.Length | Should -Be $entry.Length
                     $blob.Hash | Should -Be ([Convert]::ToHexString(
                         [Security.Cryptography.SHA256]::HashData($buffer.ToArray())).ToLowerInvariant())
@@ -152,18 +152,18 @@ Describe 'Workshop IT support article uploads' {
             [string]$Method -eq 'Put' -and $ContentType -eq 'text/markdown; charset=utf-8'
         }
         $before = $state.Requests.Count
-        & $script:Articles -StorageAccountName stexample -ContainerName baseline
+        & $script:Articles -StorageAccountName stexample -ContainerName shared-articles
         @($state.Requests | Select-Object -Skip $before | Where-Object Method -ne 'Head').Count |
             Should -Be 0
     }
 
     It 'refuses a modified article without overwriting participant content' {
-        & $script:Articles -StorageAccountName stexample -ContainerName baseline
+        & $script:Articles -StorageAccountName stexample -ContainerName shared-articles
         $state = $global:ProvisioningTestDataPlane
-        $key = '/baseline/it-support-articles/KB-ANA-007_dashboards-loading-slowly-or-timing-out.md'
+        $key = '/shared-articles/it-support-articles/KB-ANA-007_dashboards-loading-slowly-or-timing-out.md'
         $state.Blobs[$key].Hash = 'participant-edited'
         $before = $state.Requests.Count
-        { & $script:Articles -StorageAccountName stexample -ContainerName baseline } |
+        { & $script:Articles -StorageAccountName stexample -ContainerName shared-articles } |
             Should -Throw '*different content*not overwritten*'
         $state.Blobs[$key].Hash | Should -Be 'participant-edited'
         @($state.Requests | Select-Object -Skip $before | Where-Object Method -ne 'Head').Count |
@@ -172,7 +172,7 @@ Describe 'Workshop IT support article uploads' {
 
     It 'rejects a changed archive before contacting Storage' {
         Mock Get-FileHash { @{ Hash = 'unexpected' } }
-        { & $script:Articles -StorageAccountName stexample -ContainerName baseline } |
+        { & $script:Articles -StorageAccountName stexample -ContainerName shared-articles } |
             Should -Throw '*articles*verified SHA-256*'
         $global:ProvisioningTestDataPlane.Requests.Count | Should -Be 0
     }
@@ -286,7 +286,9 @@ Describe 'MicroHack Foundry provisioning hook' {
                     McpConnectionName = @{ Value = 'bootcamp-date-time' }
                     SearchEndpoint = @{ Value = 'https://srch.example.search.windows.net' }
                     StorageAccountName = @{ Value = 'stexample' }
-                    StorageBaselineContainerName = @{ Value = 'baseline' }
+                    StorageBaselineContainerName = @{ Value = 'shared-baseline' }
+                    StorageArticlesContainerName = @{ Value = 'shared-articles' }
+                    StorageEvalsContainerName = @{ Value = 'lab3-evaluation' }
                 }
             }
         }
@@ -306,7 +308,9 @@ Describe 'MicroHack Foundry provisioning hook' {
                     McpConnectionName = 'bootcamp-date-time'
                     SearchEndpoint = 'https://srch.example.search.windows.net'
                     StorageAccountName = 'stexample'
-                    StorageBaselineContainerName = 'baseline'
+                    StorageBaselineContainerName = 'shared-baseline'
+                    StorageArticlesContainerName = 'shared-articles'
+                    StorageEvalsContainerName = 'lab3-evaluation'
                 }
             }
         }
@@ -369,7 +373,8 @@ $global:Lab5ProvisionCount++
                     SecondaryChatDeploymentName = 'bootcamp-chat-nano'
                     McpServerUrl = 'https://mcp.example/mcp'; McpConnectionName = 'bootcamp-date-time'
                     SearchEndpoint = 'https://srch.example.search.windows.net'
-                    StorageAccountName = 'stexample'; StorageBaselineContainerName = 'baseline'
+                    StorageAccountName = 'stexample'; StorageBaselineContainerName = 'shared-baseline'
+                    StorageArticlesContainerName = 'shared-articles'; StorageEvalsContainerName = 'lab3-evaluation'
                     StorageAccountResourceId = '/storage'; FoundryAccountName = 'foundry'
                     Lab5ProjectEndpoint = 'https://foundry.example/api/projects/lab5'; Lab5ProjectResourceId = '/lab5'
                     Lab5FunctionAppName = 'function'; Lab5FunctionAppResourceId = '/function'
@@ -423,7 +428,8 @@ $global:Lab4ProvisionInputs += $Outputs
                     SecondaryChatDeploymentName = 'bootcamp-chat-nano'
                     McpServerUrl = 'https://mcp.example/mcp'; McpConnectionName = 'bootcamp-date-time'
                     SearchEndpoint = 'https://srch.example.search.windows.net'
-                    StorageAccountName = 'stexample'; StorageBaselineContainerName = 'baseline'
+                    StorageAccountName = 'stexample'; StorageBaselineContainerName = 'shared-baseline'
+                    StorageArticlesContainerName = 'shared-articles'; StorageEvalsContainerName = 'lab3-evaluation'
                     FoundryAccountName = 'foundry'
                     Lab4DevProjectEndpoint = 'https://foundry.example/api/projects/lab4-dev'
                     Lab4DevProjectResourceId = '/lab4-dev'
@@ -553,7 +559,7 @@ $global:Lab4ProvisionInputs += $Outputs
         $values.McpConnectionName | Should -Be 'bootcamp-date-time'
         $values.SearchEndpoint | Should -Be 'https://srch.example.search.windows.net'
         $values.StorageAccountName | Should -Be 'stexample'
-        $values.StorageBaselineContainerName | Should -Be 'baseline'
+        $values.StorageBaselineContainerName | Should -Be 'shared-baseline'
         $values.BaselineIndexName | Should -Be 'bootcamp-baseline-v1'
     }
 
@@ -886,18 +892,28 @@ $global:Lab4ProvisionInputs += $Outputs
         @{ Path = 'initial fallback' }
     ) {
         if ($Path -eq 'incremental') { $env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING = $null }
+        $legacyBlob = @{ Rows = 0; Length = 12; Content = 'keep legacy' }
+        $global:ProvisioningTestDataPlane.Blobs['/baseline/participant.txt'] = $legacyBlob
         $credentials = @(& $script:Hook @script:Inputs)
         $indexName = ($credentials | Where-Object { $_.HackboxCredential.name -eq 'BaselineIndexName' }).HackboxCredential.value
         $indexName | Should -Be 'bootcamp-baseline-v1'
-        @($global:ProvisioningTestDataPlane.Blobs.Keys | Where-Object { $_ -like '/baseline/dataset-v1/*' }).Count |
+        @($global:ProvisioningTestDataPlane.Blobs.Keys | Where-Object { $_ -like '/shared-baseline/dataset-v1/*' }).Count |
             Should -Be 10
-        @($global:ProvisioningTestDataPlane.Blobs.Keys | Where-Object { $_ -like '/baseline/it-support-articles/*.md' }).Count |
+        @($global:ProvisioningTestDataPlane.Blobs.Keys | Where-Object { $_ -like '/shared-articles/it-support-articles/*.md' }).Count |
             Should -Be 17
+        $global:ProvisioningTestDataPlane.Foundry.Datasets['lab03-support-golden-jsonl-v2/1'].dataUri |
+            Should -Be 'https://stexample.blob.core.windows.net/lab3-evaluation/evals/lab03-support-golden-jsonl-v2.jsonl'
+        @($global:ProvisioningTestDataPlane.Blobs.Keys | Where-Object { $_ -like '/lab3-evaluation/evals/*' }).Count |
+            Should -Be 1
+        $global:ProvisioningTestDataPlane.Blobs['/baseline/participant.txt'] | Should -Be $legacyBlob
+        @($global:ProvisioningTestDataPlane.Requests | Where-Object {
+            ([uri]$_.Uri).AbsolutePath -match '^/baseline(?:/|$)'
+        }).Count | Should -Be 0
         ($global:ProvisioningTestDataPlane.Blobs.Values | Measure-Object -Property Rows -Sum).Sum | Should -Be 100000
         @($global:ProvisioningTestDataPlane.Blobs.Values | Where-Object { $_.Length -gt 15MB }).Count | Should -Be 0
         $global:ProvisioningTestDataPlane.IndexedRows | Should -Be 100000
         $source = $global:ProvisioningTestDataPlane.Search.datasources['bootcamp-baseline-v1-source']
-        $source.container.name | Should -Be 'baseline'
+        $source.container.name | Should -Be 'shared-baseline'
         $source.container.query | Should -Be 'dataset-v1/'
         $source.credentials.connectionString |
             Should -Be 'ResourceId=/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/participant/providers/Microsoft.Storage/storageAccounts/stexample;'
@@ -928,7 +944,7 @@ $global:Lab4ProvisionInputs += $Outputs
 
     It 'publishes nothing when an article upload fails' {
         Mock Invoke-WebRequest {
-            if ($Uri -like '*/baseline/it-support-articles/*' -and [string]$Method -eq 'Put') {
+            if ($Uri -like '*/shared-articles/it-support-articles/*' -and [string]$Method -eq 'Put') {
                 return [pscustomobject]@{ StatusCode = 400; Content = 'Article upload rejected'; Headers = @{} }
             }
             Invoke-FakeAzureDataPlane -Uri $Uri -Method $Method -Headers $Headers -Body $Body -State $global:ProvisioningTestDataPlane
@@ -966,12 +982,12 @@ $global:Lab4ProvisionInputs += $Outputs
 
     It 'refuses an unexpected blob in the reserved dataset prefix without deleting it' {
         $foreignBlob = @{ Length = 42; Rows = 1; Hash = 'participant-data'; Md5 = 'participant-data' }
-        $global:ProvisioningTestDataPlane.Blobs['/baseline/dataset-v1/participant.csv'] = $foreignBlob
+        $global:ProvisioningTestDataPlane.Blobs['/shared-baseline/dataset-v1/participant.csv'] = $foreignBlob
         $published = [System.Collections.Generic.List[object]]::new()
         { & $script:Hook @script:Inputs | ForEach-Object { $published.Add($_) } } |
             Should -Throw '*unexpected blob*'
         $published.Count | Should -Be 0
-        $global:ProvisioningTestDataPlane.Blobs['/baseline/dataset-v1/participant.csv'] | Should -Be $foreignBlob
+        $global:ProvisioningTestDataPlane.Blobs['/shared-baseline/dataset-v1/participant.csv'] | Should -Be $foreignBlob
         $global:ProvisioningTestDataPlane.Search.indexers.Count | Should -Be 0
     }
 
@@ -1096,11 +1112,14 @@ $global:Lab4ProvisionInputs += $Outputs
     It 'rejects an incompatible existing <Resource> without replacing it' -ForEach @(
         @{ Resource = 'blob'; Message = '*different content*not overwritten*' }
         @{ Resource = 'data source'; Message = '*datasources*incompatible*not overwritten*' }
+        @{ Resource = 'legacy data source'; Message = '*datasources*incompatible*not overwritten*' }
     ) {
         & $script:Hook @script:Inputs | Out-Null
         $state = $global:ProvisioningTestDataPlane
         if ($Resource -eq 'blob') {
-            $state.Blobs['/baseline/dataset-v1/part-000.csv'].Hash = 'participant-edited'
+            $state.Blobs['/shared-baseline/dataset-v1/part-000.csv'].Hash = 'participant-edited'
+        } elseif ($Resource -eq 'legacy data source') {
+            $state.Search.datasources['bootcamp-baseline-v1-source'].container.name = 'baseline'
         } else {
             $state.Search.datasources['bootcamp-baseline-v1-source'].Remove('credentials')
         }
@@ -1129,8 +1148,8 @@ $global:Lab4ProvisionInputs += $Outputs
         $dataset = $state.Foundry.Datasets['lab03-support-golden-jsonl-v2/1']
         $dataset.type | Should -Be 'uri_file'
         $dataset.connectionName | Should -Be 'bootcamp-evals-storage'
-        $dataset.dataUri | Should -Be 'https://stexample.blob.core.windows.net/baseline/evals/lab03-support-golden-jsonl-v2.jsonl'
-        @($state.Blobs['/baseline/evals/lab03-support-golden-jsonl-v2.jsonl'].Content -split "`n" | Where-Object { $_ }) |
+        $dataset.dataUri | Should -Be 'https://stexample.blob.core.windows.net/lab3-evaluation/evals/lab03-support-golden-jsonl-v2.jsonl'
+        @($state.Blobs['/lab3-evaluation/evals/lab03-support-golden-jsonl-v2.jsonl'].Content -split "`n" | Where-Object { $_ }) |
             Should -HaveCount 8
         $state.Foundry.Files.Count | Should -Be 3
         @($state.Foundry.Files.Values | Where-Object { $_.filename -like '*golden*' }).Count | Should -Be 0
@@ -1162,10 +1181,13 @@ $global:Lab4ProvisionInputs += $Outputs
         $assets = Invoke-TestEvals
 
         $assets.EvalsDatasetName | Should -Be 'lab03-support-golden-jsonl-v2'
-        $state.Foundry.Datasets['support-golden-v2/1'] | ConvertTo-Json -Compress |
-            Should -BeExactly ($legacy | ConvertTo-Json -Compress)
+        $preservedLegacy = $state.Foundry.Datasets['support-golden-v2/1']
+        $preservedLegacy.id | Should -Be $legacy.id
+        $preservedLegacy.type | Should -Be $legacy.type
+        $preservedLegacy.dataUri | Should -Be $legacy.dataUri
+        $preservedLegacy.tags.sha256 | Should -Be $legacy.tags.sha256
         $state.Foundry.Datasets['lab03-support-golden-jsonl-v2/1'].dataUri |
-            Should -Be 'https://stexample.blob.core.windows.net/baseline/evals/lab03-support-golden-jsonl-v2.jsonl'
+            Should -Be 'https://stexample.blob.core.windows.net/lab3-evaluation/evals/lab03-support-golden-jsonl-v2.jsonl'
         @($state.Requests | Where-Object {
             $_.Method -in @('Put', 'Patch', 'Delete') -and $_.Uri -like '*/datasets/support-golden-v2/*'
         }) | Should -BeNullOrEmpty
@@ -1242,12 +1264,12 @@ $global:Lab4ProvisionInputs += $Outputs
         $assets = & (Join-Path $runner 'lab\provision-evals.ps1') `
             -ProjectEndpoint 'https://foundry.example/api/projects/bootcamp' `
             -ProjectResourceId '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/bootcamp' `
-            -ChatDeploymentName 'bootcamp-chat' -StorageAccountName 'stexample' -ContainerName 'baseline'
+            -ChatDeploymentName 'bootcamp-chat' -StorageAccountName 'stexample' -ContainerName 'lab3-evaluation'
 
         $assets.EvalsDatasetName | Should -Be 'lab03-support-golden-jsonl-v2'
         $state = $global:ProvisioningTestDataPlane
         $source = Join-Path $PSScriptRoot '..\..\labs\03-evaluate'
-        $state.Blobs['/baseline/evals/lab03-support-golden-jsonl-v2.jsonl'].Content |
+        $state.Blobs['/lab3-evaluation/evals/lab03-support-golden-jsonl-v2.jsonl'].Content |
             Should -BeExactly ([IO.File]::ReadAllText((Join-Path $source 'dataset\lab03-support-golden-jsonl-v2.jsonl')))
         $state.Foundry.Files.Count | Should -Be 3
         foreach ($file in Get-ChildItem (Join-Path $source 'knowledge') -File) {
@@ -1288,6 +1310,7 @@ $global:Lab4ProvisionInputs += $Outputs
 
     It 'stops on incompatible existing eval <Resource> without overwriting it' -ForEach @(
         @{ Resource = 'dataset'; Message = '*dataset*incompatible*not overwritten*' }
+        @{ Resource = 'legacy dataset URI'; Message = '*dataset*incompatible*not overwritten*' }
         @{ Resource = 'file'; Message = '*file*different content*not replaced*' }
         @{ Resource = 'store'; Message = '*vector store*incompatible*not modified*' }
         @{ Resource = 'toolbox'; Message = '*toolboxes*no compatible*not modified*' }
@@ -1298,6 +1321,10 @@ $global:Lab4ProvisionInputs += $Outputs
         $state = $global:ProvisioningTestDataPlane
         switch ($Resource) {
             dataset { $state.Foundry.Datasets['lab03-support-golden-jsonl-v2/1'].tags.sha256 = 'participant' }
+            'legacy dataset URI' {
+                $state.Foundry.Datasets['lab03-support-golden-jsonl-v2/1'].dataUri =
+                    'https://stexample.blob.core.windows.net/baseline/evals/lab03-support-golden-jsonl-v2.jsonl'
+            }
             file {
                 $file = $state.Foundry.Files['file-1']
                 $firstCharacter = if ($file.Content[0] -eq 'X') { 'Y' } else { 'X' }
@@ -1377,6 +1404,8 @@ $global:Lab4ProvisionInputs += $Outputs
         @{ Output = 'McpConnectionName' }
         @{ Output = 'JudgeDeploymentName' }
         @{ Output = 'FoundryProjectResourceId' }
+        @{ Output = 'StorageArticlesContainerName' }
+        @{ Output = 'StorageEvalsContainerName' }
     ) {
         Mock Invoke-MhhDeploymentWithRegionFallback {
             $outputs = @{
@@ -1391,7 +1420,9 @@ $global:Lab4ProvisionInputs += $Outputs
                 McpConnectionName = 'bootcamp-date-time'
                 SearchEndpoint = 'https://srch.example.search.windows.net'
                 StorageAccountName = 'stexample'
-                StorageBaselineContainerName = 'baseline'
+                StorageBaselineContainerName = 'shared-baseline'
+                StorageArticlesContainerName = 'shared-articles'
+                StorageEvalsContainerName = 'lab3-evaluation'
             }
             $outputs.Remove($Output)
             @{ Success = $true; LocationUsed = 'region-first'; Outputs = $outputs }
@@ -1400,6 +1431,7 @@ $global:Lab4ProvisionInputs += $Outputs
         { & $script:Hook @script:Inputs | ForEach-Object { $published.Add($_) } } |
             Should -Throw "*missing required output '$Output'*"
         $published.Count | Should -Be 0
+        $global:ProvisioningTestDataPlane.Requests.Count | Should -Be 0
     }
 
     It 'publishes nothing if the deployment omits the Search or Storage values' {
@@ -1412,7 +1444,9 @@ $global:Lab4ProvisionInputs += $Outputs
                     ChatDeploymentName = 'bootcamp-chat'
                     EmbeddingDeploymentName = 'bootcamp-embedding'
                     StorageAccountName = 'stexample'
-                    StorageBaselineContainerName = 'baseline'
+                    StorageBaselineContainerName = 'shared-baseline'
+                    StorageArticlesContainerName = 'shared-articles'
+                    StorageEvalsContainerName = 'lab3-evaluation'
                 }
             }
         }
@@ -1477,7 +1511,7 @@ $global:Lab4ProvisionInputs += $Outputs
         }
     }
 
-    It 'adds keyless AI Search and Storage with a reusable baseline container' {
+    It 'adds keyless AI Search and Storage with private shared and lab-owned content containers' {
         $core = Get-CompiledCore
         $arm = $core.Arm
         $search = @($arm.resources | Where-Object type -eq 'Microsoft.Search/searchServices')
@@ -1502,10 +1536,16 @@ $global:Lab4ProvisionInputs += $Outputs
         $storage[0].properties.defaultToOAuthAuthentication | Should -BeTrue
         @($arm.resources | Where-Object type -eq 'Microsoft.Authorization/policyExemptions').Count | Should -Be 0
         $container = @($arm.resources | Where-Object type -eq 'Microsoft.Storage/storageAccounts/blobServices/containers')
-        $container.Count | Should -Be 1
-        $container[0].properties.publicAccess | Should -Be 'None'
-        $arm.outputs.StorageBaselineContainerName.value | Should -Be 'baseline'
-        $container[0].name | Should -Match 'baseline'
+        $container.Count | Should -Be 3
+        foreach ($output in @('StorageBaselineContainerName', 'StorageArticlesContainerName', 'StorageEvalsContainerName')) {
+            $name = $arm.outputs[$output].value
+            $declared = @($container | Where-Object { $_.name.EndsWith("'$name')]") })
+            $declared.Count | Should -Be 1
+            $declared[0].properties.publicAccess | Should -Be 'None'
+        }
+        $arm.outputs.StorageBaselineContainerName.value | Should -Be 'shared-baseline'
+        $arm.outputs.StorageArticlesContainerName.value | Should -Be 'shared-articles'
+        $arm.outputs.StorageEvalsContainerName.value | Should -Be 'lab3-evaluation'
         $arm.outputs.SearchEndpoint.type | Should -Be 'string'
         $arm.outputs.StorageAccountName.type | Should -Be 'string'
         $core.Text | Should -Not -Match 'listKeys|listAdminKeys|listQueryKeys|InstrumentationKey'
