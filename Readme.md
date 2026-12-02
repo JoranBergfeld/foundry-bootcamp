@@ -4,8 +4,8 @@ Six one-hour sessions share one participant environment. Each lab is independent
 and has a 40-45-minute follow-along; scene-setting and recap are outside it.
 Shared provisioning of the participant environment is in place (see
 `labautomation/README.md`). Labs 1-3 contain exercises for a basic agent,
-advanced RAG, and agent evaluation, and Lab 4 a hosted-agent release loop;
-Lab 6 remains a placeholder.
+advanced RAG, and agent evaluation, Lab 4 a hosted-agent release loop, and
+Lab 6 governance through the event's AI platform.
 
 ## Labs
 

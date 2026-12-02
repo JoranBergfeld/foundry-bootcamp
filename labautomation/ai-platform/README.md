@@ -4,8 +4,8 @@ A central Foundry run by a company platform team, published through an Azure AI
 Gateway. It shows participants how an enterprise governs shared models and tools,
 alongside the models in their own Foundry.
 
-It is an add-on. The six labs neither use nor need it. Without it, or when it
-fails, provisioning behaves exactly as before.
+It is an add-on: Lab 6 uses it, and the other labs neither use nor need it.
+Without it, or when it fails, provisioning behaves exactly as before.
 
 ## What gets deployed
 
