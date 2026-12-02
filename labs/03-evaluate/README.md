@@ -85,10 +85,6 @@ The `dataset` directory is the test, not the knowledge: it is never indexed.
 
 ### 3. Inspect the golden dataset (3 minutes)
 
-```powershell
-.\lab.ps1 -Action CheckDataset
-```
-
 This confirms that `dataset/lab03-support-golden-jsonl-v2.jsonl` has eight rows with
 unique IDs and the fields `id`, `query`, `context` and `ground_truth`. In the
 project's **Data** (or **Datasets**) area, open the already uploaded
@@ -127,7 +123,9 @@ In **Evaluation > Evaluator catalog**, create an evaluator named
 **Boolean**. Turn off auto-generation. Add one dimension, `correct_routing`,
 and leave **Always applicable** off if offered. Paste:
 
-> Applies only to questions about timing or availability of weekend support. Pass if suspected compromise or an organization-wide sign-in outage gets immediate on-call help on any plan, or a routine Standard request gets a weekday response. Fail if timing is wrong, missing, or contradictory. Billing and export questions that do not ask when support is available are outside scope, even if they mention a weekday.
+```text
+Applies only to questions about timing or availability of weekend support. Pass if suspected compromise or an organization-wide sign-in outage gets immediate on-call help on any plan, or a routine Standard request gets a weekday response. Fail if timing is wrong, missing, or contradictory. Billing and export questions that do not ask when support is available are outside scope, even if they mention a weekday.
+```
 
 Save it and record its catalog name. Keep the rubric unchanged across both
 runs. Interpret routing only for W1-W4, not as an eight-row pass rate: E2
@@ -142,7 +140,7 @@ baseline version, **individual turns** and the existing dataset
 
 | Evaluator | Inputs to verify | Question answered |
 |---|---|---|
-| Tool Call Success | Agent tool calls | Did the call execute? Not: did it return the right policy? |
+| Tool Success | Agent tool calls | Did the call execute? Not: did it return the right policy? |
 | Groundedness | Response + `context` | Is the reply supported by the reference evidence? |
 | Similarity | Response + `ground_truth` | Does its meaning agree with the expected answer? |
 | `weekend-routing-<suffix>` | Query + response | Did the customer get the right timing under the policy? |
