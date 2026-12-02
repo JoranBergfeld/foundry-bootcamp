@@ -53,7 +53,20 @@ function Initialize-BootcampAzd {
     $env:AZURE_DEV_COLLECT_TELEMETRY = 'no'
     # Reuse the platform's lab-isolated Azure CLI login instead of a separate azd login.
     Invoke-BootcampAzd @('config', 'set', 'auth.useAzCliAuth', 'true')
-    foreach ($extension in $script:BootcampAzdExtensions.GetEnumerator()) {
-        Invoke-BootcampAzd @('extension', 'install', $extension.Key, '--version', $extension.Value, '--no-prompt')
+    # azd stages dependency archives at fixed names in the OS temp directory, not AZD_CONFIG_DIR.
+    $temp = Join-Path $root 'tmp'
+    $null = New-Item -ItemType Directory -Path $temp -Force
+    $previousTmpDir = $env:TMPDIR
+    $previousTmp = $env:TMP
+    $previousTemp = $env:TEMP
+    try {
+        $env:TMPDIR = $env:TMP = $env:TEMP = $temp
+        foreach ($extension in $script:BootcampAzdExtensions.GetEnumerator()) {
+            Invoke-BootcampAzd @('extension', 'install', $extension.Key, '--version', $extension.Value, '--no-prompt')
+        }
+    } finally {
+        $env:TMPDIR = $previousTmpDir
+        $env:TMP = $previousTmp
+        $env:TEMP = $previousTemp
     }
 }
