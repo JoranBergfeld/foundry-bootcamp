@@ -5,13 +5,17 @@ by all six labs. It is not a participant setup/reset script. It retains the
 platform's five parameters: `DeploymentType`, `SubscriptionId`,
 `ResourceGroupName`, `PreferredLocation`, and `AllowedEntraUserIds`.
 There is no per-lab provisioning entry point or shared subscription-level
-Foundry account. Each participant environment receives two independent Foundry
-accounts/projects with deployed models, plus AI Search, Storage
-and Application Insights tracing (#16), plus the pre-indexed baseline dataset
-(#17) and prepared evaluation assets (#31).
+Foundry account. Each participant environment receives **one** Foundry account
+(`foundry-bootcamp-<suffix>`) with shared model deployments and **one project per
+lab**: `lab1`, `lab2`, `lab3`, `lab4-dev`, `lab4-prod`, `lab5` and `lab6`. It also
+gets AI Search, Storage and Application Insights tracing (#16), the pre-indexed
+baseline dataset (#17) and prepared evaluation assets (#31). Each lab's state stays
+in its own project, so a participant can work on, or reset, one lab without touching
+another's agents, connections or datasets. Model capacity lives in
+[`lab-config.json`](lab-config.json); see [Models and resources](#models-and-resources).
 
 Lab5 is included by default in the same `foundry-core.bicep` deployment and hook.
-It adds project `lab5` to Sir Prompts-a-Lot, `lab5-support-agent` and
+It adds project `lab5`, `lab5-support-agent` and
 `lab5-support-agent-copilot`, three version-pinned service-desk skills, and
 `lab5-support-calls-<suffix>` on Python 3.13 Flex Consumption. It reuses the
 existing Storage, Search and monitoring. It adds `bootcamp-chat-test`, OpenAI
@@ -35,7 +39,7 @@ The Function uses managed identity for shared Storage and a system-key-protected
 MCP endpoint. The key stays in its Foundry connection, never in hook outputs.
 The lab5 project identity needs Storage Blob Data Contributor on the shared
 Storage account so Foundry can persist skill assets, matching the existing
-bootcamp project's backing-blob access.
+`lab3` project's backing-blob access.
 
 `dataset/lab5-assets-v1.zip` contains the supplied KB/policies, license and
 40 synthetic calls, excluding `support-call-tests.jsonl`. The hook uploads
@@ -60,10 +64,10 @@ themselves:
 
 | Provisioned by the hook | Deployed by participants during the lab |
 |---|---|
-| Projects `lab4-dev` and `lab4-test` on Sir Prompts-a-Lot, both using `bootcamp-chat` (no extra model deployment) | azd environments `deploy-it-dev` and `deploy-it-test` in their workstation copy |
+| Projects `lab4-dev` and `lab4-prod` on the shared account, both using `bootcamp-chat` (no extra model deployment) | azd environments `deploy-it-dev` and `deploy-it-prod` in their workstation copy |
 | Connections `lab4-<env>-telemetry` (AppInsights, project managed identity) | Candidate hosted-agent versions (`candidate-release`) |
 | Project identities: Azure AI User on the account, Monitoring Metrics Publisher and Monitoring Reader on Application Insights | Portal activation, rollback and log monitoring |
-| Hosted agents `demo-agent-dev` and `demo-agent-test`, baseline version (`baseline-release`) active | |
+| Hosted agents `demo-agent-dev` and `demo-agent-prod`, baseline version (`baseline-release`) active | |
 
 `lab4/agent` is the provisioning copy of the participant agent in
 `labs/04-deploy` (MicroHack stages only `labautomation`); a test keeps them
@@ -157,15 +161,15 @@ It publishes/reuses the saved version and emits `Lab5ToolboxName`,
 `Lab5ToolboxVersion` and `Lab5ToolboxMcpEndpoint`, but neither agent attaches
 or invokes it.
 
-Both connected Foundry project identities (`bootcamp` and `lab5`) receive
-**Monitoring Reader** on the shared Application Insights resource, in addition
-to their existing **Monitoring Metrics Publisher** role. Publishing telemetry
+Every lab project identity receives **Monitoring Reader** on the shared
+Application Insights resource, in addition to its **Monitoring Metrics
+Publisher** role. Publishing telemetry
 does not grant trace-reading access. Newly granted permissions can take a few
 minutes to propagate; no subscription-wide reader role or polling is added.
 
 All standard lab5 traffic, evaluation and optimization exercises target
 `lab5-support-agent`. Copilot consumes more tokens and is retained only for
-optional manual comparison; a separate 10000-TPM deployment isolates its quota,
+optional manual comparison; a separate deployment isolates its quota,
 but does not guarantee that a Copilot turn fits that limit. The traffic script
 requires `-IncludeCopilot` to run its optional two-turn comparison.
 
@@ -183,8 +187,9 @@ Provisioning checks the actual policy and both published agent definitions.
 `global-event-deploy.ps1` is the MicroHack **global event** hook. It runs once per
 event and deploys an optional AI platform: a central Foundry run by a company
 platform team, published through an Azure AI Gateway (preview), with read-only
-views for every participant. At the end of `deploy-lab.ps1`, each participant's
-`bootcamp` project is connected to the gateway's models and tools. The hook
+views for every participant. At the end of `deploy-lab.ps1`, only each
+participant's `lab6` project is connected to the gateway's models and tools;
+the other lab projects stay independent of the hub. The hook
 never fails the event, and the labs never depend on it. Set
 `BOOTCAMP_SKIP_AI_PLATFORM=true` to switch it off. See
 [`ai-platform/README.md`](ai-platform/README.md).
@@ -224,14 +229,14 @@ never fails the event, and the labs never depend on it. Set
   before allocation; for example, Sweden Central supports all three Search features,
   while West Europe and North Europe do not currently offer Serverless. The hook
   does not silently substitute Basic when Serverless is unavailable.
-- Validate access, model availability, deployment type and quota for **all five
-  model deployments** when lab5 is enabled, in the actual event subscriptions and preferred regions before
+- Validate access, model availability, deployment type and quota for **all four
+  model deployments** (three when `BOOTCAMP_SKIP_LAB5=true`), in the actual event subscriptions and preferred regions before
   participant allocation. For each region, organizer read-only preflight can
   use `az cognitiveservices model list --location <region> --subscription <id>`
   and `az cognitiveservices usage list --location <region> --subscription <id>`.
   These checks are operator work, not permission to deploy.
 - For N participants per subscription, reserve N times each declared capacity
-  below, account/project limits and any other event demand. Choose density in
+  below (`labsPerSubscription` in `lab-config.json`), seven projects per account, and any other event demand. Choose density in
   MicroHack after checking quota; there is no quota reservation or model/SKU
   substitution in this hook. GlobalStandard processing is global, not a promise
   of region-confined processing.
@@ -255,65 +260,74 @@ The RG-scoped `foundry-core.bicep` declares these choices, using the stable
 
 | Resource | Choice |
 |---|---|
-| Primary Foundry account | **Sir Prompts-a-Lot**: `AIServices`, S0, `foundry-sir-prompts-a-lot-<RG-derived uniqueString>` |
-| Secondary Foundry account | **Count Tokenstein**: `AIServices`, S0, `foundry-count-tokenstein-<RG-derived uniqueString>` |
-| Projects | `bootcamp`, one non-hub project per account, with matching display names; original lab project/endpoints retained |
-| Chat | Deployment `bootcamp-chat`; OpenAI `gpt-5.4-mini`, version `2026-03-17`; GlobalStandard; capacity **10** |
-| Optional lab5 Copilot chat | Deployment `bootcamp-chat-test`; OpenAI `gpt-6.1-terra`, version `2026-10-26`; GlobalStandard; capacity **10** (10000 TPM) |
-| Evaluation judge (primary) | Deployment `bootcamp-judge`; OpenAI `gpt-5.4-nano`, version `2026-03-17`; GlobalStandard; capacity **10** |
-| Embedding | Deployment `bootcamp-embedding`; OpenAI `text-embedding-3-small`, version `1`; GlobalStandard; capacity **10**; default **1536** dimensions |
-| Secondary chat | Deployment `bootcamp-chat-nano`; OpenAI `gpt-5.4-nano`, version `2026-03-17`; GlobalStandard; capacity **10** |
+| Foundry account | One per participant: `AIServices`, S0, `foundry-bootcamp-<RG-derived uniqueString>` |
+| Projects | `lab1`, `lab2`, `lab3`, `lab4-dev`, `lab4-prod`, `lab5`, `lab6`; non-hub projects on that account. `lab4-*` and `lab5` follow `BOOTCAMP_SKIP_LAB4` / `BOOTCAMP_SKIP_LAB5` |
+| Chat | Deployment `bootcamp-chat`; OpenAI `gpt-5.4-mini`, version `2026-03-17`; GlobalStandard; capacity **80** |
+| Evaluation judge | Deployment `bootcamp-judge`; OpenAI `gpt-5.4-nano`, version `2026-03-17`; GlobalStandard; capacity **150** |
+| Embedding | Deployment `bootcamp-embedding`; OpenAI `text-embedding-3-small`, version `1`; GlobalStandard; capacity **50**; default **1536** dimensions |
+| Optional lab5 Copilot chat | Deployment `bootcamp-chat-test`; OpenAI `gpt-6.1-terra`, version `2026-10-26`; GlobalStandard; capacity **20** |
 
-Capacity values are Azure deployment capacity units, **not** participant counts
-or a cross-model RPM guarantee. Check each model's current capacity-to-TPM/RPM
-mapping, minimum/step size and subscription quota in the chosen regions.
-The original chat and embedding models were deployed in a Sweden Central MicroHack validation environment.
-This does not establish availability or quota in other subscriptions, regions
-or subsequent events. The new secondary model requires event-subscription preflight;
-reserve capacity for two accounts and five deployments per participant when
-lab5 is enabled (four when `BOOTCAMP_SKIP_LAB5=true`).
-Nano needs **20 capacity units per participant** across the primary judge and
-secondary chat deployments. The primary agent and judge are different models
-in the same account, so the evaluation wizard can select both; the existing
-Count Tokenstein deployment and endpoint are retained.
+Deployments live on the account, so every lab project shares the same four
+deployments and the same per-deployment TPM. Splitting labs into projects adds
+no model quota and does not divide it.
 
-The playful account-name prefixes are fixed; the resource-group-derived suffix
-keeps the Azure names and endpoint subdomains unique across participant
-environments. Azure cannot rename an existing account in place. On reruns the
-hook inventories Cognitive Services accounts and retains the original
-`foundry-<suffix>` and `foundry-alt-<suffix>` names if they already exist;
-their projects still receive the new display names. If both the old and new
-name for either account exist, provisioning fails rather than silently switching
-participants between accounts. An organizer must resolve the ambiguity without
-deleting participant work.
+### Capacity and 429s
 
-For direct template deployments, supply the required
-`existingFoundryAccountNames` array with all Cognitive Services account names
-in the target resource group (or `[]` for a new group). Omitting existing names
-would select new resources instead of retaining the existing accounts.
+Names, versions and capacities come from [`lab-config.json`](lab-config.json)
+(`modelDeployments`), loaded by `foundry-core.bicep` at compile time. A
+GlobalStandard capacity unit is 1,000 TPM (and, for these models, roughly 1 RPM
+per 1,000 TPM). **Quota is pooled per subscription, per model and version,
+across all regions**, so all participants in one subscription share it.
+
+`labsPerSubscription` (10) is the planning density: about 500 unique participants
+over 50 event subscriptions. The table below sizes each deployment to fit the
+[Tier 1 GlobalStandard defaults](https://learn.microsoft.com/azure/foundry/openai/quotas-limits)
+(`subscriptionQuotaTpm`) at that density. A Pester test enforces
+`capacity × 1000 × labsPerSubscription ≤ subscriptionQuotaTpm`.
+
+| Deployment | Model | Tier 1 quota per subscription | Capacity per participant | Pool used at 10 participants |
+|---|---|---|---|---|
+| `bootcamp-chat` | gpt-5.4-mini | 1M TPM | 80K TPM (was 10K) | 80% |
+| `bootcamp-judge` | gpt-5.4-nano | 5M TPM | 150K TPM (was 10K) | 30% |
+| `bootcamp-embedding` | text-embedding-3-small | 1M TPM | 50K TPM (was 10K) | 50% |
+| `bootcamp-chat-test` | gpt-6.1-terra | 250K TPM | 20K TPM (was 10K) | 80% |
+
+The previous 10K TPM (≈10 RPM) per deployment was the source of 429s: agent
+turns with tool calls, evaluation runs and batch embedding easily exceed
+10 requests per minute for one participant. A deployment's rate limit is
+shared by all of that participant's lab projects.
+
+Before an event, check the actual tier of each event subscription:
+`az cognitiveservices usage list --location <region> --subscription <id>`
+(the `limit` of `OpenAI.GlobalStandard.<model>` is in capacity units). If a
+subscription has a higher tier, raise capacities in `lab-config.json`; if
+it has less headroom, lower `labsPerSubscription` or the capacities. Keep
+`labsPerSubscription` in `lab-defaults.json` equal to the one in
+`lab-config.json`. Deployment fails when quota is exhausted; there is no
+automatic downsizing.
 
 As checked on 2026-11-25, the Microsoft retirement schedule lists the chat model
 as GA through 2027-09-21 and the embedding model as GA through 2028-02-09.
-The secondary `gpt-5.4-nano` model is also GA with a listed retirement date of
+`gpt-5.4-nano` is also GA with a listed retirement date of
 2027-09-21 in the [current retirement schedule](https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/model-retirement-schedule).
 All deployments use `NoAutoUpgrade` to avoid unexpected version changes;
 organizers must review lifecycle dates and update/revalidate before later
 events. Deployments are serialized to avoid concurrent account model updates.
-The project is deployed before the models to avoid concurrent account
-operations. Changing declared model names, versions, deployment names or
+Projects are deployed one at a time before the models to avoid concurrent
+account operations. Changing declared model names, versions, deployment names or
 capacity is an organizer-reviewed infrastructure change, not between-lab
 recovery.
 
-Both accounts and projects have system-assigned managed identities. Account local
+The account and every project have system-assigned managed identities. Account local
 authentication is disabled; public endpoints remain enabled for participant
 Entra authentication. Each supplied participant receives Azure AI User
-(`53ca6127-db72-4b80-b1b0-d745d6d5456d`) scoped to each Foundry account. Current
+(`53ca6127-db72-4b80-b1b0-d745d6d5456d`) scoped to the Foundry account, which covers all lab projects. Current
 Microsoft documentation displays this unchanged built-in role as **Foundry
 User**. MicroHack retains ownership of participant control-plane roles.
 No service key, password, access token or connection string is included in
 participant-facing deployment outputs.
 
-## Date/time MCP tool (primary Foundry only)
+## Date/time MCP tool (lab1 project)
 
 The template also deploys one Azure Container Apps Consumption environment and
 one app (`mcp-time-<uniqueString>`), using **0.25 vCPU / 0.5 GiB**, zero minimum
@@ -335,18 +349,17 @@ traffic routing. Allow for cold-start latency; retry a timed-out first tool call
 For restricted-network or production use, build a reviewed image containing
 the dependencies instead of installing them at startup.
 
-The original project receives a `bootcamp-date-time` connection with category
+The `lab1` project receives a `bootcamp-date-time` connection with category
 `RemoteTool`, metadata type `generic_mcp`, and auth type `None`. Only this
 connection uses the newer stable `2025-09-01` API, which includes `RemoteTool`.
-It is available under **Build > Tools > Configured** in the primary Foundry.
-The secondary Foundry has no MCP connection, Search connection or tracing
-connection; the original lab integrations remain unchanged.
+It is available under **Build > Tools > Configured** in `lab1`. Other projects
+receive only the connections their lab needs (see the connection table below).
 
 The endpoint is intentionally public and unauthenticated: it exposes only the
 clock, never participant data or Azure credentials. Do not add data access or
 mutating tools without introducing appropriate authentication and authorization.
 The date/time tool is not attached to the provisioned evaluation agent. To use it,
-attach it to a participant-created agent in the primary project, keeping tool-call
+attach it to a participant-created agent in the `lab1` project, keeping tool-call
 approval enabled. The [Foundry MCP guide](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/tools/model-context-protocol)
 describes the agent `tools` definition: `type: mcp`, `server_label: bootcamp-date-time`,
 `server_url: <McpServerUrl>`, `allowed_tools: [get_current_datetime]`, and
@@ -364,7 +377,7 @@ no-auth service; no header or token is needed.
 | Lab 3 evaluation container | `lab3-evaluation` (private); Lab 03 golden evaluation dataset |
 | Log Analytics | `log-<uniqueString>`, PerGB2018, 30-day retention, local auth disabled |
 | Application Insights | `appi-<uniqueString>`, workspace-based, local auth disabled |
-| Project connections | `bootcamp-tracing` (AppInsights) and `bootcamp-search` (CognitiveSearch), both `ProjectManagedIdentity`, no stored authentication credentials |
+| Project connections | Tracing (AppInsights) on every project: `<lab>-tracing` on `lab1`, `lab2`, `lab3`, `lab6`; `lab4-<env>-telemetry`; `lab5-telemetry`. `lab1-search` and `lab2-search` (CognitiveSearch); `bootcamp-evals-storage` on `lab3`; `bootcamp-date-time` on `lab1`. Tracing and Search use `ProjectManagedIdentity`; none stores credentials. Connection names are unique per account, not per project, so each carries its lab name |
 
 Search uses management API `2026-11-01` and baseline data-plane API `2026-10-01`,
 which supports Serverless blob indexers. Serverless bills compute consumption and
@@ -382,7 +395,7 @@ See [pricing models](https://learn.microsoft.com/azure/search/search-sku-tier) a
 [Serverless indexer execution](https://learn.microsoft.com/azure/search/search-indexer-high-density-serverless-overview).
 
 Azure requires the Application Insights connection string as routing metadata
-on `bootcamp-tracing`. ARM retrieves it from the Application Insights resource;
+on each tracing connection. ARM retrieves it from the Application Insights resource;
 it is stored in the project connection and can be read by identities with
 access to that connection. It is not included in deployment outputs or
 HackboxCredential. Its instrumentation key is a
@@ -398,15 +411,14 @@ idempotent):
 | Each participant | Search Service Contributor, Search Index Data Contributor | Search | Create and query lab indexes |
 | Each participant | Storage Blob Data Contributor | Storage | Upload and read lab data |
 | Foundry account MI | Search Service Contributor, Search Index Data Contributor | Search | Documented keyless auth for the Foundry AI Search tool |
-| Foundry project MI | Search Service Contributor, Search Index Data Contributor | Search | `bootcamp-search` project-identity connection |
-| Foundry project MI | Monitoring Metrics Publisher | Application Insights | Keyless trace ingestion |
+| Every lab project MI | Azure AI User | Foundry account | Hosted and prompt agents call the shared deployments |
+| Every lab project MI | Monitoring Metrics Publisher, Monitoring Reader | Application Insights | Keyless trace ingestion and trace reading (`azd ai agent monitor`) |
+| `lab1`, `lab2`, `lab5` project MIs | Search Service Contributor, Search Index Data Contributor | Search | `<lab>-search` and lab5 knowledge connections |
 | Search MI | Storage Blob Data Reader | Storage | Indexer reads `shared-baseline` (#17) |
 | Provisioner | Storage Blob Data Contributor | Storage | Upload and verify the baseline |
 | Provisioner | Search Service Contributor, Search Index Data Reader | Search | Create the indexer and verify queries |
-| Provisioner | Foundry User | Primary Foundry account | Upload evaluation files and create dataset, toolbox and prompt-agent versions |
-| Foundry project MI | Storage Blob Data Contributor | Storage | Read the private golden dataset and create File Search backing blobs |
-| `lab4-dev` and `lab4-test` project MIs | Azure AI User | Primary Foundry account | Hosted agents call `bootcamp-chat` |
-| `lab4-dev` and `lab4-test` project MIs | Monitoring Metrics Publisher, Monitoring Reader | Application Insights | Trace ingestion and `azd ai agent monitor` |
+| Provisioner | Foundry User | Foundry account | Upload evaluation files and create dataset, toolbox and prompt-agent versions |
+| `lab3` and `lab5` project MIs | Storage Blob Data Contributor | Storage | Read the private golden dataset, create File Search backing blobs (lab3) and persist skill assets (lab5) |
 
 If the provisioner is also a supplied participant, its participant roles
 already cover these operations and duplicate role assignments are avoided.
@@ -415,7 +427,7 @@ All role assignments use stable resource/principal/role-derived names.
 ## Evaluation assets and File Search preflight
 
 After baseline indexing succeeds, `provision-evals.ps1` prepares these assets in
-the **primary** project:
+the **`lab3`** project:
 
 MicroHack stages `labautomation` as the runner's `lab` directory without the
 sibling participant `labs` directory. Evaluation provisioning therefore reads
@@ -484,7 +496,7 @@ run rather than blindly creating duplicates; rerun the hook to reconcile partial
 uploads. Do not run concurrent hooks for one participant.
 
 The prompt agent uses user-identity passthrough for its read-only toolbox;
-all participants already have Foundry User on the primary account.
+all participants already have Foundry User on the shared account.
 It sets `require_approval: never` only for this curated, read-only knowledge
 toolbox so unattended agent evaluations can run. This is not approval to
 disable confirmation for the separate date/time tool or other MCP tools.
@@ -509,7 +521,7 @@ participant project and region allow file upload, vector-store creation and
 attachment to a prompt agent, and that participants have the required access.
 Basic agent setup uses Microsoft-managed file and search resources; a
 standard setup requires explicitly connected resources and appropriate
-storage roles. The `bootcamp-search` connection and baseline index do not
+storage roles. The `<lab>-search` connections and baseline index do not
 establish that File Search is ready. Allow for File Search storage and model
 charges, and validate the path without changing shared resources or using keys.
 
@@ -686,22 +698,20 @@ supported way to recover an environment.
 ## Participant values
 
 Only after complete successful deployment, baseline verification and evaluation
-asset verification, the hook emits twenty-one separate
-`HackboxCredential` **hashtables** (twenty-nine with lab4 enabled), each with
+asset verification, the hook emits twenty-two separate
+`HackboxCredential` **hashtables** (thirty with lab4 enabled), each with
 `name` and `value`:
 
 | Name | Value |
 |---|---|
 | `ResourceGroupName` | Participant resource group |
 | `Region` | Effective deployment region, not merely the first preference |
-| `FoundryProjectEndpoint` | Foundry API project URL, built from the account's returned endpoint |
+| `Lab1ProjectEndpoint`, `Lab2ProjectEndpoint`, `Lab3ProjectEndpoint`, `Lab6ProjectEndpoint` | Foundry API project URLs of `lab1`, `lab2`, `lab3` and `lab6`, built from the account's returned endpoint |
 | `ChatDeploymentName` | `bootcamp-chat` |
-| `JudgeDeploymentName` | `bootcamp-judge`, nano in the primary account |
+| `JudgeDeploymentName` | `bootcamp-judge`, nano on the shared account |
 | `EmbeddingDeploymentName` | `bootcamp-embedding` |
-| `SecondaryFoundryProjectEndpoint` | Independent secondary Foundry API project URL |
-| `SecondaryChatDeploymentName` | `bootcamp-chat-nano` |
-| `McpServerUrl` | Primary project's Container App HTTPS `/mcp` endpoint |
-| `McpConnectionName` | `bootcamp-date-time`, configured only in the primary project |
+| `McpServerUrl` | Date/time Container App HTTPS `/mcp` endpoint |
+| `McpConnectionName` | `bootcamp-date-time`, configured only in the `lab1` project |
 | `SearchEndpoint` | `https://<search>.search.windows.net` |
 | `StorageAccountName` | Participant storage account |
 | `StorageBaselineContainerName` | `shared-baseline` |
@@ -713,17 +723,18 @@ asset verification, the hook emits twenty-one separate
 | `EvalsToolboxVersion` | Prepared immutable toolbox version |
 | `EvalsAgentName` | `bootcamp-support-agent` |
 | `EvalsAgentVersion` | Prepared baseline version, not necessarily the latest participant version |
-| `Lab4DevProjectEndpoint`, `Lab4TestProjectEndpoint` | `lab4-dev` and `lab4-test` Foundry API project URLs |
-| `Lab4DevProjectResourceId`, `Lab4TestProjectResourceId` | ARM IDs of those projects, used to configure azd |
-| `Lab4DevAgentName`, `Lab4TestAgentName` | `demo-agent-dev`, `demo-agent-test` |
-| `Lab4DevBaselineVersion`, `Lab4TestBaselineVersion` | Provisioned baseline version, the participants' rollback target |
+| `Lab4DevProjectEndpoint`, `Lab4ProdProjectEndpoint` | `lab4-dev` and `lab4-prod` Foundry API project URLs |
+| `Lab4DevProjectResourceId`, `Lab4ProdProjectResourceId` | ARM IDs of those projects, used to configure azd |
+| `Lab4DevAgentName`, `Lab4ProdAgentName` | `demo-agent-dev`, `demo-agent-prod` |
+| `Lab4DevBaselineVersion`, `Lab4ProdBaselineVersion` | Provisioned baseline version, the participants' rollback target |
 
 When lab4 is enabled, the eight lab4 values are added (lab5 adds its own
 values as described above).
 
-`FoundryProjectResourceId` is an internal ARM output used by the hook to resolve
-project isolation and configure the toolbox connection; it is not published
-as a dashboard credential.
+`Lab3ProjectResourceId` and `Lab6ProjectResourceId` are internal ARM outputs:
+the hook uses the first to configure the evaluation toolbox connection and the
+second to connect `lab6` to the optional AI platform. Neither is published as a
+dashboard credential.
 
 `labautomation` is not participant download material. Guides consume these
 dashboard values; they must not direct participants to run provisioning.

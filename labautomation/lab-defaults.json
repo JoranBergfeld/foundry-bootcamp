@@ -10,5 +10,6 @@
     }
   },
   "Quality": "Testing",
+  "labsPerSubscription": 10,
   "estimatedGlobalDeploymentDailyCostsUsd": 10
 }

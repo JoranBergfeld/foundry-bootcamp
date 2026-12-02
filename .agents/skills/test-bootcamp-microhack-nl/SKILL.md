@@ -68,7 +68,7 @@ The console imports a mutable branch, so first re-run the step 1 commands and co
 
 Done when the provision step reaches a terminal state:
 
-- **Green**: the provision step shows success. Where the console exposes them, check that the participant dashboard lists the `HackboxCredential` values (for example `FoundryProjectEndpoint`, `BaselineIndexName`); they are only published after a fully successful hook run.
+- **Green**: the provision step shows success. Where the console exposes them, check that the participant dashboard lists the `HackboxCredential` values (for example `Lab1ProjectEndpoint`, `BaselineIndexName`); they are only published after a fully successful hook run.
 - **Red**: the step failed or timed out. Open the deployment log and capture the first real error, not the final summary line.
 
 ### 7. Diagnose a red run

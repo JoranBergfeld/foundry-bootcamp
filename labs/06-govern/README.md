@@ -2,7 +2,9 @@
 
 ## Prerequisites
 
-- An organizer-provided participant environment and access to its Foundry project.
+- An organizer-provided participant environment and access to its `lab6` Foundry
+  project (`Lab6ProjectEndpoint` on the participant dashboard). When the event
+  runs the optional AI platform, only this project is connected to it.
 - A workstation with a browser and network access to the Foundry portal.
 - A searchable shared baseline dataset, prepared before the lab.
 - Any additional workstation tooling will be specified with the exercise.

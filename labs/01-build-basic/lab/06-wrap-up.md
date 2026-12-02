@@ -2,7 +2,7 @@
 
 ## ⚠️ Do not delete your environment
 
-Your project **bootcamp**, the deployments, AI Search, storage and tracing are **shared by all six bootcamp labs**. The MicroHack platform removes the environment after the event.
+Your project **lab1** is yours for this lab; the Foundry resource, deployments, AI Search, storage and tracing are **shared by all six bootcamp labs**. The MicroHack platform removes the environment after the event.
 
 You can keep your agent and toolbox – nothing to clean up.
 

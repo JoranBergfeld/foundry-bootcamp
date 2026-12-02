@@ -1,0 +1,38 @@
+{
+  "description": "Per-participant model deployments for foundry-core.bicep. Capacity is in GlobalStandard units (1 unit = 1K TPM; for these models also 1 RPM per 1K TPM). Quota is pooled per subscription per model and version across regions, so capacity x labsPerSubscription must fit subscriptionQuotaTpm. subscriptionQuotaTpm records the Tier 1 GlobalStandard default from https://learn.microsoft.com/azure/foundry/openai/quotas-limits; raise capacities only after confirming a higher tier or approved quota increase.",
+  "labsPerSubscription": 10,
+  "modelDeployments": {
+    "chat": {
+      "name": "bootcamp-chat",
+      "model": "gpt-5.4-mini",
+      "version": "2026-03-17",
+      "sku": "GlobalStandard",
+      "capacity": 80,
+      "subscriptionQuotaTpm": 1000000
+    },
+    "embedding": {
+      "name": "bootcamp-embedding",
+      "model": "text-embedding-3-small",
+      "version": "1",
+      "sku": "GlobalStandard",
+      "capacity": 50,
+      "subscriptionQuotaTpm": 1000000
+    },
+    "judge": {
+      "name": "bootcamp-judge",
+      "model": "gpt-5.4-nano",
+      "version": "2026-03-17",
+      "sku": "GlobalStandard",
+      "capacity": 150,
+      "subscriptionQuotaTpm": 5000000
+    },
+    "lab5CopilotChat": {
+      "name": "bootcamp-chat-test",
+      "model": "gpt-6.1-terra",
+      "version": "2026-10-26",
+      "sku": "GlobalStandard",
+      "capacity": 20,
+      "subscriptionQuotaTpm": 250000
+    }
+  }
+}

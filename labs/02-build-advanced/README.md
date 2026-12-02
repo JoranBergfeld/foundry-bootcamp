@@ -6,7 +6,7 @@
   baseline Search index, Foundry project and chat deployment. No other lab is
   required.
 - The dashboard values `SearchEndpoint`, `BaselineIndexName`,
-  `FoundryProjectEndpoint`, `ChatDeploymentName` and `ResourceGroupName`.
+  `Lab2ProjectEndpoint`, `ChatDeploymentName` and `ResourceGroupName`.
 - PowerShell 7, Azure CLI, a browser and network access to Azure and Foundry.
   Sign in to the participant tenant with `az login`; use
   `az account set --subscription <participant-subscription-id>` if necessary.
@@ -92,7 +92,7 @@ Search managed-identity model access, which this lab does not provision.
 ### 4. Ground an agent (15-20 minutes)
 
 1. In the [Foundry portal](https://ai.azure.com/), open the project identified
-   by `FoundryProjectEndpoint`. Create a **new** prompt agent with a unique
+   by `Lab2ProjectEndpoint`. Create a **new** prompt agent with a unique
    name and select the `ChatDeploymentName` deployment. Do not edit an
    existing agent.
 2. Add the existing Foundry IQ knowledge base

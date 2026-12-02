@@ -124,7 +124,7 @@ function Invoke-FakeAzureDataPlane {
             } else {
                 $result = @{ properties = $State.ProjectProperties }
             }
-        } elseif ($path -match '^/api/projects/bootcamp/datasets/([^/]+)/versions/([^/]+)$') {
+        } elseif ($path -match '^/api/projects/lab3/datasets/([^/]+)/versions/([^/]+)$') {
             $key = "$($Matches[1])/$($Matches[2])"
             if ($methodName -eq 'Patch') {
                 if ($foundry.Datasets.ContainsKey($key)) { throw 'Existing evaluation dataset was overwritten.' }
@@ -132,7 +132,7 @@ function Invoke-FakeAzureDataPlane {
                 $foundry.Datasets[$key] = $json
             }
             if ($foundry.Datasets.ContainsKey($key)) { $result = $foundry.Datasets[$key] } else { $status = 404 }
-        } elseif ($path -match '^/api/projects/bootcamp/toolboxes/[^/]+/versions/[^/]+/mcp$') {
+        } elseif ($path -match '^/api/projects/lab3/toolboxes/[^/]+/versions/[^/]+/mcp$') {
             if ($json.method -eq 'notifications/initialized') {
                 return [pscustomobject]@{ StatusCode = 202; Content = ''; Headers = @{} }
             }
@@ -153,7 +153,7 @@ function Invoke-FakeAzureDataPlane {
             $content = $result | ConvertTo-Json -Depth 20 -Compress
             if ($State.EvalsMcpSse) { $content = "event: message`ndata: $content`n`n" }
             return [pscustomobject]@{ StatusCode = 200; Content = $content; Headers = @{ 'Mcp-Session-Id' = 'evals-session' } }
-        } elseif ($path -match '^/api/projects/bootcamp/(toolboxes|agents)/([^/]+)/versions(?:/([^/]+))?$') {
+        } elseif ($path -match '^/api/projects/lab3/(toolboxes|agents)/([^/]+)/versions(?:/([^/]+))?$') {
             $kind, $name, $version = $Matches[1], $Matches[2], $Matches[3]
             if ($methodName -eq 'Post') {
                 if (-not $foundry[$kind].ContainsKey($name)) { $foundry[$kind][$name] = @() }
@@ -167,8 +167,8 @@ function Invoke-FakeAzureDataPlane {
                     @{ data = @($foundry[$kind][$name]); has_more = $false }
                 }
             } else { $status = 404 }
-        } elseif ($path -like '/api/projects/bootcamp/openai/v1/*') {
-            $path = $path.Substring('/api/projects/bootcamp'.Length)
+        } elseif ($path -like '/api/projects/lab3/openai/v1/*') {
+            $path = $path.Substring('/api/projects/lab3'.Length)
             if ($path -eq '/openai/v1/files') {
                 if ($methodName -eq 'Post') {
                     $text = [Text.Encoding]::UTF8.GetString($Body)

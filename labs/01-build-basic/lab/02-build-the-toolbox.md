@@ -32,7 +32,7 @@ Create your own toolbox; if the name is taken, add a unique suffix and use it th
 |---|---|---|
 | 1 | **+ Add tool → File search** → **Upload files** | `assets/products.md` and `assets/store-policies.md` – wait for **Ready** |
 | 2 | Description | `Contoso product catalog and store policies` |
-| 3 | **+ Add tool → Foundry IQ** (Azure AI Search) | Connection: `bootcamp-search` · Index: `bootcamp-baseline-v1` · Query type: **Simple** (keyword) |
+| 3 | **+ Add tool → Foundry IQ** (Azure AI Search) | Connection: `lab1-search` · Index: `bootcamp-baseline-v1` · Query type: **Simple** (keyword) |
 | 4 | Description | `Past IT support tickets – use for store staff IT problems` |
 | 5 | **+ Add tool → Web search** | Description: `Live or general information that is not in the files` |
 | 6 | **+ Add tool → Code interpreter** | Description: `Maths, totals and price comparisons` |

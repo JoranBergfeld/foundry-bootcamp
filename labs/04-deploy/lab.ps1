@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('Configure', 'Preflight', 'Evals')][string]$Action,
-    [ValidateSet('dev', 'test')][string]$Environment,
+    [ValidateSet('dev', 'prod')][string]$Environment,
     [string]$ProjectEndpoint,
     [string]$ProjectResourceId,
     [string]$ModelDeploymentName,
