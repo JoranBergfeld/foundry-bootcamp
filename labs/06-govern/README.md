@@ -175,8 +175,10 @@ so this lab doesn't use it.
 
 4. **Tools**: remove any tool the agent starts with, such as web search. Select
    **+ Add**, then in **Select a tool** pick `ai-platform-learn` on the
-   **Configured** tab. If it isn't listed, choose **Custom → Model Context
-   Protocol (MCP) → Create**, fill in the table below and select **Connect**.
+   **Configured** tab. If it isn't listed there but **Connections** shows it,
+   choose **Custom → Model Context Protocol (MCP) → Create**, fill in the table
+   below and select **Connect**. If **Connections** doesn't show it either, see
+   Troubleshooting.
 
    | Field | Value |
    |---|---|
@@ -298,18 +300,24 @@ The split matches the two parts of the
 - **The gateway or the `platform` project isn't listed**: sign in with your
   MicroHack account only, and check the directory and subscription filters.
   The platform lives in subscription `AiPlatformSubscriptionId`.
-- **The `ai-platform-*` connections are missing from `lab6`**: provisioning
-  couldn't connect your project. Tell the organizer and follow the presenter.
+- **The `ai-platform-*` connections are missing**: check that you're in
+  `lab6` (step 3); your other lab projects aren't connected to the gateway.
+  If they're missing from `lab6` too, provisioning couldn't connect your
+  project, so its identity has no gateway access yet. Don't recreate them by
+  hand: they would fail with 401 or 403. Tell the organizer, who reruns your
+  lab deployment to connect it, and follow the presenter meanwhile.
 - **`platform-chat` isn't in the model picker**: check that
   `ai-platform-models` is listed under **Connections**, then reload the agent.
   If it still isn't listed, follow the presenter.
 - **401 or 403 from the model or the tool**: a 403 that mentions
   `LlmCostQuotaExceeded` is the cost limit, not an access problem; see below.
-  Otherwise, new role assignments can take a few minutes; wait and retry. If it
-  persists, your project's identity may lack gateway access: keep whatever
-  works, tell the organizer which connection fails, and follow the presenter
-  for the parts of steps 4 and 5 you can't do. Don't switch to the
-  experimental `ai-platform-learn-user`.
+  Otherwise, check that the agent is in `lab6`: only that project's identity
+  gets gateway access, so the same connection fails in any other project. New
+  role assignments can take a few minutes; wait and retry. If it persists,
+  your project's identity lacks gateway access: keep whatever works, tell the
+  organizer which connection fails, and follow the presenter for the parts of
+  steps 4 and 5 you can't do. Don't switch to the experimental
+  `ai-platform-learn-user`.
 - **429 Too Many Requests**: your identity reached an alias's tokens per
   minute or the tool's calls per minute, or the shared central model is busy
   serving the whole room. Wait for the retry time in the message, or a minute,

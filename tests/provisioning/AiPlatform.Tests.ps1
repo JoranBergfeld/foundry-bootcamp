@@ -216,6 +216,7 @@ Describe 'Participant hook' {
         $env:BOOTCAMP_SKIP_AI_PLATFORM = $null
         Mock Invoke-AzRestMethod { throw 'unexpected call' }
         Mock New-AzResourceGroupDeployment { throw 'unexpected deployment' }
+        Mock Start-Sleep {}
     }
     AfterEach { Clear-MhhEvent; $env:BOOTCAMP_SKIP_AI_PLATFORM = $null }
 
@@ -232,48 +233,54 @@ Describe 'Participant hook' {
         Should -Invoke Invoke-AzRestMethod -Times 0 -Exactly
     }
 
-    It 'does nothing when the event has no visible platform' {
+    It 'warns when the event has no visible platform' {
         Use-MhhEvent
         Mock Invoke-AzRestMethod { New-ArmResponse 200 @{ data = @() } } -ParameterFilter { $Method -eq 'POST' }
-        & $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId
+        $warnings = @(& $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId 3>&1 |
+            Where-Object { $_ -is [Management.Automation.WarningRecord] })
+        ($warnings -join ' ') | Should -Match 'not connected'
         Should -Invoke New-AzResourceGroupDeployment -Times 0 -Exactly
     }
 
-    It 'does nothing while the platform is still deploying' {
-        Use-MhhEvent
-        Mock Invoke-AzRestMethod { New-ArmResponse 200 @{ data = @(@{ subscriptionId = 'platform-sub' }) } } -ParameterFilter { $Method -eq 'POST' }
-        Mock Invoke-AzRestMethod { New-ArmResponse 200 @{ tags = @{ 'ai-platform-state' = 'deploying' } } } -ParameterFilter {
-            $Path -like '/subscriptions/platform-sub/resourceGroups/rg-ai-platform?*'
-        }
-        & $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId
-        Should -Invoke New-AzResourceGroupDeployment -Times 0 -Exactly
-    }
-
-    Context 'with a ready platform' {
+    Context 'with a platform' {
         BeforeEach {
             Use-MhhEvent
+            # Shared with the mock bodies, which run outside this script scope. Successive reads of the platform
+            # deployment take the next of DeploymentStates; the last one repeats.
+            $global:AiPlatformFake = @{
+                State = 'ready'
+                DeploymentStates = [Collections.Generic.Queue[string]]::new([string[]]@('Succeeded'))
+                SearchCalls = 0
+            }
             Mock Invoke-AzRestMethod { New-ArmResponse 200 @{ data = @(@{ subscriptionId = 'platform-sub' }) } } -ParameterFilter { $Method -eq 'POST' }
-            Mock Invoke-AzRestMethod { New-ArmResponse 200 @{ tags = @{ 'ai-platform-state' = 'ready' } } } -ParameterFilter {
+            Mock Invoke-AzRestMethod { New-ArmResponse 200 @{ tags = @{ 'ai-platform-state' = $global:AiPlatformFake.State } } } -ParameterFilter {
                 $Path -like '/subscriptions/platform-sub/resourceGroups/rg-ai-platform?*'
             }
             Mock Invoke-AzRestMethod {
-                New-ArmResponse 200 @{ properties = @{ outputs = @{
-                    gatewayName = @{ value = 'aigw-platform-abcdef01' }
-                    gatewayId = @{ value = '/subscriptions/platform-sub/resourceGroups/rg-ai-platform/providers/Microsoft.ApiManagement/aigateways/aigw-platform-abcdef01' }
-                    gatewayUrl = @{ value = 'https://gw.example' }
-                    gatewayLocation = @{ value = 'swedencentral' }
-                } } }
+                $states = $global:AiPlatformFake.DeploymentStates
+                $state = if ($states.Count -gt 1) { $states.Dequeue() } else { $states.Peek() }
+                $properties = @{ provisioningState = $state }
+                if ($state -eq 'Succeeded') {
+                    $properties.outputs = @{
+                        gatewayName = @{ value = 'aigw-platform-abcdef01' }
+                        gatewayId = @{ value = '/subscriptions/platform-sub/resourceGroups/rg-ai-platform/providers/Microsoft.ApiManagement/aigateways/aigw-platform-abcdef01' }
+                        gatewayUrl = @{ value = 'https://gw.example' }
+                        gatewayLocation = @{ value = 'swedencentral' }
+                    }
+                }
+                New-ArmResponse 200 @{ properties = $properties }
             } -ParameterFilter { $Path -like '*/deployments/ai-platform?*' }
             Mock Invoke-AzRestMethod { New-ArmResponse 200 @{ identity = @{ principalId = 'project-mi' } } } -ParameterFilter {
                 $Method -eq 'GET' -and $Path -like '*/accounts/foundry-x/projects/lab6?api-version=*'
             }
             Mock New-AzResourceGroupDeployment { [pscustomobject]@{ ProvisioningState = 'Succeeded' } } -ParameterFilter {
-                $Name -eq 'ai-platform-connections'
+                $Name -in @('ai-platform-connections', 'ai-platform-access')
             }
         }
 
+        AfterAll { Remove-Variable -Name AiPlatformFake -Scope Global -ErrorAction SilentlyContinue }
+
         It 'connects the lab6 project in its own resource group and grants its identity gateway access' {
-            Mock New-AzResourceGroupDeployment { [pscustomobject]@{ ProvisioningState = 'Succeeded' } } -ParameterFilter { $Name -eq 'ai-platform-access' }
             & $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId 3>$null
             Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
                 $Name -eq 'ai-platform-connections' -and $ResourceGroupName -eq 'lab-rg' -and
@@ -291,6 +298,43 @@ Describe 'Participant hook' {
             $warnings = @(& $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId 3>&1 |
                 Where-Object { $_ -is [Management.Automation.WarningRecord] })
             ($warnings -join ' ') | Should -Match 'AI platform evidence:.*AuthorizationFailed'
+        }
+
+        It 'retries a throttled request with a refreshed credential' {
+            Mock Update-MhhToken {}
+            Mock Invoke-AzRestMethod {
+                $global:AiPlatformFake.SearchCalls++
+                if ($global:AiPlatformFake.SearchCalls -eq 1) { New-ArmResponse 429 @{ error = @{ code = 'RateLimiting' } } }
+                else { New-ArmResponse 200 @{ data = @(@{ subscriptionId = 'platform-sub' }) } }
+            } -ParameterFilter { $Method -eq 'POST' }
+            & $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId 3>$null
+            Should -Invoke Invoke-AzRestMethod -Times 2 -Exactly -ParameterFilter { $Method -eq 'POST' }
+            Should -Invoke Update-MhhToken -Times 2
+            Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter { $Name -eq 'ai-platform-connections' }
+        }
+
+        It 'connects to a platform still marked deploying by a rerun that did not finish' {
+            $global:AiPlatformFake.State = 'deploying'
+            & $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId 3>$null
+            Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter { $Name -eq 'ai-platform-connections' }
+            Should -Invoke Start-Sleep -Times 0 -Exactly
+        }
+
+        It 'waits while the platform deploys, then connects' {
+            $global:AiPlatformFake.State = 'deploying'
+            $global:AiPlatformFake.DeploymentStates = [Collections.Generic.Queue[string]]::new([string[]]@('Running', 'Running', 'Succeeded'))
+            & $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId 3>$null
+            Should -Invoke Start-Sleep -Times 2 -Exactly -ParameterFilter { $Seconds -eq 30 }
+            Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter { $Name -eq 'ai-platform-connections' }
+        }
+
+        It 'warns instead of connecting to a platform without a successful deployment' {
+            $global:AiPlatformFake.State = 'deploying'
+            $global:AiPlatformFake.DeploymentStates = [Collections.Generic.Queue[string]]::new([string[]]@('Failed'))
+            $warnings = @(& $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId 3>&1 |
+                Where-Object { $_ -is [Management.Automation.WarningRecord] })
+            ($warnings -join ' ') | Should -Match "not connected to project 'lab6'.*'Failed'"
+            Should -Invoke New-AzResourceGroupDeployment -Times 0 -Exactly
         }
     }
 }

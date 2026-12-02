@@ -307,7 +307,8 @@ if (-not $context -or $context.Subscription.Id -ne $SubscriptionId) {
 }
 Write-AiPlatformProgress "Preparing the AI platform of event '$eventName' for $($viewerIds.Count) participants in subscription $SubscriptionId..."
 
-# The platform is marked deploying first, so participant hooks never connect to a platform this run hasn't finished.
+# The platform is marked deploying first. Participant hooks (connect-ai-platform.ps1) keep using the last succeeded
+# deployment until this run replaces it, wait while it runs, and never connect to a platform that has not deployed once.
 $group = Get-AzResourceGroup | Where-Object { $_.ResourceGroupName -eq $names.ResourceGroupName }
 if ($group) {
     $null = Update-AzTag -ResourceId $group.ResourceId -Tag @{ $script:AiPlatformEventTag = $eventName; $script:AiPlatformStateTag = 'deploying' } -Operation Merge

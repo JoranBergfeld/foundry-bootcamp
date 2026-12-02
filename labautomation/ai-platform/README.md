@@ -91,11 +91,16 @@ granted through groups, or granted after the global hook ran, go unnoticed.
    that hosts AI Gateway, offers the models and has quota; deploys the viewer role,
    then `ai-platform.bicep` as deployment `ai-platform`; configures the gateway
    telemetry exporter; tags the resource group `ai-platform-state=ready`.
-3. `connect-ai-platform.ps1`, from `deploy-lab.ps1`: finds the event's ready
-   platform with Resource Graph (tag `ai-platform-event`), reads the `ai-platform`
+3. `connect-ai-platform.ps1`, from `deploy-lab.ps1`: finds the event's platform
+   with Resource Graph (tag `ai-platform-event`), reads the `ai-platform`
    deployment outputs, adds the connections to the participant's project, and
    grants the project identity gateway access in the platform's resource group.
-   Any failure is a warning; the lab is already complete.
+   It needs a succeeded deployment, not the `ready` tag: a rerun tags the
+   platform `deploying` before it replaces the deployment, so a rerun that stops
+   early leaves the last deployment in use. While the deployment runs, the hook
+   waits up to 30 minutes (`-WaitMinutes`). It retries throttling, server errors
+   and expired credentials, refreshing the token with `Update-MhhToken`. Any
+   failure is a warning; the lab is already complete.
 
 ## Open questions to settle on a live run
 
@@ -123,6 +128,12 @@ Also verify:
 
 - Switch off: `BOOTCAMP_SKIP_AI_PLATFORM=true`.
 - Rerun: both hooks are idempotent; names are stable per subscription and event.
+- Participant without the `ai-platform-*` connections, or with connections that
+  return 401 or 403: that participant's lab deployment log says why, in a
+  warning starting `[ai-platform] The AI platform was not connected` or
+  `AI platform evidence:`. Fix the cause, then rerun the lab deployment. If the
+  platform has no successful deployment, the global hook's last run failed: fix
+  that first.
 - Remove: delete `rg-ai-platform`, the custom role, and the soft-deleted Foundry
   account.
 - Cost: `estimatedGlobalDeploymentDailyCostsUsd` in `../lab-defaults.json` must
