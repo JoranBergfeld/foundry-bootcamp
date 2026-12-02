@@ -1,6 +1,9 @@
 # Challenge 06: Govern it
 
-Explore governance of an agent in the shared participant environment.
+Govern an agent the way an enterprise platform team does: tour the event's Azure
+AI Gateway read-only, build an agent in your own project on a governed model and
+tool without keys, try the gateway's allow list, aliases and limits, check the
+Azure Policy on your resources and see usage and estimated cost in one place.
 
 This lab is independent and does not require work from another lab. Download and
 extract the Student ZIP, then read the
