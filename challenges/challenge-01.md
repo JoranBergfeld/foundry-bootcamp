@@ -16,7 +16,7 @@ Follow along with the presenter. We click through the Foundry portal together; n
 
 1. **Sign in** to your ready-made environment.
 2. **Create your first agent** with a model and instructions.
-3. **Give it tools:** knowledge from 100,000 past IT support tickets, web search, Code Interpreter and Microsoft Learn through Model Context Protocol (MCP).
+3. **Give it tools:** an IT hardware catalog and IT policies, knowledge from 100,000 past IT support tickets, web search, Code Interpreter and Microsoft Learn through Model Context Protocol (MCP).
 4. **Ask it questions** and read the trace to see which tools it used.
 5. **Try model router**, which lets Foundry pick the model per question.
 6. **Peek at publishing** options such as Teams and Microsoft 365 Copilot. Look, don't publish.
