@@ -32,7 +32,7 @@ Describe 'Lab 04 participant helper' {
             if ($args[0] -eq 'env' -and $args[1] -eq 'new' -and $global:lab04Test.EnvExists) { $global:LASTEXITCODE = 1; return 'exists' }
             if ($args[0] -eq 'ai' -and $args[2] -eq 'invoke') { return & $global:lab04Test.Reply ($args[-1]) }
             if ($args[0] -eq 'env' -and $args[1] -eq 'get-value') {
-                if ($args -contains 'deploy-it-test') { return 'demo-agent-test' }
+                if ($args -contains 'deploy-it-prod') { return 'demo-agent-prod' }
                 return 'demo-agent-dev'
             }
         }
@@ -62,15 +62,15 @@ Describe 'Lab 04 participant helper' {
         $global:lab04Test.Calls | Should -Contain 'env select deploy-it-dev'
     }
 
-    It 'updates the literal name when switching back from test to dev' {
-        $test = @{} + $script:ConfigureArgs
-        $test.Environment = 'test'
-        $test.ProjectEndpoint = $test.ProjectEndpoint -replace 'lab4-dev$', 'lab4-test'
-        $test.ProjectResourceId = $test.ProjectResourceId -replace 'lab4-dev$', 'lab4-test'
-        $test.AgentName = 'demo-agent-test'
-        & $script:Lab @test | Out-Null
+    It 'updates the literal name when switching back from prod to dev' {
+        $prod = @{} + $script:ConfigureArgs
+        $prod.Environment = 'prod'
+        $prod.ProjectEndpoint = $prod.ProjectEndpoint -replace 'lab4-dev$', 'lab4-prod'
+        $prod.ProjectResourceId = $prod.ProjectResourceId -replace 'lab4-dev$', 'lab4-prod'
+        $prod.AgentName = 'demo-agent-prod'
+        & $script:Lab @prod | Out-Null
         Get-Content (Join-Path (Split-Path $script:Lab) 'azure.yaml') -Raw |
-            Should -Match '(?m)^        name: demo-agent-test\r?$'
+            Should -Match '(?m)^        name: demo-agent-prod\r?$'
 
         & $script:Lab -Action Evals -Environment dev | Out-Null
 
@@ -87,7 +87,7 @@ Describe 'Lab 04 participant helper' {
 
     It 'rejects a resource ID for a different project before touching azd' {
         $mismatched = @{} + $script:ConfigureArgs
-        $mismatched.ProjectResourceId = $mismatched.ProjectResourceId -replace 'lab4-dev$', 'lab4-test'
+        $mismatched.ProjectResourceId = $mismatched.ProjectResourceId -replace 'lab4-dev$', 'lab4-prod'
         { & $script:Lab @mismatched } | Should -Throw '*resource ID of the project*'
         $global:lab04Test.Calls.Count | Should -Be 0
     }

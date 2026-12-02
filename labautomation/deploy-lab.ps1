@@ -89,14 +89,6 @@ try {
 
 $group = Get-AzResourceGroup | Where-Object { $_.ResourceGroupName -eq $ResourceGroupName }
 $resources = @(if ($group) { Get-AzResource -ResourceGroupName $ResourceGroupName })
-$existingFoundryAccountNames = @($resources | Where-Object {
-    $_.ResourceType -eq 'Microsoft.CognitiveServices/accounts'
-} | ForEach-Object {
-    if ([string]::IsNullOrWhiteSpace($_.Name)) {
-        throw 'Foundry account inventory contains a resource without a name.'
-    }
-    $_.Name
-})
 $existingStorageAccountTags = @{}
 $existingSearchServiceSkus = @{}
 $existingFunctionAppTags = @{}
@@ -132,7 +124,6 @@ $parameters = @{
     provisionerObjectId = $provisionerId.ToString()
     existingStorageAccountTags = $existingStorageAccountTags
     existingSearchServiceSkus = $existingSearchServiceSkus
-    existingFoundryAccountNames = $existingFoundryAccountNames
     enableLab5 = $enableLab5
     enableLab4 = $enableLab4
     existingFunctionAppTags = $existingFunctionAppTags
@@ -216,10 +207,10 @@ if ($env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING -ceq 'true' -and $resources.Cou
 }
 
 $requiredOutputs = @(
-    'FoundryProjectEndpoint', 'ChatDeploymentName', 'EmbeddingDeploymentName',
-    'SearchEndpoint', 'StorageAccountName', 'StorageBaselineContainerName',
-    'SecondaryFoundryProjectEndpoint', 'SecondaryChatDeploymentName', 'McpServerUrl', 'McpConnectionName'
-    'JudgeDeploymentName', 'FoundryProjectResourceId'
+    'Lab1ProjectEndpoint', 'Lab2ProjectEndpoint', 'Lab3ProjectEndpoint', 'Lab3ProjectResourceId',
+    'Lab6ProjectEndpoint', 'Lab6ProjectResourceId', 'ChatDeploymentName', 'EmbeddingDeploymentName',
+    'SearchEndpoint', 'StorageAccountName', 'StorageBaselineContainerName', 'McpServerUrl', 'McpConnectionName',
+    'JudgeDeploymentName'
 )
 if ($enableLab5) {
     $requiredOutputs += @('Lab5ProjectEndpoint', 'Lab5ProjectResourceId', 'Lab5FunctionAppName',
@@ -227,8 +218,8 @@ if ($enableLab5) {
         'FoundryAccountName', 'StorageAccountResourceId', 'Lab5CopilotChatDeploymentName')
 }
 if ($enableLab4) {
-    $requiredOutputs += @('Lab4DevProjectEndpoint', 'Lab4DevProjectResourceId', 'Lab4TestProjectEndpoint',
-        'Lab4TestProjectResourceId', 'FoundryAccountName')
+    $requiredOutputs += @('Lab4DevProjectEndpoint', 'Lab4DevProjectResourceId', 'Lab4ProdProjectEndpoint',
+        'Lab4ProdProjectResourceId', 'FoundryAccountName')
 }
 foreach ($key in $requiredOutputs) {
     if (-not $coreDeployment.Outputs.ContainsKey($key) -or [string]::IsNullOrWhiteSpace($coreDeployment.Outputs[$key])) {
@@ -254,8 +245,8 @@ if ([string]::IsNullOrWhiteSpace($baselineIndexName)) {
     -ContainerName $coreDeployment.Outputs.StorageBaselineContainerName
 
 $evals = & (Join-Path $PSScriptRoot 'provision-evals.ps1') `
-    -ProjectEndpoint $coreDeployment.Outputs.FoundryProjectEndpoint `
-    -ProjectResourceId $coreDeployment.Outputs.FoundryProjectResourceId `
+    -ProjectEndpoint $coreDeployment.Outputs.Lab3ProjectEndpoint `
+    -ProjectResourceId $coreDeployment.Outputs.Lab3ProjectResourceId `
     -ChatDeploymentName $coreDeployment.Outputs.ChatDeploymentName `
     -StorageAccountName $coreDeployment.Outputs.StorageAccountName `
     -ContainerName $coreDeployment.Outputs.StorageBaselineContainerName
@@ -275,7 +266,7 @@ if ($enableLab4) {
         -Outputs $lab4Outputs -SubscriptionId $SubscriptionId -ResourceGroupName $ResourceGroupName
     if ($lab4Values -isnot [hashtable]) { throw 'Lab4 provisioning returned no verified outputs. No credentials were published.' }
     foreach ($key in @('Lab4DevProjectEndpoint', 'Lab4DevProjectResourceId', 'Lab4DevAgentName', 'Lab4DevBaselineVersion',
-        'Lab4TestProjectEndpoint', 'Lab4TestProjectResourceId', 'Lab4TestAgentName', 'Lab4TestBaselineVersion')) {
+        'Lab4ProdProjectEndpoint', 'Lab4ProdProjectResourceId', 'Lab4ProdAgentName', 'Lab4ProdBaselineVersion')) {
         if (-not $lab4Values.ContainsKey($key) -or [string]::IsNullOrWhiteSpace($lab4Values[$key])) {
             throw "Lab4 provisioning is missing '$key'. No credentials were published."
         }
@@ -304,12 +295,13 @@ if ($enableLab5) {
 $credentialValues = [ordered]@{
     ResourceGroupName = $ResourceGroupName
     Region = $coreDeployment.LocationUsed
-    FoundryProjectEndpoint = $coreDeployment.Outputs.FoundryProjectEndpoint
+    Lab1ProjectEndpoint = $coreDeployment.Outputs.Lab1ProjectEndpoint
+    Lab2ProjectEndpoint = $coreDeployment.Outputs.Lab2ProjectEndpoint
+    Lab3ProjectEndpoint = $coreDeployment.Outputs.Lab3ProjectEndpoint
+    Lab6ProjectEndpoint = $coreDeployment.Outputs.Lab6ProjectEndpoint
     ChatDeploymentName = $coreDeployment.Outputs.ChatDeploymentName
     JudgeDeploymentName = $coreDeployment.Outputs.JudgeDeploymentName
     EmbeddingDeploymentName = $coreDeployment.Outputs.EmbeddingDeploymentName
-    SecondaryFoundryProjectEndpoint = $coreDeployment.Outputs.SecondaryFoundryProjectEndpoint
-    SecondaryChatDeploymentName = $coreDeployment.Outputs.SecondaryChatDeploymentName
     McpServerUrl = $coreDeployment.Outputs.McpServerUrl
     McpConnectionName = $coreDeployment.Outputs.McpConnectionName
     SearchEndpoint = $coreDeployment.Outputs.SearchEndpoint
@@ -324,13 +316,13 @@ foreach ($name in $credentialValues.Keys) {
     @{ HackboxCredential = @{ name = $name; value = $credentialValues[$name] } }
 }
 
-# Optional event-level AI platform (ai-platform\README.md). It publishes no credentials, and its failure never fails
+# Optional event-level AI platform (ai-platform\README.md), connected to the lab6 project only. It publishes no credentials, and its failure never fails
 # this lab, which is already complete at this point.
 $aiPlatformHook = Join-Path $PSScriptRoot 'ai-platform\connect-ai-platform.ps1'
 if (Test-Path -LiteralPath $aiPlatformHook -PathType Leaf) {
     try {
         $null = & $aiPlatformHook -SubscriptionId $SubscriptionId -ResourceGroupName $ResourceGroupName `
-            -ProjectResourceId $coreDeployment.Outputs.FoundryProjectResourceId
+            -ProjectResourceId $coreDeployment.Outputs.Lab6ProjectResourceId
     } catch {
         Write-Warning "The optional AI platform was not connected: $($_.Exception.Message)"
     }

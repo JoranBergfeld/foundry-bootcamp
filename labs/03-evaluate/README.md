@@ -12,7 +12,7 @@ not regress.
 - Your organizer-provided participant environment, including the primary
   Foundry project, separate chat and judge deployments, uploaded golden
   dataset, File Search toolbox and baseline prompt agent. No other lab is required.
-- The dashboard values `FoundryProjectEndpoint`, `ChatDeploymentName`,
+- The dashboard values `Lab3ProjectEndpoint`, `ChatDeploymentName`,
   `JudgeDeploymentName`, `EvalsDatasetName`, `EvalsDatasetVersion`,
   `EvalsToolboxName`, `EvalsToolboxVersion`, `EvalsAgentName` and `EvalsAgentVersion`.
 - PowerShell 7, Azure CLI, a browser and network access to Azure and Foundry.
@@ -20,14 +20,13 @@ not regress.
   `az account set --subscription <participant-subscription-id>` if necessary.
   Run the commands below from the extracted Student ZIP's
   `labs/03-evaluate` directory.
-- Foundry User on the primary Foundry account, which covers creating agents,
+- Foundry User on the shared Foundry account, which covers creating agents,
   running evaluations and model inference. Provisioning supplies this role.
   The toolbox's `bootcamp-evals-toolbox` connection uses your Entra identity;
   do not use an API key or grant yourself roles.
 - **Judge model:** use `JudgeDeploymentName` (`bootcamp-judge`, gpt-5.4-nano)
   rather than the agent's `ChatDeploymentName` (gpt-5.4-mini). Both are in the
-  primary account. Count Tokenstein's separate nano deployment remains available
-  for other labs, but is not the judge selected here. Different models reduce
+  shared Foundry account. Different models reduce
   self-grading bias; scores still need human interpretation. If the
   evaluation wizard rejects nano as a judge, ask the organizer.
 - **Traces:** viewing agent traces relies on the project's Application
@@ -50,7 +49,7 @@ The `knowledge` directory holds three documents: a weekend support policy, an
 invoice article and an export article. Provisioning uploads and indexes only
 these three files in `bootcamp-support-knowledge-v2`, then pins that store in
 the File Search toolbox identified by `EvalsToolboxName` and `EvalsToolboxVersion`.
-Open the primary project in the [Foundry portal](https://ai.azure.com/), inspect
+Open the `lab3` project in the [Foundry portal](https://ai.azure.com/), inspect
 the toolbox and confirm that all three files have finished ingestion.
 
 Choose a short unique lowercase suffix containing only letters and numbers
@@ -195,7 +194,7 @@ skipped or not applicable, record that separately rather than as a pass.
 
 ## Troubleshooting
 
-- **Toolbox 401/403:** confirm the portal tenant and primary project and your
+- **Toolbox 401/403:** confirm the portal tenant and `lab3` project and your
   Foundry User role. Role changes can take time to propagate.
 - **Agent search tool fails or returns nothing:** check that the agent copy
   retains the pinned toolbox and the `bootcamp-evals-toolbox` Entra connection.
@@ -267,7 +266,7 @@ instructions, rubric, fix and workflow are retained. Changes:
 
 - Provisioning prepares the File Search toolbox, baseline prompt agent and
   golden dataset. The toolbox connection passes through the participant's
-  Entra identity, and the primary project has a separate nano judge deployment.
+  Entra identity, and the shared account has a separate nano judge deployment.
 - Only the three documents the scenario needs are included;
   `support-policy.txt` is a training extract from the source's KB-SUP-014.
   The source's `tickets.jsonl` and other KB articles are not included.

@@ -3,8 +3,8 @@ BeforeAll {
     $script:Hook = Join-Path $PSScriptRoot '..\..\labautomation\deploy-lab.ps1'
     function Invoke-TestEvals {
         & (Join-Path $PSScriptRoot '..\..\labautomation\provision-evals.ps1') `
-            -ProjectEndpoint 'https://foundry.example/api/projects/bootcamp' `
-            -ProjectResourceId '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/bootcamp' `
+            -ProjectEndpoint 'https://foundry.example/api/projects/lab3' `
+            -ProjectResourceId '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/lab3' `
             -ChatDeploymentName 'bootcamp-chat' -StorageAccountName 'stexample' -ContainerName 'baseline'
     }
     function Get-AzContext {}
@@ -275,13 +275,15 @@ Describe 'MicroHack Foundry provisioning hook' {
             @{
                 ProvisioningState = 'Succeeded'
                 Outputs = @{
-                    FoundryProjectEndpoint = @{ Value = 'https://foundry.example/api/projects/bootcamp' }
+                    Lab1ProjectEndpoint = @{ Value = 'https://foundry.example/api/projects/lab1' }
+                    Lab2ProjectEndpoint = @{ Value = 'https://foundry.example/api/projects/lab2' }
+                    Lab3ProjectEndpoint = @{ Value = 'https://foundry.example/api/projects/lab3' }
+                    Lab6ProjectEndpoint = @{ Value = 'https://foundry.example/api/projects/lab6' }
                     ChatDeploymentName = @{ Value = 'bootcamp-chat' }
                     JudgeDeploymentName = @{ Value = 'bootcamp-judge' }
-                    FoundryProjectResourceId = @{ Value = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/bootcamp' }
+                    Lab3ProjectResourceId = @{ Value = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/lab3' }
+                    Lab6ProjectResourceId = @{ Value = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/lab6' }
                     EmbeddingDeploymentName = @{ Value = 'bootcamp-embedding' }
-                    SecondaryFoundryProjectEndpoint = @{ Value = 'https://foundry-alt.example/api/projects/bootcamp' }
-                    SecondaryChatDeploymentName = @{ Value = 'bootcamp-chat-nano' }
                     McpServerUrl = @{ Value = 'https://mcp.example/mcp' }
                     McpConnectionName = @{ Value = 'bootcamp-date-time' }
                     SearchEndpoint = @{ Value = 'https://srch.example.search.windows.net' }
@@ -295,13 +297,15 @@ Describe 'MicroHack Foundry provisioning hook' {
                 Success = $true
                 LocationUsed = 'region-second'
                 Outputs = @{
-                    FoundryProjectEndpoint = 'https://foundry.example/api/projects/bootcamp'
+                    Lab1ProjectEndpoint = 'https://foundry.example/api/projects/lab1'
+                    Lab2ProjectEndpoint = 'https://foundry.example/api/projects/lab2'
+                    Lab3ProjectEndpoint = 'https://foundry.example/api/projects/lab3'
+                    Lab6ProjectEndpoint = 'https://foundry.example/api/projects/lab6'
                     ChatDeploymentName = 'bootcamp-chat'
                     JudgeDeploymentName = 'bootcamp-judge'
-                    FoundryProjectResourceId = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/bootcamp'
+                    Lab3ProjectResourceId = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/lab3'
+                    Lab6ProjectResourceId = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/lab6'
                     EmbeddingDeploymentName = 'bootcamp-embedding'
-                    SecondaryFoundryProjectEndpoint = 'https://foundry-alt.example/api/projects/bootcamp'
-                    SecondaryChatDeploymentName = 'bootcamp-chat-nano'
                     McpServerUrl = 'https://mcp.example/mcp'
                     McpConnectionName = 'bootcamp-date-time'
                     SearchEndpoint = 'https://srch.example.search.windows.net'
@@ -361,12 +365,14 @@ $global:Lab5ProvisionCount++
             @{
                 Success = $true; LocationUsed = 'region-first'
                 Outputs = @{
-                    FoundryProjectEndpoint = 'https://foundry.example/api/projects/bootcamp'
-                    FoundryProjectResourceId = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/bootcamp'
+                    Lab1ProjectEndpoint = 'https://foundry.example/api/projects/lab1'
+                    Lab2ProjectEndpoint = 'https://foundry.example/api/projects/lab2'
+                    Lab3ProjectEndpoint = 'https://foundry.example/api/projects/lab3'
+                    Lab6ProjectEndpoint = 'https://foundry.example/api/projects/lab6'
+                    Lab3ProjectResourceId = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/lab3'
+                    Lab6ProjectResourceId = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/lab6'
                     ChatDeploymentName = 'bootcamp-chat'; JudgeDeploymentName = 'bootcamp-judge'
                     EmbeddingDeploymentName = 'bootcamp-embedding'
-                    SecondaryFoundryProjectEndpoint = 'https://foundry-alt.example/api/projects/bootcamp'
-                    SecondaryChatDeploymentName = 'bootcamp-chat-nano'
                     McpServerUrl = 'https://mcp.example/mcp'; McpConnectionName = 'bootcamp-date-time'
                     SearchEndpoint = 'https://srch.example.search.windows.net'
                     StorageAccountName = 'stexample'; StorageBaselineContainerName = 'baseline'
@@ -407,28 +413,30 @@ $global:Lab4ProvisionInputs += $Outputs
 @{
     Lab4DevProjectEndpoint = $Outputs.Lab4DevProjectEndpoint; Lab4DevProjectResourceId = $Outputs.Lab4DevProjectResourceId
     Lab4DevAgentName = 'demo-agent-dev'; Lab4DevBaselineVersion = '1'
-    Lab4TestProjectEndpoint = $Outputs.Lab4TestProjectEndpoint; Lab4TestProjectResourceId = $Outputs.Lab4TestProjectResourceId
-    Lab4TestAgentName = 'demo-agent-test'; Lab4TestBaselineVersion = '1'
+    Lab4ProdProjectEndpoint = $Outputs.Lab4ProdProjectEndpoint; Lab4ProdProjectResourceId = $Outputs.Lab4ProdProjectResourceId
+    Lab4ProdAgentName = 'demo-agent-prod'; Lab4ProdBaselineVersion = '1'
 }
 '@
         Mock Invoke-MhhDeploymentWithRegionFallback {
             @{
                 Success = $true; LocationUsed = 'region-first'
                 Outputs = @{
-                    FoundryProjectEndpoint = 'https://foundry.example/api/projects/bootcamp'
-                    FoundryProjectResourceId = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/bootcamp'
+                    Lab1ProjectEndpoint = 'https://foundry.example/api/projects/lab1'
+                    Lab2ProjectEndpoint = 'https://foundry.example/api/projects/lab2'
+                    Lab3ProjectEndpoint = 'https://foundry.example/api/projects/lab3'
+                    Lab6ProjectEndpoint = 'https://foundry.example/api/projects/lab6'
+                    Lab3ProjectResourceId = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/lab3'
+                    Lab6ProjectResourceId = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/lab6'
                     ChatDeploymentName = 'bootcamp-chat'; JudgeDeploymentName = 'bootcamp-judge'
                     EmbeddingDeploymentName = 'bootcamp-embedding'
-                    SecondaryFoundryProjectEndpoint = 'https://foundry-alt.example/api/projects/bootcamp'
-                    SecondaryChatDeploymentName = 'bootcamp-chat-nano'
                     McpServerUrl = 'https://mcp.example/mcp'; McpConnectionName = 'bootcamp-date-time'
                     SearchEndpoint = 'https://srch.example.search.windows.net'
                     StorageAccountName = 'stexample'; StorageBaselineContainerName = 'baseline'
                     FoundryAccountName = 'foundry'
                     Lab4DevProjectEndpoint = 'https://foundry.example/api/projects/lab4-dev'
                     Lab4DevProjectResourceId = '/lab4-dev'
-                    Lab4TestProjectEndpoint = 'https://foundry.example/api/projects/lab4-test'
-                    Lab4TestProjectResourceId = '/lab4-test'
+                    Lab4ProdProjectEndpoint = 'https://foundry.example/api/projects/lab4-prod'
+                    Lab4ProdProjectResourceId = '/lab4-prod'
                 }
             }
         }
@@ -439,8 +447,8 @@ $global:Lab4ProvisionInputs += $Outputs
             Should -Invoke Invoke-MhhDeploymentWithRegionFallback -Times 1 -Exactly -ParameterFilter {
                 $TemplateParameterObject.enableLab4 -eq $true
             }
-            foreach ($pair in @(@('Lab4DevAgentName', 'demo-agent-dev'), @('Lab4TestBaselineVersion', '1'),
-                @('Lab4TestProjectEndpoint', 'https://foundry.example/api/projects/lab4-test'))) {
+            foreach ($pair in @(@('Lab4DevAgentName', 'demo-agent-dev'), @('Lab4ProdBaselineVersion', '1'),
+                @('Lab4ProdProjectEndpoint', 'https://foundry.example/api/projects/lab4-prod'))) {
                 ($credentials | Where-Object { $_.HackboxCredential.name -eq $pair[0] }).HackboxCredential.value |
                     Should -Be $pair[1]
             }
@@ -466,14 +474,13 @@ $global:Lab4ProvisionInputs += $Outputs
     It 'adds two lab4 projects that reuse the shared chat deployment' {
         $compiled = Get-CompiledCore -IncludeLab4
         $arm = $compiled.Arm
-        $projects = @($arm.resources | Where-Object {
-            $_.type -eq 'Microsoft.CognitiveServices/accounts/projects' -and $_['condition'] -match 'enableLab4'
-        })
-        $projects.Count | Should -Be 1
-        $projects[0].copy.count | Should -Match 'lab4Environments'
+        $lab4 = @($arm.variables.labProjects | Where-Object { $_.name -like 'lab4-*' })
+        $lab4.name | Should -Be @('lab4-dev', 'lab4-prod')
+        foreach ($project in $lab4) { $project.enabled | Should -Be "[parameters('enableLab4')]" }
+        @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts').Count | Should -Be 1
         @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/deployments').Count |
             Should -Be @((Get-CompiledCore).Arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/deployments').Count
-        foreach ($output in 'Lab4DevProjectEndpoint', 'Lab4DevProjectResourceId', 'Lab4TestProjectEndpoint', 'Lab4TestProjectResourceId') {
+        foreach ($output in 'Lab4DevProjectEndpoint', 'Lab4DevProjectResourceId', 'Lab4ProdProjectEndpoint', 'Lab4ProdProjectResourceId') {
             $arm.outputs.Keys | Should -Contain $output
         }
         $compiled.Text | Should -Not -Match 'Lab4[A-Za-z]*ConnectionString'
@@ -483,15 +490,12 @@ $global:Lab4ProvisionInputs += $Outputs
         $arm = (Get-CompiledCore -IncludeLab5).Arm
         @($arm.resources | Where-Object type -eq 'Microsoft.Storage/storageAccounts').Count | Should -Be 1
         @($arm.resources | Where-Object type -eq 'Microsoft.Search/searchServices').Count | Should -Be 1
-        @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/deployments').Count | Should -Be 5
-        $project = $arm.resources | Where-Object {
-            $_.type -eq 'Microsoft.CognitiveServices/accounts/projects' -and $_.name -match "'lab5'"
-        }
-        $project.condition | Should -Be "[parameters('enableLab5')]"
-        $project.dependsOn | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/projects', variables('accountName'), variables('projectName'))]"
+        @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/deployments').Count | Should -Be 4
+        $project = $arm.variables.labProjects | Where-Object name -eq 'lab5'
+        $project.enabled | Should -Be "[parameters('enableLab5')]"
         $clock = @($arm.resources | Where-Object {
             $_.type -eq 'Microsoft.CognitiveServices/accounts/projects/connections' -and
-            $_.name -match "'lab5'" -and $_.name -match "'lab5-bootcamp-date-time'"
+            $_.name -match "variables\('lab5'\)" -and $_.name -match "'lab5-bootcamp-date-time'"
         })
         $clock.Count | Should -Be 1
         $clock[0].condition | Should -Be "[parameters('enableLab5')]"
@@ -501,13 +505,13 @@ $global:Lab4ProvisionInputs += $Outputs
         $policy.Count | Should -Be 1
         $policy[0].condition | Should -Be "[parameters('enableLab5')]"
         $policy[0].properties.mode | Should -Be 'Blocking'
-        $policy[0].dependsOn | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/deployments', variables('accountName'), 'bootcamp-chat-test')]"
-        $policy[0].dependsOn | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/projects/connections', variables('accountName'), 'lab5', 'lab5-bootcamp-date-time')]"
+        $policy[0].dependsOn | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/deployments', variables('accountName'), variables('models').lab5CopilotChat.name)]"
+        $policy[0].dependsOn | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/projects/connections', variables('accountName'), variables('labProjects')[variables('lab5')].name, 'lab5-bootcamp-date-time')]"
         foreach ($model in @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/deployments')) {
             $model.properties['raiPolicyName'] | Should -Not -Be 'customer-support-guardrail'
         }
-        $chat = $arm.resources | Where-Object { $_.type -eq 'Microsoft.CognitiveServices/accounts/deployments' -and $_.properties.model.name -eq 'gpt-5.4-mini' }
-        $chat.dependsOn | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/projects', variables('accountName'), 'lab5')]"
+        $chat = $arm.resources | Where-Object { $_.type -eq 'Microsoft.CognitiveServices/accounts/deployments' -and $_.name -match "models'\)\.chat\." }
+        $chat.dependsOn | Should -Contain 'projects'
         $app = $arm.resources | Where-Object type -eq 'Microsoft.Web/sites'
         $app.properties.functionAppConfig.deployment.storage.value | Should -Match "lab5-function-deployments.*Microsoft.Storage/storageAccounts"
         $app.properties.functionAppConfig.deployment.storage.authentication.type | Should -Be 'SystemAssignedIdentity'
@@ -517,7 +521,7 @@ $global:Lab4ProvisionInputs += $Outputs
         $tableGrant.Count | Should -Be 2
         foreach ($grant in $tableGrant) { $grant.Scope | Should -Match 'tableServices/tables.*SupportCalls' }
         $skillBlobGrant = @(Get-RoleGrants $arm | Where-Object {
-            $_.Role -match 'ba92f5b4-2d11-453d-a403-e96b0029c9fe' -and $_.Principal -match "'lab5'"
+            $_.Role -match 'ba92f5b4-2d11-453d-a403-e96b0029c9fe' -and $_.Principal -match "variables\('lab5'\)"
         })
         $skillBlobGrant.Count | Should -Be 1
         $skillBlobGrant[0].Scope | Should -Be "[resourceId('Microsoft.Storage/storageAccounts', variables('storageName'))]"
@@ -532,10 +536,9 @@ $global:Lab4ProvisionInputs += $Outputs
             $ResourceGroupName -eq 'participant' -and
             $RgOwnerEntraObjectIds[0] -eq '00000000-0000-0000-0000-000000000002' -and
             $TemplateParameterObject.participantObjectIds[0] -eq '00000000-0000-0000-0000-000000000002' -and
-            $TemplateParameterObject.existingFoundryAccountNames.Count -eq 0 -and
             $TemplateParameterObject.existingSearchServiceSkus.Count -eq 0
         }
-        $credentials.Count | Should -Be 21
+        $credentials.Count | Should -Be 22
         $values = @{}
         foreach ($credential in $credentials) {
             $credential | Should -BeOfType [hashtable]
@@ -543,12 +546,13 @@ $global:Lab4ProvisionInputs += $Outputs
         }
         $values.ResourceGroupName | Should -Be 'participant'
         $values.Region | Should -Be 'region-second'
-        $values.FoundryProjectEndpoint | Should -Be 'https://foundry.example/api/projects/bootcamp'
+        foreach ($lab in 'lab1', 'lab2', 'lab3', 'lab6') {
+            $values["$((Get-Culture).TextInfo.ToTitleCase($lab))ProjectEndpoint"] | Should -Be "https://foundry.example/api/projects/$lab"
+        }
+        $values.Keys | Should -Not -Contain 'FoundryProjectEndpoint'
         $values.ChatDeploymentName | Should -Be 'bootcamp-chat'
         $values.JudgeDeploymentName | Should -Be 'bootcamp-judge'
         $values.EmbeddingDeploymentName | Should -Be 'bootcamp-embedding'
-        $values.SecondaryFoundryProjectEndpoint | Should -Be 'https://foundry-alt.example/api/projects/bootcamp'
-        $values.SecondaryChatDeploymentName | Should -Be 'bootcamp-chat-nano'
         $values.McpServerUrl | Should -Be 'https://mcp.example/mcp'
         $values.McpConnectionName | Should -Be 'bootcamp-date-time'
         $values.SearchEndpoint | Should -Be 'https://srch.example.search.windows.net'
@@ -560,8 +564,7 @@ $global:Lab4ProvisionInputs += $Outputs
     It 'never calls destructive fallback on a populated RG even with organizer opt-in' {
         Mock Get-AzResource {
             @(
-                @{ ResourceType = 'Microsoft.CognitiveServices/accounts'; Name = 'foundry-abcdefghijklm' }
-                @{ ResourceType = 'Microsoft.CognitiveServices/accounts'; Name = 'foundry-alt-abcdefghijklm' }
+                @{ ResourceType = 'Microsoft.CognitiveServices/accounts'; Name = 'foundry-bootcamp-abcdefghijklm' }
             )
         }
         $credentials = @(& $script:Hook @script:Inputs)
@@ -569,19 +572,10 @@ $global:Lab4ProvisionInputs += $Outputs
         Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
             $Mode -eq 'Incremental' -and $ResourceGroupName -eq 'participant' -and
             $TemplateParameterObject.location -eq 'region-first' -and
-            $TemplateParameterObject.existingFoundryAccountNames.Count -eq 2 -and
-            'foundry-abcdefghijklm' -in $TemplateParameterObject.existingFoundryAccountNames -and
-            'foundry-alt-abcdefghijklm' -in $TemplateParameterObject.existingFoundryAccountNames
+            -not $TemplateParameterObject.ContainsKey('existingFoundryAccountNames')
         }
         ($credentials | Where-Object { $_.HackboxCredential.name -eq 'Region' }).HackboxCredential.value |
             Should -Be 'region-first'
-    }
-
-    It 'fails before deployment when a Foundry account inventory entry has no name' {
-        Mock Get-AzResource { @{ ResourceType = 'Microsoft.CognitiveServices/accounts'; Name = '' } }
-        { & $script:Hook @script:Inputs } | Should -Throw '*Foundry account inventory*without a name*'
-        Should -Invoke New-AzResourceGroupDeployment -Times 0
-        Should -Invoke Invoke-MhhDeploymentWithRegionFallback -Times 0
     }
 
     It 'preserves an existing <Sku> Search service instead of migrating it in place' -ForEach @(
@@ -1222,12 +1216,12 @@ $global:Lab4ProvisionInputs += $Outputs
         $fileRequests = @($state.Requests | Where-Object { $_.Uri -like '*/openai/v1/*' })
         $fileRequests.Count | Should -BeGreaterThan 0
         foreach ($request in $fileRequests) {
-            $request.Uri | Should -BeLike 'https://foundry.example/api/projects/bootcamp/openai/v1/*'
+            $request.Uri | Should -BeLike 'https://foundry.example/api/projects/lab3/openai/v1/*'
             $request.Headers.ContainsKey('x-aml-project-id') | Should -BeFalse
         }
         @($state.Requests | Where-Object {
             ([uri]$_.Uri).Host -eq 'management.azure.com' -and
-                ([uri]$_.Uri).AbsolutePath.EndsWith('/projects/bootcamp')
+                ([uri]$_.Uri).AbsolutePath.EndsWith('/projects/lab3')
         }).Count | Should -Be 0
         $state.Foundry.Files.Count | Should -Be 3
         $state.Foundry.Stores[$assets.EvalsVectorStoreId].file_ids | Should -HaveCount 3
@@ -1240,8 +1234,8 @@ $global:Lab4ProvisionInputs += $Outputs
         (Join-Path $runner 'labs') | Should -Not -Exist
 
         $assets = & (Join-Path $runner 'lab\provision-evals.ps1') `
-            -ProjectEndpoint 'https://foundry.example/api/projects/bootcamp' `
-            -ProjectResourceId '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/bootcamp' `
+            -ProjectEndpoint 'https://foundry.example/api/projects/lab3' `
+            -ProjectResourceId '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/lab3' `
             -ChatDeploymentName 'bootcamp-chat' -StorageAccountName 'stexample' -ContainerName 'baseline'
 
         $assets.EvalsDatasetName | Should -Be 'lab03-support-golden-jsonl-v2'
@@ -1319,7 +1313,7 @@ $global:Lab4ProvisionInputs += $Outputs
 
     It 'does not replay an uncertain file create and reconciles the partial upload on rerun' {
         Mock Invoke-WebRequest {
-            if ($Uri -eq 'https://foundry.example/api/projects/bootcamp/openai/v1/files' -and $Method -eq 'Post' -and
+            if ($Uri -eq 'https://foundry.example/api/projects/lab3/openai/v1/files' -and $Method -eq 'Post' -and
                 $global:ProvisioningTestDataPlane.Foundry.Files.Count -eq 2) {
                 return [pscustomobject]@{ StatusCode = 500; Content = 'Uncertain create'; Headers = @{} }
             }
@@ -1327,7 +1321,7 @@ $global:Lab4ProvisionInputs += $Outputs
         }
         { Invoke-TestEvals } | Should -Throw '*HTTP 500*'
         Should -Invoke Invoke-WebRequest -Times 3 -Exactly -ParameterFilter {
-            $Uri -eq 'https://foundry.example/api/projects/bootcamp/openai/v1/files' -and $Method -eq 'Post'
+            $Uri -eq 'https://foundry.example/api/projects/lab3/openai/v1/files' -and $Method -eq 'Post'
         }
         Mock Invoke-WebRequest {
             Invoke-FakeAzureDataPlane -Uri $Uri -Method $Method -Headers $Headers -Body $Body -State $global:ProvisioningTestDataPlane
@@ -1371,22 +1365,25 @@ $global:Lab4ProvisionInputs += $Outputs
     }
 
     It 'publishes nothing when the new required <Output> is missing' -ForEach @(
-        @{ Output = 'SecondaryFoundryProjectEndpoint' }
-        @{ Output = 'SecondaryChatDeploymentName' }
+        @{ Output = 'Lab1ProjectEndpoint' }
+        @{ Output = 'Lab6ProjectEndpoint' }
         @{ Output = 'McpServerUrl' }
         @{ Output = 'McpConnectionName' }
         @{ Output = 'JudgeDeploymentName' }
-        @{ Output = 'FoundryProjectResourceId' }
+        @{ Output = 'Lab3ProjectResourceId' }
+        @{ Output = 'Lab6ProjectResourceId' }
     ) {
         Mock Invoke-MhhDeploymentWithRegionFallback {
             $outputs = @{
-                FoundryProjectEndpoint = 'https://foundry.example/api/projects/bootcamp'
+                Lab1ProjectEndpoint = 'https://foundry.example/api/projects/lab1'
+                Lab2ProjectEndpoint = 'https://foundry.example/api/projects/lab2'
+                Lab3ProjectEndpoint = 'https://foundry.example/api/projects/lab3'
+                Lab6ProjectEndpoint = 'https://foundry.example/api/projects/lab6'
                 ChatDeploymentName = 'bootcamp-chat'
                 JudgeDeploymentName = 'bootcamp-judge'
-                FoundryProjectResourceId = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/bootcamp'
+                Lab3ProjectResourceId = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/lab3'
+                Lab6ProjectResourceId = '/subscriptions/sub/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry/projects/lab6'
                 EmbeddingDeploymentName = 'bootcamp-embedding'
-                SecondaryFoundryProjectEndpoint = 'https://foundry-alt.example/api/projects/bootcamp'
-                SecondaryChatDeploymentName = 'bootcamp-chat-nano'
                 McpServerUrl = 'https://mcp.example/mcp'
                 McpConnectionName = 'bootcamp-date-time'
                 SearchEndpoint = 'https://srch.example.search.windows.net'
@@ -1408,7 +1405,12 @@ $global:Lab4ProvisionInputs += $Outputs
                 Success = $true
                 LocationUsed = 'region-first'
                 Outputs = @{
-                    FoundryProjectEndpoint = 'https://foundry.example/api/projects/bootcamp'
+                    Lab1ProjectEndpoint = 'https://foundry.example/api/projects/lab1'
+                    Lab2ProjectEndpoint = 'https://foundry.example/api/projects/lab2'
+                    Lab3ProjectEndpoint = 'https://foundry.example/api/projects/lab3'
+                    Lab6ProjectEndpoint = 'https://foundry.example/api/projects/lab6'
+                    Lab3ProjectResourceId = '/subscriptions/s/resourceGroups/r/providers/Microsoft.CognitiveServices/accounts/a/projects/lab3'
+                    Lab6ProjectResourceId = '/subscriptions/s/resourceGroups/r/providers/Microsoft.CognitiveServices/accounts/a/projects/lab6'
                     ChatDeploymentName = 'bootcamp-chat'
                     EmbeddingDeploymentName = 'bootcamp-embedding'
                     StorageAccountName = 'stexample'
@@ -1430,50 +1432,64 @@ $global:Lab4ProvisionInputs += $Outputs
         $LASTEXITCODE | Should -Be 0
         $arm = Get-Content $compiled -Raw | ConvertFrom-Json -AsHashtable
         $account = @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts')
-        $account.Count | Should -Be 2
+        $account.Count | Should -Be 1
+        $account[0].name | Should -Be "[variables('accountName')]"
+        $arm.variables.accountName | Should -Be "[format('foundry-bootcamp-{0}', variables('suffix'))]"
         foreach ($item in $account) {
             $item.kind | Should -Be 'AIServices'
             $item.properties.allowProjectManagement | Should -BeTrue
             $item.properties.disableLocalAuth | Should -BeTrue
             $item.identity.type | Should -Be 'SystemAssigned'
         }
-        ($account.name | Select-Object -Unique).Count | Should -Be 2
         $project = @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/projects')
-        $project.Count | Should -Be 4
-        foreach ($item in $project) { $item.identity.type | Should -Be 'SystemAssigned' }
-        @($project | Where-Object { $_.properties.displayName -eq 'Sir Prompts-a-Lot' }).Count | Should -Be 1
-        @($project | Where-Object { $_.properties.displayName -eq 'Count Tokenstein' }).Count | Should -Be 1
+        $project.Count | Should -Be 1
+        $project[0].identity.type | Should -Be 'SystemAssigned'
+        $project[0].copy.count | Should -Be "[length(variables('labProjects'))]"
+        $project[0].copy.batchSize | Should -Be 1 -Because 'project writes on one account must be serialized'
+        $project[0].condition | Should -Be "[variables('labProjects')[copyIndex()].enabled]"
+        $arm.variables.labProjects.name | Should -Be @('lab1', 'lab2', 'lab3', 'lab4-dev', 'lab4-prod', 'lab5', 'lab6')
+        for ($i = 0; $i -lt $arm.variables.labProjects.Count; $i++) {
+            $variable = ($arm.variables.labProjects[$i].name -replace '-(\w)', { $_.Groups[1].Value.ToUpper() })
+            $arm.variables[$variable] | Should -Be $i -Because "resources reference $variable by index"
+        }
         $grant = @(Get-RoleGrants $arm | Where-Object {
             $_.Role -match '53ca6127-db72-4b80-b1b0-d745d6d5456d' -and $_.Principal -match 'participantObjectIds'
         })
-        $grant.Count | Should -Be 2
-        foreach ($item in $grant) {
-            $item.Principal | Should -Match 'participantObjectIds'
-            $item.PrincipalType | Should -Be 'User'
-            $item.Scope | Should -Match 'Microsoft.CognitiveServices/accounts'
+        $grant.Count | Should -Be 1
+        $grant[0].PrincipalType | Should -Be 'User'
+        $grant[0].Scope | Should -Match 'Microsoft.CognitiveServices/accounts'
+        foreach ($lab in 'Lab1', 'Lab2', 'Lab3', 'Lab4Dev', 'Lab4Prod', 'Lab5', 'Lab6') {
+            $arm.outputs["${lab}ProjectEndpoint"].type | Should -Be 'string'
+            $arm.outputs["${lab}ProjectResourceId"].type | Should -Be 'string'
         }
-        ($grant.Scope | Select-Object -Unique).Count | Should -Be 2
-        $arm.outputs.FoundryProjectEndpoint.type | Should -Be 'string'
-        $arm.outputs.SecondaryFoundryProjectEndpoint.value | Should -Match 'secondaryAccountName'
+        $arm.parameters.Keys | Should -Not -Contain 'existingFoundryAccountNames'
         $arm.parameters.location.defaultValue | Should -Be '[resourceGroup().location]'
     }
 
-    It 'selects distinctive names for new accounts while retaining legacy names and rejecting ambiguity' {
+    It 'names every per-project connection uniquely across the shared account' {
+        # Foundry rejects a connection name already created by another project on the same account.
         $arm = (Get-CompiledCore).Arm
-        $arm.parameters.existingFoundryAccountNames.Keys | Should -Not -Contain 'defaultValue'
-        $arm.variables.existingFoundryNames | Should -Match "toLower\(lambdaVariables\('name'\)\)"
-        foreach ($choice in @(
-            @{ Variable = 'accountName'; Legacy = 'legacyAccountName'; LegacyPrefix = 'foundry'; Named = 'namedAccountName'; Prefix = 'foundry-sir-prompts-a-lot'; Label = 'primary' }
-            @{ Variable = 'secondaryAccountName'; Legacy = 'legacySecondaryAccountName'; LegacyPrefix = 'foundry-alt'; Named = 'namedSecondaryAccountName'; Prefix = 'foundry-count-tokenstein'; Label = 'secondary' }
-        )) {
-            $arm.variables[$choice.Legacy] | Should -Match "format\('$($choice.LegacyPrefix)-\{0\}', variables\('suffix'\)\)"
-            $arm.variables[$choice.Named] | Should -Match "format\('$($choice.Prefix)-\{0\}', variables\('suffix'\)\)"
-            $expression = $arm.variables[$choice.Variable]
-            $legacy = [regex]::Escape("variables('$($choice.Legacy)')")
-            $named = [regex]::Escape("variables('$($choice.Named)')")
-            $existing = [regex]::Escape("variables('existingFoundryNames')")
-            $expression | Should -Match "if\(and\(contains\($existing, $legacy\), contains\($existing, $named\)\), fail\('Both $($choice.Label)"
-            $expression | Should -Match "if\(contains\($existing, $legacy\), $legacy, $named\)"
+        $tracing = @($arm.variables.labProjects.tracingConnectionName)
+        $tracing.Count | Should -Be $arm.variables.labProjects.Count
+        @($tracing | Sort-Object -Unique).Count | Should -Be $tracing.Count
+        $search = @($arm.resources | Where-Object {
+            $_.type -eq 'Microsoft.CognitiveServices/accounts/projects/connections' -and $_.properties.category -eq 'CognitiveSearch'
+        })
+        $search.Count | Should -Be 1
+        $search[0].copy | Should -Not -BeNullOrEmpty
+        $search[0].name | Should -Match "labProjects'\)\[.*\]\.name"
+    }
+
+    It 'sizes every model deployment from lab-config.json within the shared subscription quota' {
+        $config = Get-Content (Join-Path $PSScriptRoot '..\..\labautomation\lab-config.json') -Raw | ConvertFrom-Json
+        $defaults = Get-Content (Join-Path $PSScriptRoot '..\..\labautomation\lab-defaults.json') -Raw | ConvertFrom-Json
+        $config.labsPerSubscription | Should -Be $defaults.labsPerSubscription
+        $config.labsPerSubscription | Should -BeGreaterThan 0
+        foreach ($entry in $config.modelDeployments.PSObject.Properties) {
+            $model = $entry.Value
+            $model.sku | Should -Be 'GlobalStandard'
+            $model.capacity | Should -BeGreaterThan 10 -Because "$($entry.Name) at 10K TPM caused 429s"
+            ($model.capacity * 1000 * $config.labsPerSubscription) | Should -BeLessOrEqual $model.subscriptionQuotaTpm -Because "$($entry.Name) must fit $($config.labsPerSubscription) participants in one subscription"
         }
     }
 
@@ -1547,19 +1563,18 @@ $global:Lab4ProvisionInputs += $Outputs
         $reader[0].Scope | Should -Be $publisher[0].Scope
     }
 
-    It 'grants lab5 project trace reading only on its connected Application Insights resource' {
+    It 'grants every enabled lab project trace reading only on its connected Application Insights resource' {
         $arm = (Get-CompiledCore -IncludeLab5).Arm
         $reader = @($arm.resources | Where-Object {
             $_.type -eq 'Microsoft.Authorization/roleAssignments' -and
             $_.properties.roleDefinitionId -eq "[variables('monitoringReaderRoleId')]"
         })
-        $reader.Count | Should -Be 2
-        $lab5 = @($reader | Where-Object condition -eq "[parameters('enableLab5')]")
-        $lab5.Count | Should -Be 1
-        $lab5[0].properties.principalId | Should -Match "accounts/projects'.*'lab5'.*identity.principalId"
-        $lab5[0].properties.principalType | Should -Be 'ServicePrincipal'
-        $lab5[0].scope | Should -Match 'Microsoft.Insights/components'
-        $lab5[0].name | Should -Match "guid.*lab5.*monitoringReaderRoleId"
+        $reader.Count | Should -Be 1
+        $reader[0].copy.count | Should -Be "[length(variables('labProjects'))]"
+        $reader[0].condition | Should -Be "[variables('labProjects')[copyIndex()].enabled]"
+        $reader[0].properties.principalId | Should -Match "accounts/projects'.*labProjects'\)\[copyIndex\(\)\].*identity.principalId"
+        $reader[0].properties.principalType | Should -Be 'ServicePrincipal'
+        $reader[0].scope | Should -Match 'Microsoft.Insights/components'
     }
 
     It 'grants participants the agreed Search and Storage data-plane roles' {
@@ -1574,7 +1589,7 @@ $global:Lab4ProvisionInputs += $Outputs
             $grant[0].Principal | Should -Match 'participantObjectIds'
             $grant[0].Scope | Should -Match $expected.Scope
         }
-        $grants.Count | Should -Be 5
+        $grants.Count | Should -Be 4
     }
 
     It 'grants the authenticated provisioner the scoped access needed to load and verify the baseline' {
@@ -1611,6 +1626,8 @@ $global:Lab4ProvisionInputs += $Outputs
             @{ Role = '43d0d8ad-25c7-4714-9337-8ba259a9fe05'; Principal = 'accounts/projects'; Scope = 'Microsoft.Insights/components' }
             # File Search creates backing blobs through the project identity.
             @{ Role = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'; Principal = 'accounts/projects'; Scope = 'Microsoft.Storage/storageAccounts' }
+            # Every lab project calls the shared account model deployments.
+            @{ Role = '53ca6127-db72-4b80-b1b0-d745d6d5456d'; Principal = 'accounts/projects'; Scope = 'Microsoft.CognitiveServices/accounts' }
         )
         foreach ($binding in $expected) {
             @($grants | Where-Object { $_.Role -match $binding.Role -and $_.Principal -match $binding.Principal -and
@@ -1633,47 +1650,40 @@ $global:Lab4ProvisionInputs += $Outputs
         $search[0].properties.Keys | Should -Not -Contain 'credentials'
     }
 
-    It 'deploys the declared GA chat and embedding models with explicit versions and capacity' {
-        $compiled = Join-Path $TestDrive 'models.json'
-        & az bicep build --file (Join-Path $PSScriptRoot '..\..\labautomation\foundry-core.bicep') --outfile $compiled --only-show-errors
-        $LASTEXITCODE | Should -Be 0
-        $arm = Get-Content $compiled -Raw | ConvertFrom-Json -AsHashtable
-        $models = @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/deployments')
-        $models.Count | Should -Be 5
-        $chat = $models | Where-Object { $_.properties.model.name -eq 'gpt-5.4-mini' }
-        $chat.properties.model.version | Should -Be '2026-03-17'
-        $chat.sku.name | Should -Be 'GlobalStandard'
-        $chat.sku.capacity | Should -Be 10
-        $embedding = $models | Where-Object { $_.properties.model.name -eq 'text-embedding-3-small' }
-        $embedding.properties.model.version | Should -Be '1'
-        $embedding.sku.name | Should -Be 'GlobalStandard'
-        $embedding.sku.capacity | Should -Be 10
-        $nano = $models | Where-Object { $_.name -match 'secondaryAccountName' }
-        $nano.properties.model.version | Should -Be '2026-03-17'
-        $nano.name | Should -Match 'secondaryAccountName'
-        $nano.sku.name | Should -Be 'GlobalStandard'
-        $nano.sku.capacity | Should -Be 10
-        $arm.outputs.SecondaryChatDeploymentName.value | Should -Be 'bootcamp-chat-nano'
-        $judge = $models | Where-Object { $_.name -match "'bootcamp-judge'" }
-        $judge.properties.model.name | Should -Be 'gpt-5.4-nano'
-        $judge.properties.model.version | Should -Be '2026-03-17'
-        $judge.sku.capacity | Should -Be 10
-        $arm.outputs.JudgeDeploymentName.value | Should -Be 'bootcamp-judge'
-        $copilot = $models | Where-Object { $_.properties.model.name -eq 'gpt-6.1-terra' }
-        $copilot.condition | Should -Be "[parameters('enableLab5')]"
-        $copilot.name | Should -Match "'bootcamp-chat-test'"
-        $copilot.properties.model.version | Should -Be '2026-10-26'
-        $copilot.sku.name | Should -Be 'GlobalStandard'
-        $copilot.sku.capacity | Should -Be 10
-        $arm.outputs.Lab5CopilotChatDeploymentName.value | Should -Be "[if(parameters('enableLab5'), 'bootcamp-chat-test', '')]"
-        foreach ($model in $models) {
-            $model.properties.model.format | Should -Be 'OpenAI'
-            $model.properties.versionUpgradeOption | Should -Be 'NoAutoUpgrade'
+    It 'deploys the declared GA chat and embedding models from lab-config.json' {
+        $config = Get-Content (Join-Path $PSScriptRoot '..\..\labautomation\lab-config.json') -Raw | ConvertFrom-Json
+        $expected = @{
+            chat = @{ Name = 'bootcamp-chat'; Model = 'gpt-5.4-mini'; Version = '2026-03-17' }
+            embedding = @{ Name = 'bootcamp-embedding'; Model = 'text-embedding-3-small'; Version = '1' }
+            judge = @{ Name = 'bootcamp-judge'; Model = 'gpt-5.4-nano'; Version = '2026-03-17' }
+            lab5CopilotChat = @{ Name = 'bootcamp-chat-test'; Model = 'gpt-6.1-terra'; Version = '2026-10-26' }
         }
-        $arm.outputs.ChatDeploymentName.value | Should -Be 'bootcamp-chat'
-        $arm.outputs.EmbeddingDeploymentName.value | Should -Be 'bootcamp-embedding'
+        $config.modelDeployments.PSObject.Properties.Name | Sort-Object | Should -Be ($expected.Keys | Sort-Object)
+        foreach ($key in $expected.Keys) {
+            $config.modelDeployments.$key.name | Should -Be $expected[$key].Name
+            $config.modelDeployments.$key.model | Should -Be $expected[$key].Model
+            $config.modelDeployments.$key.version | Should -Be $expected[$key].Version
+        }
+        $arm = (Get-CompiledCore -IncludeLab5).Arm
+        $arm.variables.models | Should -Match 'modelDeployments'
+        $models = @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/deployments')
+        $models.Count | Should -Be 4
+        foreach ($key in $expected.Keys) {
+            $model = @($models | Where-Object { $_.name -match "models'\)\.$key\.name" })
+            $model.Count | Should -Be 1 -Because $key
+            $model[0].properties.model.name | Should -Be "[variables('models').$key.model]"
+            $model[0].properties.model.version | Should -Be "[variables('models').$key.version]"
+            $model[0].sku.name | Should -Be "[variables('models').$key.sku]"
+            $model[0].sku.capacity | Should -Be "[variables('models').$key.capacity]"
+            $model[0].properties.model.format | Should -Be 'OpenAI'
+            $model[0].properties.versionUpgradeOption | Should -Be 'NoAutoUpgrade'
+        }
+        ($models | Where-Object { $_.name -match 'lab5CopilotChat' }).condition | Should -Be "[parameters('enableLab5')]"
+        $arm.outputs.ChatDeploymentName.value | Should -Be "[variables('models').chat.name]"
+        $arm.outputs.EmbeddingDeploymentName.value | Should -Be "[variables('models').embedding.name]"
+        $arm.outputs.JudgeDeploymentName.value | Should -Be "[variables('models').judge.name]"
+        $arm.outputs.Lab5CopilotChatDeploymentName.value | Should -Be "[if(parameters('enableLab5'), variables('models').lab5CopilotChat.name, '')]"
     }
-
     It 'assigns tested model governance at resource-group scope before provisioning either Foundry account' {
         $arm = (Get-CompiledCore).Arm
         $policies = @($arm.resources | Where-Object type -eq 'Microsoft.Authorization/policyAssignments')
@@ -1700,18 +1710,12 @@ $global:Lab4ProvisionInputs += $Outputs
     It 'serializes Foundry project and model updates on the shared account' {
         $arm = (Get-CompiledCore -IncludeLab5).Arm
         $models = @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/deployments')
-        $chat = $models | Where-Object { $_.properties.model.name -eq 'gpt-5.4-mini' }
-        $embedding = $models | Where-Object { $_.properties.model.name -eq 'text-embedding-3-small' }
-        $chat.dependsOn | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/projects', variables('accountName'), variables('projectName'))]"
-        $embedding.dependsOn | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/deployments', variables('accountName'), 'bootcamp-chat')]"
-        $nano = $models | Where-Object { $_.name -match 'secondaryAccountName' }
-        $nano.dependsOn | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/projects', variables('secondaryAccountName'), variables('projectName'))]"
-        $judge = $models | Where-Object { $_.name -match "'bootcamp-judge'" }
-        $judge.dependsOn | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/deployments', variables('accountName'), 'bootcamp-embedding')]"
-        $copilot = $models | Where-Object { $_.properties.model.name -eq 'gpt-6.1-terra' }
-        $copilot.dependsOn | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/deployments', variables('accountName'), 'bootcamp-judge')]"
+        function Get-Model($Key) { $models | Where-Object { $_.name -match "models'\)\.$Key\.name" } }
+        (Get-Model chat).dependsOn | Should -Contain 'projects'
+        (Get-Model embedding).dependsOn | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/deployments', variables('accountName'), variables('models').chat.name)]"
+        (Get-Model judge).dependsOn | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/deployments', variables('accountName'), variables('models').embedding.name)]"
+        (Get-Model lab5CopilotChat).dependsOn | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/deployments', variables('accountName'), variables('models').judge.name)]"
     }
-
     It 'hosts one scale-to-zero HTTPS MCP service and exposes it only in the primary Foundry Tools' {
         $arm = (Get-CompiledCore).Arm
         $apps = @($arm.resources | Where-Object type -eq 'Microsoft.App/containerApps')
@@ -1734,7 +1738,6 @@ $global:Lab4ProvisionInputs += $Outputs
         })
         $connection.Count | Should -Be 1
         $connection[0].name | Should -Match "variables\('accountName'\)"
-        $connection[0].name | Should -Not -Match 'secondaryAccountName'
         $connection[0].properties.authType | Should -Be 'None'
         $connection[0].properties.metadata.type | Should -Be 'generic_mcp'
         $connection[0].properties.target | Should -Match 'https://\{0\}/mcp'

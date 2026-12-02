@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory = $true)][string]$ResourceGroupName
 )
 
-# Prepares the Lab 4 baseline: hosted agent version 1 in the lab4-dev and lab4-test projects.
+# Prepares the Lab 4 baseline: hosted agent version 1 in the lab4-dev and lab4-prod projects.
 # Participants deploy, activate and roll back later versions themselves; existing agents are never redeployed.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -136,7 +136,7 @@ if (-not $context -or $context.Subscription.Id -ne $SubscriptionId) {
 }
 $scope = "/subscriptions/$SubscriptionId/resourceGroups/$ResourceGroupName/"
 $values = [ordered]@{}
-foreach ($name in 'dev', 'test') {
+foreach ($name in 'dev', 'prod') {
     $prefix = "Lab4$((Get-Culture).TextInfo.ToTitleCase($name))"
     $environment = @{
         Name = $name
