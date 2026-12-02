@@ -95,6 +95,10 @@ project's **Data** (or **Datasets**) area, open the already uploaded
 and preview the eight rows. If this named dataset already exists, do not upload
 another copy. Do not change the answer key.
 
+In freshly provisioned environments, its backing blob is
+`lab3-evaluation/evals/lab03-support-golden-jsonl-v2.jsonl` in the participant
+Storage account. Use the registered dataset name/version above, not a new upload.
+
 The JSONL file is an unchanged, separately named copy of `support-golden-v2.jsonl`.
 Its format-specific name avoids collisions with older CSV dataset versions.
 If your environment still lists `support-golden-v2`, upload

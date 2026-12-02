@@ -209,7 +209,8 @@ if ($env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING -ceq 'true' -and $resources.Cou
 $requiredOutputs = @(
     'Lab1ProjectEndpoint', 'Lab2ProjectEndpoint', 'Lab3ProjectEndpoint', 'Lab3ProjectResourceId',
     'Lab6ProjectEndpoint', 'Lab6ProjectResourceId', 'ChatDeploymentName', 'EmbeddingDeploymentName',
-    'SearchEndpoint', 'StorageAccountName', 'StorageBaselineContainerName', 'McpServerUrl', 'McpConnectionName',
+    'SearchEndpoint', 'StorageAccountName', 'StorageBaselineContainerName',
+    'StorageArticlesContainerName', 'StorageEvalsContainerName', 'McpServerUrl', 'McpConnectionName',
     'JudgeDeploymentName'
 )
 if ($enableLab5) {
@@ -242,14 +243,14 @@ if ([string]::IsNullOrWhiteSpace($baselineIndexName)) {
 
 & (Join-Path $PSScriptRoot 'provision-articles.ps1') `
     -StorageAccountName $coreDeployment.Outputs.StorageAccountName `
-    -ContainerName $coreDeployment.Outputs.StorageBaselineContainerName
+    -ContainerName $coreDeployment.Outputs.StorageArticlesContainerName
 
 $evals = & (Join-Path $PSScriptRoot 'provision-evals.ps1') `
     -ProjectEndpoint $coreDeployment.Outputs.Lab3ProjectEndpoint `
     -ProjectResourceId $coreDeployment.Outputs.Lab3ProjectResourceId `
     -ChatDeploymentName $coreDeployment.Outputs.ChatDeploymentName `
     -StorageAccountName $coreDeployment.Outputs.StorageAccountName `
-    -ContainerName $coreDeployment.Outputs.StorageBaselineContainerName
+    -ContainerName $coreDeployment.Outputs.StorageEvalsContainerName
 if ($evals -isnot [hashtable]) { throw 'Evaluation provisioning did not return its prepared assets. No credentials were published.' }
 foreach ($key in @('EvalsDatasetName', 'EvalsDatasetVersion', 'EvalsVectorStoreId', 'EvalsToolboxName',
     'EvalsToolboxVersion', 'EvalsAgentName', 'EvalsAgentVersion')) {

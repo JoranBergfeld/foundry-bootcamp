@@ -372,7 +372,9 @@ no-auth service; no header or token is needed.
 |---|---|
 | AI Search | `srch-<uniqueString>`, Serverless for new environments (no replicas/partitions), existing Basic retained at 1 replica/partition; semantic ranker free tier, system-assigned identity, `disableLocalAuth` (Entra only) |
 | Storage | `st<uniqueString>`, StorageV2 Standard_LRS, public network access, `SecurityControl=Ignore`, shared key and public blob access disabled, OAuth default, TLS 1.2 |
-| Baseline container | `baseline` (private); contains the shared ticket dataset |
+| Shared baseline container | `shared-baseline` (private); shared ticket dataset available to all six labs |
+| Shared articles container | `shared-articles` (private); support articles, not owned exclusively by one lab |
+| Lab 3 evaluation container | `lab3-evaluation` (private); Lab 03 golden evaluation dataset |
 | Log Analytics | `log-<uniqueString>`, PerGB2018, 30-day retention, local auth disabled |
 | Application Insights | `appi-<uniqueString>`, workspace-based, local auth disabled |
 | Project connections | Tracing (AppInsights) on every project: `<lab>-tracing` on `lab1`, `lab2`, `lab3`, `lab6`; `lab4-<env>-telemetry`; `lab5-telemetry`. `lab1-search` and `lab2-search` (CognitiveSearch); `bootcamp-evals-storage` on `lab3`; `bootcamp-date-time` on `lab1`. Tracing and Search use `ProjectManagedIdentity`; none stores credentials. Connection names are unique per account, not per project, so each carries its lab name |
@@ -412,7 +414,7 @@ idempotent):
 | Every lab project MI | Azure AI User | Foundry account | Hosted and prompt agents call the shared deployments |
 | Every lab project MI | Monitoring Metrics Publisher, Monitoring Reader | Application Insights | Keyless trace ingestion and trace reading (`azd ai agent monitor`) |
 | `lab1`, `lab2`, `lab5` project MIs | Search Service Contributor, Search Index Data Contributor | Search | `<lab>-search` and lab5 knowledge connections |
-| Search MI | Storage Blob Data Reader | Storage | Indexer reads `baseline` (#17) |
+| Search MI | Storage Blob Data Reader | Storage | Indexer reads `shared-baseline` (#17) |
 | Provisioner | Storage Blob Data Contributor | Storage | Upload and verify the baseline |
 | Provisioner | Search Service Contributor, Search Index Data Reader | Search | Create the indexer and verify queries |
 | Provisioner | Foundry User | Foundry account | Upload evaluation files and create dataset, toolbox and prompt-agent versions |
@@ -442,7 +444,7 @@ Invoke-Pester .\tests\provisioning\Deploy-Lab.Tests.ps1
 
 | Asset | Prepared content |
 |---|---|
-| Dataset `lab03-support-golden-jsonl-v2`, version `1` | Eight validated rows copied byte-for-byte from `labs/03-evaluate/dataset/lab03-support-golden-jsonl-v2.jsonl` to private `baseline/evals/lab03-support-golden-jsonl-v2.jsonl`, registered as `uri_file`; legacy `support-golden-v2` CSV assets are left unchanged |
+| Dataset `lab03-support-golden-jsonl-v2`, version `1` | Eight validated rows copied byte-for-byte from `labs/03-evaluate/dataset/lab03-support-golden-jsonl-v2.jsonl` to private `lab3-evaluation/evals/lab03-support-golden-jsonl-v2.jsonl`, registered as `uri_file`; legacy `support-golden-v2` CSV assets are left unchanged |
 | Storage connection `bootcamp-evals-storage` | `AzureStorageAccount`, `AAD` (Microsoft Entra ID), no keys or SAS; the project identity can read the dataset. Foundry datasets reject `ProjectManagedIdentity` storage connections |
 | Vector store `bootcamp-support-knowledge-v2` | Exactly the three files in `labs/03-evaluate/knowledge`; the answer-key dataset is never indexed |
 | Toolbox `bootcamp-support-evals` | File Search pinned to that vector store |
@@ -535,7 +537,7 @@ policies will permit access. Verify the effective network setting and the
 runner's and Search indexer's access in the event subscription.
 
 When honored, the public endpoint accepts traffic from all networks, but
-anonymous blobs and shared keys remain disabled. The baseline container is
+anonymous blobs and shared keys remain disabled. All content containers are
 private, and uploads and Search indexing use Entra identities. On reruns the
 hook retains other Storage tags from its pre-deployment inventory and replaces
 any existing `SecurityControl` value. Direct template deployments must supply
@@ -547,6 +549,15 @@ exemptions. Incremental deployments do not remove exemptions created by an
 earlier version; an authorized organizer must review those separately.
 
 ## Shared baseline dataset
+
+For fresh provisioning, content containers identify either shared material
+(`shared-baseline`, `shared-articles`) or its owning lab (`lab3-evaluation` and
+the existing `lab5-*` containers). Internal prefixes, source archives, Search
+index names and registered dataset names/versions are unchanged.
+Existing environments are not automatically migrated: this change does not
+move or delete old `baseline` blobs or rewrite existing Search/dataset assets.
+Use a freshly provisioned participant environment for this layout; incompatible
+existing asset references still fail closed rather than falling back to `baseline`.
 
 The repository includes the unchanged version-1 ZIP of
 [Synthetic IT Support Tickets](https://www.kaggle.com/datasets/ahsanneural/synthetic-it-support-tickets)
@@ -562,13 +573,13 @@ The source contains 100,000 unique ticket IDs and 20 columns. Provisioning
 adapts the CSV into ten 10,000-row UTF-8 shards, repeating the header and
 normalizing line endings to LF; the ticket values are otherwise unchanged.
 The shards stay below the [Search Basic blob-indexer limit](https://learn.microsoft.com/en-us/azure/search/search-limits-quotas-capacity#indexer-limits).
-They are uploaded under `baseline/dataset-v1/`. Reserve that prefix for this
+They are uploaded under `shared-baseline/dataset-v1/`. Reserve that prefix for this
 dataset: unexpected blobs there stop provisioning rather than being indexed or
 deleted. Other container paths are untouched.
 
 The hook also uploads all 17 Markdown articles from the supplied
 `dataset/it-support-articles.zip` to the same Storage account under
-`baseline/it-support-articles/`, preserving the filenames and original bytes.
+`shared-articles/it-support-articles/`, preserving the filenames and original bytes.
 This runs even with `BOOTCAMP_SKIP_LAB5=true`; no manual upload is needed.
 The packaged archive is pinned to SHA-256
 `f5dc308a5a8208c241f6e8c53129f0b21259d927180e59a175b3632ebb3f9707`.
@@ -703,7 +714,7 @@ asset verification, the hook emits twenty-two separate
 | `McpConnectionName` | `bootcamp-date-time`, configured only in the `lab1` project |
 | `SearchEndpoint` | `https://<search>.search.windows.net` |
 | `StorageAccountName` | Participant storage account |
-| `StorageBaselineContainerName` | `baseline` |
+| `StorageBaselineContainerName` | `shared-baseline` |
 | `BaselineIndexName` | `bootcamp-baseline-v1` |
 | `EvalsDatasetName` | `lab03-support-golden-jsonl-v2` |
 | `EvalsDatasetVersion` | `1` |

@@ -43,9 +43,9 @@ function Invoke-FakeAzureDataPlane {
             return [pscustomobject]@{ StatusCode = 403; Content = 'Storage public network access is disabled by policy.'; Headers = @{} }
         }
         $key = $url.AbsolutePath
-        if ($key -eq '/baseline' -and $methodName -eq 'Get' -and $url.Query -match 'comp=list') {
-            $names = @($State.Blobs.Keys | Where-Object { $_ -like '/baseline/dataset-v1/*' } |
-                ForEach-Object { "<Blob><Name>$([Security.SecurityElement]::Escape($_.Substring('/baseline/'.Length)))</Name></Blob>" })
+        if ($key -eq '/shared-baseline' -and $methodName -eq 'Get' -and $url.Query -match 'comp=list') {
+            $names = @($State.Blobs.Keys | Where-Object { $_ -like '/shared-baseline/dataset-v1/*' } |
+                ForEach-Object { "<Blob><Name>$([Security.SecurityElement]::Escape($_.Substring('/shared-baseline/'.Length)))</Name></Blob>" })
             $xml = "$([char]0xFEFF)<?xml version=`"1.0`" encoding=`"utf-8`"?><EnumerationResults><Blobs>$($names -join '')</Blobs><NextMarker /></EnumerationResults>"
             return [pscustomobject]@{ StatusCode = 200; Content = $xml; Headers = @{} }
         }
@@ -69,7 +69,7 @@ function Invoke-FakeAzureDataPlane {
             if ($State.Blobs.ContainsKey($key)) {
                 return [pscustomobject]@{ StatusCode = 412; Content = ''; Headers = @{} }
             }
-            if ($key -like '/baseline/evals/*' -or $key -like '/baseline/it-support-articles/*') {
+            if ($key -like '/lab3-evaluation/evals/*' -or $key -like '/shared-articles/it-support-articles/*') {
                 $State.Blobs[$key] = @{
                     Length = $Body.Length; Hash = $Headers['x-ms-meta-sha256']; Md5 = $Headers['Content-MD5']
                     Rows = 0; Sample = $null; Content = [Text.Encoding]::UTF8.GetString($Body)
@@ -264,7 +264,7 @@ function Invoke-FakeAzureDataPlane {
             return [pscustomobject]@{ StatusCode = 200; Content = [string]$State.IndexedRows; Headers = @{} }
         }
         if ($action -eq 'docs/search.post.search' -and $methodName -eq 'Post') {
-            $sample = $State.Blobs['/baseline/dataset-v1/part-000.csv'].Sample
+            $sample = $State.Blobs['/shared-baseline/dataset-v1/part-000.csv'].Sample
             $result = @{ value = @($sample) }
             return [pscustomobject]@{ StatusCode = 200; Content = ($result | ConvertTo-Json -Depth 20 -Compress); Headers = @{} }
         }

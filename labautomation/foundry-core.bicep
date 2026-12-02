@@ -350,8 +350,23 @@ resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2024-01-01'
 
 resource baselineContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2024-01-01' = {
   parent: blobService
-  // #17 uploads the shared baseline dataset here; keep the name stable.
-  name: 'baseline'
+  name: 'shared-baseline'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+resource articlesContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2024-01-01' = {
+  parent: blobService
+  name: 'shared-articles'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+resource evalsContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2024-01-01' = {
+  parent: blobService
+  name: 'lab3-evaluation'
   properties: {
     publicAccess: 'None'
   }
@@ -926,3 +941,5 @@ output McpConnectionName string = mcpConnection.name
 output SearchEndpoint string = 'https://${search.name}.search.windows.net'
 output StorageAccountName string = storage.name
 output StorageBaselineContainerName string = baselineContainer.name
+output StorageArticlesContainerName string = articlesContainer.name
+output StorageEvalsContainerName string = evalsContainer.name
