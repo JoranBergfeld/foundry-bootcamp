@@ -4,7 +4,7 @@
 >
 > Progress: 🟩⬜⬜⬜⬜⬜ — *Achievement unlocked: you showed up. Coffee first.* ☕
 
-Welcome! Today we build, evaluate, deploy, operate and govern one AI agent: an **IT support agent**. This session starts it from scratch.
+Welcome! Today follows one theme, **IT support agents**, through the whole lifecycle: build, ground, evaluate, deploy, operate and govern. Each session is independent and starts from a ready-made environment, so falling behind never blocks the next one. This session builds your first agent from scratch.
 
 ## 🤔 Why this session?
 
