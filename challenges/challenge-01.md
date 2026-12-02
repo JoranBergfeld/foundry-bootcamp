@@ -4,7 +4,7 @@
 >
 > Progress: 🟩⬜⬜⬜⬜⬜ — *Achievement unlocked: you showed up. Coffee first.* ☕
 
-Welcome! Today follows one theme, **IT support agents**, through the whole lifecycle: build, ground, evaluate, deploy, operate and govern. Each session is independent and starts from a ready-made environment, so falling behind never blocks the next one. This session builds your first agent from scratch.
+Welcome! Every session today shares one theme: **IT support agents**. Each session has its own Foundry project and stands alone. The shared theme means you don't have to learn a new scenario every hour. This session builds your first agent from scratch.
 
 ## 🤔 Why this session?
 
