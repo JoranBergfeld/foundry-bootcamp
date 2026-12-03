@@ -204,7 +204,7 @@ preview the request plan:
 ```powershell
 azd extension install microsoft.foundry
 azd auth login --tenant-id "<participant-tenant-id>" --use-device-code
-./generate-traffic.ps1
+./generate-traffic.ps1 -DryRun
 ```
 
 The dry run sends no requests. Run the workload once in follow-along step 1.
