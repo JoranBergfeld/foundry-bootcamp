@@ -1829,8 +1829,11 @@ $global:Lab4ProvisionInputs += $Outputs
         $arm.outputs.JudgeDeploymentName.value | Should -Be "[variables('models').judge.name]"
         $arm.outputs.Lab5CopilotChatDeploymentName.value | Should -Be "[if(parameters('enableLab5'), variables('models').lab5CopilotChat.name, '')]"
     }
-    It 'assigns tested model governance at resource-group scope before provisioning either Foundry account' {
-        $arm = (Get-CompiledCore).Arm
+    It 'assigns tested model governance after all models with lab5=<IncludeLab5>' -ForEach @(
+        @{ IncludeLab5 = $false }
+        @{ IncludeLab5 = $true }
+    ) {
+        $arm = (Get-CompiledCore -IncludeLab5:$IncludeLab5).Arm
         $policies = @($arm.resources | Where-Object type -eq 'Microsoft.Authorization/policyAssignments')
         $policies.Count | Should -Be 2
         $eligibility = $policies | Where-Object name -eq 'foundry-model-eligibility'
@@ -1846,8 +1849,10 @@ $global:Lab4ProvisionInputs += $Outputs
         foreach ($policy in $policies) {
             $policy.ContainsKey('scope') | Should -BeFalse -Because 'top-level assignments must use the deployment resource group'
             $policy.properties.enforcementMode | Should -Be 'Default'
+            $policy['dependsOn'] | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/deployments', variables('accountName'), variables('models').judge.name)]"
+            $policy['dependsOn'] | Should -Contain "[resourceId('Microsoft.CognitiveServices/accounts/deployments', variables('accountName'), variables('models').lab5CopilotChat.name)]"
             foreach ($account in @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts')) {
-                $account.dependsOn | Should -Contain "[resourceId('Microsoft.Authorization/policyAssignments', '$($policy.name)')]"
+                $account['dependsOn'] | Should -Not -Contain "[resourceId('Microsoft.Authorization/policyAssignments', '$($policy.name)')]"
             }
         }
     }

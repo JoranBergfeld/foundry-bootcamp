@@ -123,6 +123,10 @@ resource modelEligibilityPolicy 'Microsoft.Authorization/policyAssignments@2024-
       }
     }
   }
+  dependsOn: [
+    judge
+    lab5CopilotChat
+  ]
 }
 
 resource approvedModelsPolicy 'Microsoft.Authorization/policyAssignments@2024-04-01' = {
@@ -146,6 +150,10 @@ resource approvedModelsPolicy 'Microsoft.Authorization/policyAssignments@2024-04
       }
     }
   }
+  dependsOn: [
+    judge
+    lab5CopilotChat
+  ]
 }
 
 resource account 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
@@ -164,10 +172,6 @@ resource account 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
     disableLocalAuth: true
     publicNetworkAccess: 'Enabled'
   }
-  dependsOn: [
-    modelEligibilityPolicy
-    approvedModelsPolicy
-  ]
 }
 
 // Projects are created one at a time because the provider rejects concurrent updates on the parent account.
