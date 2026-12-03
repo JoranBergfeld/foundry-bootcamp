@@ -286,7 +286,7 @@ resource participantAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' 
   }
 }]
 
-// Project-managed connections use these identities; hosted-agent instance telemetry is granted after deployment.
+// Hosted agents and tools run as the project identity and call the account's model deployments.
 resource projectFoundryAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for (lab, i) in labProjects: if (lab.enabled) {
   name: guid(account.id, projects[i].id, azureAiUserRoleId)
   scope: account

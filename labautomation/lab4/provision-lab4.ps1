@@ -24,18 +24,12 @@ function Invoke-Lab4Cli([string]$Command, [string[]]$Arguments) {
     } finally { Remove-Item -LiteralPath $errorPath }
 }
 
-function Invoke-Lab4Request([string]$Uri, [string]$Method = 'GET', [hashtable]$Body) {
+function Invoke-Lab4Request([string]$Uri) {
     $target = [uri]$Uri
     if ($target.Scheme -ne 'https' -or $target.Host -notmatch '\.services\.ai\.azure\.com$') {
-        throw 'Lab4 only accesses HTTPS Foundry project endpoints.'
+        throw 'Lab4 only reads HTTPS Foundry project endpoints.'
     }
-    $request = @{ Uri = $Uri; Method = $Method; ResourceUrl = 'https://ai.azure.com/' }
-    if ($Method -eq 'GET') { $request.AcceptStatus = @(404) }
-    if ($null -ne $Body) {
-        $request.Body = [Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Depth 30 -Compress))
-        $request.ContentType = 'application/json'
-    }
-    $response = Invoke-ProvisioningRequest @request
+    $response = Invoke-ProvisioningRequest -Uri $Uri -Method GET -ResourceUrl 'https://ai.azure.com/' -AcceptStatus @(404)
     if ($response.StatusCode -eq 404 -or -not $response.Content) { return $null }
     $text = if ($response.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($response.Content) }
         else { [string]$response.Content }
@@ -72,70 +66,6 @@ function Wait-Lab4Version([string]$Endpoint, [string]$AgentName, [string]$Versio
         if ((Get-Date) -ge $deadline) { throw "Hosted agent '$AgentName' version $Version did not become active." }
         Start-Sleep -Seconds 15
     } while ($true)
-}
-
-function Initialize-Lab4Agent([hashtable]$Environment, [string]$BaselineVersion) {
-    $uri = "$($Environment.Endpoint)/agents/$($Environment.AgentName)?api-version=v1"
-    $agent = Invoke-Lab4Request $uri
-    if (-not $agent) { throw "Lab4 agent '$($Environment.AgentName)' could not be read after deployment." }
-    $endpoint = if ($agent.ContainsKey('agent_endpoint') -and $agent.agent_endpoint) { $agent.agent_endpoint } else { @{} }
-    $rules = @()
-    if ($endpoint.ContainsKey('version_selector') -and $endpoint.version_selector) {
-        $rules = @($endpoint.version_selector.version_selection_rules)
-    }
-    # Preserve every existing explicit pin/split, including a participant's candidate.
-    if ($rules.Count -eq 0 -or ($rules.Count -eq 1 -and $rules[0].agent_version -eq '@latest' -and
-        $rules[0].traffic_percentage -eq 100)) {
-        $endpoint.version_selector = @{
-            version_selection_rules = @(@{
-                type = 'FixedRatio'; agent_version = $BaselineVersion; traffic_percentage = 100
-            })
-        }
-        $null = Invoke-Lab4Request $uri -Method PATCH -Body @{ agent_endpoint = $endpoint }
-        $verified = Invoke-Lab4Request $uri
-        $savedRules = @($verified.agent_endpoint.version_selector.version_selection_rules)
-        if ($savedRules.Count -ne 1 -or $savedRules[0].agent_version -ne $BaselineVersion -or
-            $savedRules[0].traffic_percentage -ne 100) {
-            throw "Lab4 could not verify the baseline traffic pin for '$($Environment.AgentName)'."
-        }
-        Write-Host "Lab4 $($Environment.Name): endpoint pinned to baseline version $BaselineVersion at 100%."
-    } else {
-        Write-Host "Lab4 $($Environment.Name): existing traffic selector preserved."
-    }
-
-    $principalId = if ($agent.ContainsKey('instance_identity') -and $agent.instance_identity) {
-        [string]$agent.instance_identity.principal_id
-    } else { '' }
-    $parsedId = [guid]::Empty
-    if (-not [guid]::TryParse($principalId, [ref]$parsedId) -or $parsedId -eq [guid]::Empty) {
-        throw "Lab4 '$($Environment.AgentName)' has no valid instance identity. Rerun provisioning after the agent becomes ready."
-    }
-    $connectionId = "$($Environment.ResourceId)/connections/lab4-$($Environment.Name)-telemetry"
-    $connection = Get-AzResource -ResourceId $connectionId -ApiVersion '2025-09-01' -ExpandProperties -ErrorAction Stop
-    $insightsId = [string]$connection.Properties.target
-    $insightsPrefix = "/subscriptions/$SubscriptionId/resourceGroups/$ResourceGroupName/providers/Microsoft.Insights/components/"
-    if (-not $insightsId.StartsWith($insightsPrefix, [StringComparison]::OrdinalIgnoreCase) -or
-        $insightsId.Substring($insightsPrefix.Length) -notmatch '^[^/]+$') {
-        throw "Lab4 telemetry connection must target Application Insights in the participant resource group."
-    }
-    $roleId = '3913510d-42f4-4e42-8a64-420c390055eb'
-    $existing = @(Get-AzRoleAssignment -ObjectId $principalId -Scope $insightsId -ErrorAction Stop | Where-Object {
-        $_.Scope -ieq $insightsId -and ($_.RoleDefinitionId -split '/')[-1] -eq $roleId
-    })
-    if (-not $existing.Count) {
-        $hash = [Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("$insightsId|$principalId|$roleId".ToLowerInvariant()))
-        $assignmentName = [guid]::new([byte[]]$hash[0..15])
-        $body = @{ properties = @{
-            roleDefinitionId = "/subscriptions/$SubscriptionId/providers/Microsoft.Authorization/roleDefinitions/$roleId"
-            principalId = $principalId
-            principalType = 'ServicePrincipal'
-        } } | ConvertTo-Json -Depth 5 -Compress
-        $null = Invoke-ProvisioningRequest `
-            -Uri "https://management.azure.com$insightsId/providers/Microsoft.Authorization/roleAssignments/$assignmentName`?api-version=2022-04-01" `
-            -Method PUT -ResourceUrl 'https://management.azure.com/' -ContentType 'application/json' `
-            -Body ([Text.Encoding]::UTF8.GetBytes($body))
-    }
-    Write-Host "Lab4 $($Environment.Name): agent instance can publish telemetry to the shared Application Insights component."
 }
 
 function Deploy-Lab4Baseline([hashtable]$Environment) {
@@ -223,6 +153,5 @@ foreach ($name in 'dev', 'prod') {
     $values["${prefix}ProjectResourceId"] = $environment.ResourceId
     $values["${prefix}AgentName"] = $environment.AgentName
     $values["${prefix}BaselineVersion"] = Deploy-Lab4Baseline $environment
-    Initialize-Lab4Agent $environment $values["${prefix}BaselineVersion"]
 }
 return @{} + $values

@@ -31,7 +31,8 @@ in-depth quality evaluation (Lab 3) are out of scope.
   the agent image is built remotely.
 - A browser and network access to Azure and Foundry.
 - Foundry User on the Foundry account and Owner on your resource group.
-  Provisioning supplies both. Participants add no connections or role grants.
+  Provisioning supplies both. You use Owner in Step 6 to grant the agent's
+  instance identity permission to publish telemetry; add no new connections.
 - Run all commands from the extracted Student ZIP's `labs/04-deploy`
   directory, which contains `azure.yaml` and `lab.ps1`.
 - **Costs:** every deploy runs a remote build; invocations consume tokens
@@ -46,14 +47,15 @@ has been exercised in the event environment; CLI and portal labels can change.
 |---|---|
 | Projects `lab4-dev` and `lab4-prod`, sharing the account chat deployment | Local azd environments `deploy-it-dev` and `deploy-it-prod` |
 | Hosted agents `demo-agent-dev` and `demo-agent-prod`, with `baseline-release` deployed | Candidate versions reporting `candidate-release` |
-| Initial traffic pinned to the baseline version at 100%, not `@latest` | Candidate testing, activation, rollback, and prod deployment |
+| Initial traffic follows `@latest` (the newest deployed version) | **Pin the baseline at 100% in dev and prod before deploying**, then test, activate, and roll back candidates |
 | Shared Application Insights `appi-<suffix>` and Log Analytics `log-<suffix>` in your resource group | Console logs and Foundry traces |
 | Project connections `lab4-dev-telemetry` / `lab4-prod-telemetry` (AppInsights, Project Managed Identity) | No new telemetry connection |
-| Project telemetry roles and Monitoring Metrics Publisher for each **agent instance identity** on the shared Application Insights component | No manual role assignment |
+| Project telemetry roles (not a publishing grant for the agent instance identity) | Grant each **agent instance identity** Monitoring Metrics Publisher on the shared Application Insights component in Step 6 |
 
-Provisioning reruns preserve an existing explicit traffic pin, including a
-participant's candidate. If the environment has been used before, check the
-Active version card rather than assuming it still routes to the baseline.
+Provisioning cannot be changed for this event: pinning traffic and granting
+agent telemetry access are required participant steps. If the environment has
+been used before, check the Active version card rather than assuming it still
+routes to the baseline.
 
 ### Set up your environment
 
@@ -112,11 +114,24 @@ is expected. Always switch with the helper's `-Environment` option, not only
 
 Preflight checks tools, tenant-specific sign-in, saved deployment metadata,
 agent readiness, and traffic routing. It prints the latest **locally recorded
-deployment** separately from the version(s) receiving traffic. In Foundry,
-open `lab4-dev` > your agent > **Details > Active version**. A new environment
-should show **Version 1** (or your dashboard baseline), not **Latest (Version N)**.
-If Preflight warns about `@latest`, **stop before deploying**: use that card's
-**Edit** to pin the dashboard baseline at 100%, or ask the organizer.
+deployment** separately from the version(s) receiving traffic. On a fresh
+environment it warns about `@latest` but still passes. **A passing Preflight
+does not mean traffic is pinned.**
+
+**Required before continuing:** in Foundry, open `lab4-dev` > your agent >
+**Details > Active version > Edit**, select **Version 1** (or the dashboard
+`Lab4DevBaselineVersion`) at 100%, and save. Choose the numbered version, **not
+Latest**. The top version dropdown only changes the viewed version.
+
+Rerun:
+
+```powershell
+./lab.ps1 -Action Preflight -Environment dev
+```
+
+Continue only when it shows **`Receiving traffic: version 1, 100%.`** (or your
+dashboard baseline) without an `@latest` warning. Ask the organizer if you
+cannot set the pin.
 
 ### 2. Record the baseline
 
@@ -207,6 +222,22 @@ Use the second project to practice the same controls independently:
 ```powershell
 ./lab.ps1 -Action Configure -Environment prod
 ./lab.ps1 -Action Preflight -Environment prod
+```
+
+**Required before deploying:** in Foundry, open `lab4-prod` > your agent >
+**Details > Active version > Edit**, select **Version 1** (or
+`Lab4ProdBaselineVersion`) at 100%, and save. Select the numbered version,
+**not Latest**. Prod starts on `@latest` independently of dev; otherwise the
+next deploy releases immediately.
+
+```powershell
+./lab.ps1 -Action Preflight -Environment prod
+```
+
+Continue only when it shows **`Receiving traffic: version 1, 100%.`** (or
+prod's dashboard baseline) without an `@latest` warning. Then:
+
+```powershell
 azd ai agent endpoint show
 azd ai agent invoke --protocol responses --new-session --new-conversation "What is your role and release?"
 azd deploy demo-agent --no-prompt
@@ -235,6 +266,31 @@ its own remote build, so this is not promotion of an immutable image artifact.
 Correlate an invocation with logs and traces rather than watching an unrelated
 session:
 
+**First, enable telemetry publishing once per agent.** The project connection
+already exists, but the hosted agent has a separate instance identity that
+needs its own grant. With the intended azd environment selected, run:
+
+```powershell
+$agentId = (azd ai agent show --output json | ConvertFrom-Json).instance_identity.principal_id
+if ($LASTEXITCODE -ne 0 -or -not $agentId) { throw 'Could not resolve the agent instance identity. Rerun Preflight.' }
+$resourceGroup = azd env get-value AZURE_RESOURCE_GROUP
+if ($LASTEXITCODE -ne 0 -or -not $resourceGroup) { throw 'Could not resolve the resource group. Rerun Configure.' }
+$insights = az resource list -g $resourceGroup --resource-type Microsoft.Insights/components --query "[0].id" -o tsv
+if ($LASTEXITCODE -ne 0 -or -not $insights) { throw 'No Application Insights component found. Ask the organizer.' }
+az role assignment create --assignee-object-id $agentId --assignee-principal-type ServicePrincipal `
+    --role "Monitoring Metrics Publisher" --scope $insights
+if ($LASTEXITCODE -ne 0) { throw 'Telemetry role assignment failed. Check participant Owner access with the organizer.' }
+```
+
+This grants publishing only on the shared Application Insights component.
+Allow a few minutes for permission propagation. Repeat for **both agents**:
+run these commands for the currently selected prod environment, then use
+`./lab.ps1 -Action Preflight -Environment dev` and repeat for dev if it has no
+grant yet. This step selects dev afterward; monitor whichever environment you
+selected last. No new grant is needed for later versions of the same agent.
+Without it, monitor logs show `Forbidden ... Monitoring Metrics Publisher`
+and traces do not arrive.
+
 ```powershell
 # Invoke FIRST, then inspect the session that azd just recorded.
 azd ai agent invoke --protocol responses --new-session --new-conversation "What is your role and release?"
@@ -250,9 +306,9 @@ stream to switch automatically.
 In Foundry, open the selected project's agent > **Traces** and locate the
 request/trace ID. Telemetry may take a few minutes to appear. The project's
 **Connections** tab already contains `lab4-<env>-telemetry` using Project
-Managed Identity. The agent's separate instance identity also has permission
-to publish to the shared Application Insights component. Add no connection
-and grant no role yourself. Optionally inspect Azure portal >
+Managed Identity. The grant above lets the agent's separate instance identity
+publish to the same Application Insights component. Add no connection.
+Optionally inspect Azure portal >
 `appi-<suffix>` > **Transaction search** for the same request.
 
 ## Checkpoints
@@ -275,9 +331,10 @@ and grant no role yourself. Optionally inspect Azure portal >
 | `no azure.ai.agent service named 'demo-agent-dev'` (or prod) | Use `azd ai agent show` with no positional name, or service key `demo-agent`, not the hosted agent name. |
 | `agent name could not be resolved from azd environment` / missing `AGENT_DEMO_AGENT_*` | Fill the dashboard baseline version in `.env`, then rerun Configure for the intended environment. Do not deploy just to repair local metadata. |
 | `AzureDeveloperCLICredential` / subscription access / wrong tenant | Repeat the tenant-specific Azure CLI and azd sign-ins in setup, select the participant subscription, and rerun Preflight with the same participant account. Ask the organizer if access still fails. |
-| A deploy immediately changes routed answers; selector is `@latest` | Before deploying, use **Details > Active version > Edit** to pin the baseline at 100%. Ask the organizer to reconcile older provisioning. Deploying alone does not release a version only when routing is pinned. |
+| After a MicroHack reset, `az login` reports `Found multiple accounts with the same username` | The recreated user has the same UPN but a new object ID. Run `az logout --username <upn>` (or `az account clear`) and `azd auth logout`, then repeat both tenant-specific sign-ins and select the participant subscription. |
+| A deploy immediately changes routed answers; selector is `@latest` | Before deploying in **each** environment, use **Details > Active version > Edit** to pin the numbered baseline at 100%. Rerun Preflight until it shows the numbered version receiving traffic. An `@latest` warning does not fail Preflight. |
 | Version invoke `does not identify the protocol` | Add `--protocol responses` to `--version N`, including the organizer-provisioned baseline. |
-| Monitor shows telemetry `Forbidden` / `Monitoring Metrics Publisher`, or traces stay absent | Ask the organizer to rerun updated Lab 4 provisioning: the **agent instance identity**, not only the project, needs the component-scoped publishing grant. Allow time for RBAC/ingestion. Do not grant roles yourself. |
+| Monitor shows telemetry `Forbidden` / `Monitoring Metrics Publisher`, or traces stay absent | Run Step 6's component-scoped role grant for the selected agent's **instance identity**, not the project. Dev and prod each need it once. Allow a few minutes for RBAC/ingestion; ask the organizer if the grant fails. |
 | Monitor says **No logs since...** after a fresh invocation in another terminal | Invoke first, then start monitor in the same folder/environment. Monitor follows the last recorded session, not every new session. |
 | Missing/placeholder `.env` keys | Copy `.env.example` only if `.env` does not exist; fill the named dashboard keys without quotes and save. Rerun Configure. |
 | Predeploy blocks a manifest/environment mismatch | Run Configure and Preflight with explicit `-Environment dev` or `prod`. Bare `azd env select` does not rewrite the manifest. |
@@ -290,7 +347,8 @@ and grant no role yourself. Optionally inspect Azure portal >
 Adapted from
 [ybaccouche/foundry-deploy-it](https://github.com/ybaccouche/foundry-deploy-it)
 at commit `9f1a2f231b1e580f21721307e54c9ee3f3d801d0`. The release loop and
-agent are retained; provisioning supplies baseline agents and pinned routing,
-configuration uses a shared dashboard-named `.env`, and PowerShell replaces
+agent are retained; provisioning supplies baseline agents, and participants
+pin routing and grant agent telemetry access for this event.
+Configuration uses a shared dashboard-named `.env`, and PowerShell replaces
 the Bash helpers. The agent uses the bootcamp chat deployment without Azure
 AI Search grounding and states that it has no enterprise documents.
