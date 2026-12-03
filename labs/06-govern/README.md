@@ -146,6 +146,11 @@ details, or **Models → Connections**:
 Neither holds a key. Every call carries a Microsoft Entra token, and the
 gateway checks who is calling before it forwards anything.
 
+Foundry lists `ai-platform-models` with type **API Management**, its type for
+AI Gateway model connections, and authentication **Project managed
+identity**. `ai-platform-learn` also appears under **Build → Tools** as a
+**Model Context Protocol (MCP)** tool. Use both as they are: don't edit them.
+
 ### 4. Build an agent on the governed model and tool (10 minutes)
 
 1. In `lab6`, select **Build → Agents → + New agent** (or **Create an
@@ -199,7 +204,7 @@ can reach the alias's token limit and return 429. Wait a minute and retry. For
 | Control | What to do | What you see |
 |---|---|---|
 | Allow list | Ask *A developer needs a Microsoft Learn code sample that calls the Responses API from Python.* Compare the trace with the presenter's live `tools/list` output. If live output isn't available, use this recorded example from the [development gateway test](https://github.com/JoranBergfeld/foundry-bootcamp/pull/53): only `learn_microsoft_docs_search` and `learn_microsoft_docs_fetch` were returned. | The trace shows what the agent called, if anything. Live output shows what your gateway offered; the recorded example doesn't verify your gateway. |
-| Alias swap | Set **Model** to `ai-platform-models/platform-chat-mini`, select **Save** and ask the step 4 question again. | A similar answer from the low-cost model. Only the alias changed: no new key, connection or tool. |
+| Alias swap | Set **Model** to `ai-platform-models/platform-chat-mini`, select **Save** and ask the step 4 alias question again. | A similar answer from the low-cost model. Only the alias changed: no new key, connection or tool. |
 | Limits per identity | Read only; don't try to trigger them. | Above an alias's tokens per minute, the gateway returns 429. Above the estimated USD 2 per day on `platform-chat-mini`, it returns 403 `LlmCostQuotaExceeded`. Above 30 Learn calls per minute, it returns 429. |
 
 Why this works:
@@ -319,8 +324,8 @@ The split matches the two parts of the
   retries and tell the organizer.
 - **403 `LlmCostQuotaExceeded`**: your identity used today's estimated budget
   on `platform-chat-mini`. Switch back to `platform-chat`.
-- **The agent answers without calling the tool**: start the question with
-  *Search Microsoft Learn:*, check that the tool is listed under **Tools**, and
+- **The agent answers without calling the tool**: add *Search Microsoft
+  Learn.* to the question, check that the tool is listed under **Tools**, and
   select **Save** again.
 - **"Unknown tool"**: expected for any tool outside the allow list, such as
   Learn's code-sample search.

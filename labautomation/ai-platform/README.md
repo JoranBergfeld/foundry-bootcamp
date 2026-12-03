@@ -30,14 +30,17 @@ can use tens of thousands of tokens: at 10K TPM the first one returned 429, so
 the floor is 100K TPM and each alias allows 50,000 tokens per minute per identity.
 
 **Per participant**, at the end of `../deploy-lab.ps1`, in the participant's
-`lab6` project only (the other lab projects are not connected to the hub):
+`lab6` project only (the other lab projects are not connected to the platform):
 
-| Connection | Auth | Use |
-|---|---|---|
-| `ai-platform-models` | Project managed identity | Gateway aliases as `ai-platform-models/platform-chat` |
-| `ai-platform-learn` | Project managed identity | Governed Learn MCP tool |
+| Connection | Foundry shows | Auth and audience | Use |
+|---|---|---|---|
+| `ai-platform-models` | Type **API Management** (category `ApiManagement`, `apimResourceKind` `AiGateway`) | Project managed identity, `https://azure-api.net/aigateway` | Gateway aliases as `ai-platform-models/platform-chat` and `ai-platform-models/platform-chat-mini` |
+| `ai-platform-learn` | **Model Context Protocol (MCP)** tool (category `RemoteTool`) | Project managed identity, `https://azure-api.net/aigateway` | Governed Learn MCP tool |
 
-The participant's local models and existing connections are untouched.
+`connect-ai-platform.ps1` also grants the project identity AI Gateway Models
+User on each alias and Tools User on each tool server. Participants use both
+connections as they are. The participant's local models and existing
+connections are untouched.
 
 ## For participants: use the central Learn MCP server
 
@@ -50,10 +53,10 @@ identity, and records every call.
 1. **See it.** In the AI Gateway portal (`https://ai.gateway.azure.com`), open
    gateway `AiPlatformGatewayName` > **Tools** > `learn`: the backend URL, allow
    list, policy and endpoint. The **Monitoring** pages show the calls.
-2. **Use it.** In your `lab6` project, create an agent with model
-   `ai-platform-models/platform-chat` and add tool **MCP**, server label `learn`,
-   server URL `AiPlatformLearnMcpEndpoint`, connection `ai-platform-learn`,
-   approval `never`. In code:
+2. **Use it.** In your `lab6` project, create the agent `it-support-helper` on
+   model `ai-platform-models/platform-chat` and add the tool `ai-platform-learn`
+   from the **Configured** tab, as in step 4 of the
+   [lab guide](../../labs/06-govern/README.md). In code, the same tool is:
 
    ```json
    { "type": "mcp", "server_label": "learn", "server_url": "<AiPlatformLearnMcpEndpoint>",
