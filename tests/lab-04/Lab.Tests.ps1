@@ -201,6 +201,29 @@ Lab4ProdBaselineVersion=1
         { & $script:Lab -Action Evals } | Should -Throw '*do not promote*'
     }
 
+    It 'preserves continuation lines and strips prefixes from subsequent messages' {
+        $path = Join-Path $TestDrive 'multiline.tsv'
+        Set-Content $path 'evidence|Did it work?|^Heading\nI cannot confirm without evidence\.\nMore context\nAdditional evidence\.$'
+        $global:lab04Test.Reply = {
+            "Response: resp-1`n[demo-agent-dev] Heading`nI cannot confirm without evidence.`n[demo-agent-dev] More context`nAdditional evidence."
+        }
+        & $script:Lab -Action Evals -EvalPath $path | Should -Contain 'Passed 1 of 1.'
+    }
+
+    It 'excludes the <Footer> footer and all later hints from answers' -ForEach @(
+        @{ Footer = 'Client elapsed: 2s' }
+        @{ Footer = 'Platform latency (warm): response headers 10 ms' }
+        @{ Footer = 'Next:' }
+    ) {
+        $path = Join-Path $TestDrive 'footer.tsv'
+        Set-Content $path 'evidence|Did it work?|evidence'
+        $global:lab04Test.Footer = $Footer
+        $global:lab04Test.Reply = {
+            "[demo-agent-dev] Unable to confirm.`nPlease check manually.`n$($global:lab04Test.Footer)`nNext: inspect evidence`n[demo-agent-dev] evidence"
+        }
+        { & $script:Lab -Action Evals -EvalPath $path } | Should -Throw '*do not promote*'
+    }
+
     It 'decodes native UTF-8 output, normalizes apostrophes and restores encoding' {
         $path = Join-Path $TestDrive 'apostrophe.tsv'
         Set-Content $path "evidence|Did it work?|can't"

@@ -296,9 +296,19 @@ try {
                 if ($result.ExitCode -ne 0) {
                     $failed++; Write-Output "  FAIL [$($case.Id)] invoke failed: $($result.Text) $($result.ErrorText)"
                 } else {
-                    # azd prefixes model output with [agent-name]; IDs and hints are not answers.
-                    $answers = [regex]::Matches($result.Text, '(?m)^\[[a-z0-9-]+\][ \t]+([^\r\n]*)')
-                    $answer = ($answers | ForEach-Object { $_.Groups[1].Value }) -join "`n"
+                    # azd prefixes each message once; continuation lines belong to it until the CLI footer.
+                    $answerLines = [System.Collections.Generic.List[string]]::new()
+                    $inAnswer = $false
+                    foreach ($line in ($result.Text -split '\r?\n')) {
+                        if ($inAnswer -and $line -cmatch '^(?:Client elapsed:|Platform latency\b|Next:)') { break }
+                        if ($line -cmatch '^\[[a-z0-9-]+\][ \t]+(.*)$') {
+                            $inAnswer = $true
+                            $answerLines.Add($Matches[1])
+                        } elseif ($inAnswer) {
+                            $answerLines.Add($line)
+                        }
+                    }
+                    $answer = $answerLines -join "`n"
                     $answer = $answer.Replace([char]0x2019, [char]0x27).Replace([char]0x2018, [char]0x27)
                     if (-not $answer) {
                         $failed++; Write-Output "  FAIL [$($case.Id)] no agent answer line in: $($result.Text)"
