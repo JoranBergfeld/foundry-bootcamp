@@ -5,7 +5,7 @@
 > Progress: 🟩🟩🟩🟩🟩🟩 — *Final boss: keep your agent safe, compliant and under control.* 🛡️
 
 > [!NOTE]
-> Your Azure Portal credentials, which you need to access Microsoft Foundry, are under **Credentials** at the top of the screen.
+> Your Azure Portal credentials, which you need to access Microsoft Foundry, are under [**Credentials**](./credentials) at the top of the screen.
 
 A central platform team publishes approved models and tools through one **Azure AI Gateway**. You build an IT support agent on top of it, with no keys required. It answers Microsoft and Azure questions from Microsoft Learn.
 

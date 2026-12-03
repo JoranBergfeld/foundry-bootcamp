@@ -5,7 +5,7 @@
 > Progress: 🟩⬜⬜⬜⬜⬜ — *Achievement unlocked: you showed up. Coffee first.* ☕
 
 > [!NOTE]
-> Your Azure Portal credentials, which you need to access Microsoft Foundry, are under **Credentials** at the top of the screen.
+> Your Azure Portal credentials, which you need to access Microsoft Foundry, are under [**Credentials**](./credentials) at the top of the screen.
 
 Welcome! Every session today shares one theme: **IT support agents**. Each session has its own Foundry project and stands alone. The shared theme means you don't have to learn a new scenario every hour. This session builds your first agent from scratch.
 
