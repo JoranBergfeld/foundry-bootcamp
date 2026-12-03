@@ -97,6 +97,8 @@ $requiredParticipantFiles = [ordered]@{
     '04' = @(
         'labs/04-deploy/lab.ps1'
         'labs/04-deploy/azure.yaml'
+        'labs/04-deploy/.env.example'
+        'labs/04-deploy/check-deploy.ps1'
         'labs/04-deploy/.agentignore'
         'labs/04-deploy/evals/simple_evals.tsv'
         'labs/04-deploy/src/demo_agent/main.py'

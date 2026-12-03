@@ -569,7 +569,7 @@ $global:Lab4ProvisionInputs += $Outputs
         $provisioning = Join-Path $PSScriptRoot '..\..\labautomation\lab4\agent'
         $files = @(Get-ChildItem $provisioning -Recurse -File -Force |
             ForEach-Object { [IO.Path]::GetRelativePath($provisioning, $_.FullName) })
-        $files | Sort-Object | Should -Be (@('azure.yaml', '.agentignore', 'src/demo_agent/main.py',
+        $files | Sort-Object | Should -Be (@('azure.yaml', '.agentignore', 'check-deploy.ps1', 'src/demo_agent/main.py',
             'src/demo_agent/requirements.txt', 'src/demo_agent/pyproject.toml', 'src/demo_agent/.azdignore') |
             ForEach-Object { $_.Replace('/', [IO.Path]::DirectorySeparatorChar) } | Sort-Object)
         foreach ($file in $files) {

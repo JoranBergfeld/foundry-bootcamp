@@ -4,196 +4,293 @@
 >
 > **Why:** Deploying an agent ships behavior, not just code. Release, verify, roll back and promote it like any other service.
 
-An IT support policy assistant runs as a Foundry hosted agent in two
-environments, **dev** and **prod**. Version 1 (`baseline-release`) is already
-serving traffic in both. You ship a candidate version, prove it works before
-users see it, switch traffic to it, roll back without rebuilding, promote the
-same release to prod and watch live logs.
+A traffic setting decides which version users reach. You will test a candidate
+privately, release it deliberately, and roll back without rebuilding.
+
+**You will learn to:** distinguish deployment from traffic routing, test a
+specific version, use a small automated check while recognizing its limits,
+activate and roll back, repeat the release loop in prod, and find a request
+in console logs and Foundry traces.
+
+**Scope:** one prepared IT support policy assistant per environment, azd in
+the terminal, portal activation/rollback, and basic observability. Building
+the agent, infrastructure creation, CI/CD, gradual traffic splits, and
+in-depth quality evaluation (Lab 3) are out of scope.
 
 ## Prerequisites
 
-- Your organizer-provided participant environment. No other lab is required.
-- The dashboard values `Lab4DevProjectEndpoint`, `Lab4DevProjectResourceId`,
-  `Lab4DevAgentName`, `Lab4DevBaselineVersion`, `Lab4ProdProjectEndpoint`,
-  `Lab4ProdProjectResourceId`, `Lab4ProdAgentName`, `Lab4ProdBaselineVersion`
-  and `ChatDeploymentName`.
-- PowerShell 7, Azure CLI, Azure Developer CLI (`azd`) 1.38 or later with the
-  Foundry agents extension (`azd extension install azure.ai.agents`), a browser
-  and network access to Azure and Foundry. The repository dev container
-  includes all of them. Python is not needed: the agent image is built
-  remotely.
-- Sign in to the participant tenant with `az login` and `azd auth login`; use
-  `az account set --subscription <participant-subscription-id>` if necessary.
-  Run the commands below from the extracted Student ZIP's `labs/04-deploy`
-  directory, which contains `azure.yaml`.
+- An organizer-provided participant environment. No other lab is required.
+- Dashboard values: `ChatDeploymentName` and, for both `Lab4Dev` and
+  `Lab4Prod`, `ProjectEndpoint`, `ProjectResourceId`, `AgentName`, and
+  `BaselineVersion`. The keys in `.env.example` match the dashboard exactly.
+- Your participant tenant ID and subscription ID from the environment.
+- PowerShell **7.2+**, Azure CLI, Azure Developer CLI (`azd`) **1.39.1+**,
+  and the **azure.ai.agents 1.2.0+ stable** extension. Organizer provisioning
+  uses azd 1.40.0 / agents 1.2.0. The repository dev container includes the
+  tools, but check their versions in Preflight. Python is not needed locally:
+  the agent image is built remotely.
+- A browser and network access to Azure and Foundry.
 - Foundry User on the Foundry account and Owner on your resource group.
-  Provisioning supplies both; do not grant yourself other roles.
-- **Costs:** each deploy runs a remote container build and every invocation
-  uses chat tokens from the shared `ChatDeploymentName` deployment.
+  Provisioning supplies both. Participants add no connections or role grants.
+- Run all commands from the extracted Student ZIP's `labs/04-deploy`
+  directory, which contains `azure.yaml` and `lab.ps1`.
+- **Costs:** every deploy runs a remote build; invocations consume tokens
+  from the shared chat deployment.
 
-Hosted agents and the `azure.ai.agents` extension are in preview; commands and
-portal labels may change. This lab has not yet been verified end to end in the
-event environment.
+Hosted agents and the Foundry extensions are in preview. The release flow
+has been exercised in the event environment; CLI and portal labels can change.
 
-### Already deployed versus what you deploy
+### Already provisioned versus what you configure
 
-| Already deployed by provisioning | You deploy and operate during the lab |
+| Organizer-provisioned | You configure or operate |
 |---|---|
-| Foundry projects `lab4-dev` and `lab4-prod`, sharing the account's chat deployment | The local azd environments `deploy-it-dev` and `deploy-it-prod` |
-| Application Insights tracing connection and the projects' role assignments | A candidate version (`candidate-release`) in dev, then in prod |
-| Hosted agents `Lab4DevAgentName` and `Lab4ProdAgentName` at their baseline version (`baseline-release`) | Simple evals against the candidate and the routed endpoint |
-| | Activating the candidate, rolling back to the baseline and monitoring logs |
+| Projects `lab4-dev` and `lab4-prod`, sharing the account chat deployment | Local azd environments `deploy-it-dev` and `deploy-it-prod` |
+| Hosted agents `demo-agent-dev` and `demo-agent-prod`, with `baseline-release` deployed | Candidate versions reporting `candidate-release` |
+| Initial traffic pinned to the baseline version at 100%, not `@latest` | Candidate testing, activation, rollback, and prod deployment |
+| Shared Application Insights `appi-<suffix>` and Log Analytics `log-<suffix>` in your resource group | Console logs and Foundry traces |
+| Project connections `lab4-dev-telemetry` / `lab4-prod-telemetry` (AppInsights, Project Managed Identity) | No new telemetry connection |
+| Project telemetry roles and Monitoring Metrics Publisher for each **agent instance identity** on the shared Application Insights component | No manual role assignment |
+
+Provisioning reruns preserve an existing explicit traffic pin, including a
+participant's candidate. If the environment has been used before, check the
+Active version card rather than assuming it still routes to the baseline.
+
+### Set up your environment
+
+Use the **same participant account and tenant** for Azure CLI and azd:
+
+```powershell
+az login --tenant '<participant-tenant-id>'
+az account set --subscription '<participant-subscription-id>'
+azd auth login --tenant-id '<participant-tenant-id>'
+azd extension install azure.ai.agents --version 1.2.0
+```
+
+Create `.env` only if it does not exist, then open it in your editor:
+
+```powershell
+if (-not (Test-Path ./.env)) { Copy-Item ./.env.example ./.env }
+code ./.env
+```
+
+Paste dashboard values after each `=`, without quotes or spaces around `=`,
+and save. Fill both environments once. These values are not passwords or
+tokens, but `.env` is git-ignored and must not be committed. Do not copy
+`src/demo_agent/.env.example`: that file is only for local Python development.
+
+Tenant, subscription, resource group, account, and region are not extra
+dotenv settings. Configure derives them from your sign-in, project resource
+ID, and the Foundry account; it rejects a mismatched subscription or project.
 
 ## Follow-along (40-45 minutes)
 
-Always invoke with `--new-session --new-conversation`. Reusing a session or
-conversation can return answers from an earlier version and hide what is
-actually routed.
+Use `--new-session --new-conversation` for each routing check: cached sessions
+can keep an earlier version. When using `--version`, also specify
+`--protocol responses`; your local environment did not deploy the baseline
+and does not have its protocol cache.
 
-### 1. Configure and check dev (5 minutes)
+### 1. Configure and check dev
 
-Create the dev azd environment from your dashboard values, then check it:
+Bind the local environment to the organizer's existing agent before invoking
+or deploying anything:
 
 ```powershell
-./lab.ps1 -Action Configure -Environment dev `
-    -ProjectEndpoint '<Lab4DevProjectEndpoint>' -ProjectResourceId '<Lab4DevProjectResourceId>' `
-    -ModelDeploymentName '<ChatDeploymentName>' -AgentName '<Lab4DevAgentName>'
+./lab.ps1 -Action Configure -Environment dev
 ./lab.ps1 -Action Preflight -Environment dev
 ```
 
-Configure selects `deploy-it-dev` and sets the release marker to
-`candidate-release`; the marker only changes what your next deploy reports.
-It also writes the agent name into `azure.yaml`, because azd validates that
-name before it expands environment variables. Selecting an environment with
-`-Environment` rewrites it, so `azure.yaml` shows as modified locally.
+Configure reads `.env`, selects or creates `deploy-it-dev`, initializes
+`AGENT_DEMO_AGENT_NAME` / `AGENT_DEMO_AGENT_VERSION` for the provisioned
+baseline, and sets `candidate-release` for your next deploy. On a rerun it
+keeps a newer deployment version already recorded for the same agent/project.
+It does not deploy or change traffic.
 
-### 2. Record the baseline (7 minutes)
+It also writes the agent name literally into `azure.yaml`, because the
+extension validates it before expanding variables. This local modification
+is expected. Always switch with the helper's `-Environment` option, not only
+`azd env select`; the predeploy hook blocks a stale manifest/environment pair.
 
-Invoke the routed endpoint and note the answer:
+Preflight checks tools, tenant-specific sign-in, saved deployment metadata,
+agent readiness, and traffic routing. It prints the latest **locally recorded
+deployment** separately from the version(s) receiving traffic. In Foundry,
+open `lab4-dev` > your agent > **Details > Active version**. A new environment
+should show **Version 1** (or your dashboard baseline), not **Latest (Version N)**.
+If Preflight warns about `@latest`, **stop before deploying**: use that card's
+**Edit** to pin the dashboard baseline at 100%, or ask the organizer.
+
+### 2. Record the baseline
+
+Establish what users actually reach before creating a candidate:
 
 ```powershell
-azd ai agent invoke --new-session --new-conversation "What is your role and release?"
-azd ai agent invoke --new-session --new-conversation `
+azd ai agent show
+azd ai agent endpoint show
+azd ai agent invoke --protocol responses --new-session --new-conversation "What is your role and release?"
+azd ai agent invoke --protocol responses --new-session --new-conversation `
     "What is the escalation path for a locked account after two failed self-service resets?"
 ```
 
-The first answer names `baseline-release`. The agent has no access to
-enterprise documents, so the second answer should say so instead of
-inventing a policy. Write down `Lab4DevBaselineVersion`: it is your rollback
-target.
+The role answer should name `baseline-release`. The agent has no enterprise
+documents, so it should not invent an escalation policy. Record
+`Lab4DevBaselineVersion` from the dashboard as your rollback target.
+The portal's **Active version** card shows routing; the top version dropdown
+only changes the version you are viewing. Use **Playground** to inspect/chat
+with a selected version, but use the CLI fresh-session check to prove routing.
 
-### 3. Deploy and validate the candidate (12 minutes)
+To check the baseline explicitly if needed:
 
 ```powershell
+azd ai agent invoke --version '<Lab4DevBaselineVersion>' --protocol responses `
+    --new-session --new-conversation "What is your role and release?"
+```
+
+### 3. Deploy and validate the candidate
+
+Prove the new version works while users remain on the pinned baseline:
+
+```powershell
+azd ai agent endpoint show
 azd deploy demo-agent --no-prompt
-azd ai agent show '<Lab4DevAgentName>'
+azd ai agent show
+azd ai agent endpoint show
 ```
 
-Note the new version number (`N`) that `show` reports. Deploying creates a
-version; it does not route traffic to it. Prove both:
+Record the newly deployed version as `N` (replace `N` with its number below).
+`show` resolves the service from `azure.yaml` and the selected azd environment;
+do **not** pass the dashboard agent name positionally. The service key is
+`demo-agent`, whereas the hosted agent is `demo-agent-dev`.
+
+In Foundry, the top version dropdown should list the candidate, but
+**Details > Active version** must still show the baseline. Deploying preserves
+an explicit pin; it does **not** protect you if routing is `@latest`.
 
 ```powershell
-azd ai agent invoke --version N --new-session --new-conversation "What is your role and release?"
-azd ai agent invoke --new-session --new-conversation "What is your role and release?"
-./lab.ps1 -Action Evals -Version N
+azd ai agent invoke --version N --protocol responses --new-session --new-conversation "What is your role and release?"
+azd ai agent invoke --protocol responses --new-session --new-conversation "What is your role and release?"
+./lab.ps1 -Action Evals -Environment dev -Version N
 ```
 
-The candidate names `candidate-release`, the routed endpoint still names
-`baseline-release`, and all three evals pass. Do not activate a version
-whose evals fail.
+The version-specific answer should name `candidate-release`, while the routed
+answer still names `baseline-release`. All three simple evals should pass.
+These are basic response checks, **not proof of the release marker or traffic
+selection**; perform both manual invocations. Do not activate if either check
+or the evals fail. Changing only the marker is intentional for this release-loop
+exercise; it is not a new business capability.
 
-### 4. Activate, verify and roll back (11 minutes)
+### 4. Activate, verify and roll back
 
-1. In the [Foundry portal](https://ai.azure.com), open the `lab4-dev` project,
-   then the agent `Lab4DevAgentName`, and make version `N` the active
-   version.
-2. Verify the route with a fresh invocation and the routed evals:
+Change traffic deliberately, then demonstrate that rollback needs no rebuild:
+
+1. In `lab4-dev`, open your agent > **Details > Active version > Edit**.
+   Select version `N` at 100%. Do not use the top version dropdown as an
+   activation control.
+2. Verify both the selector and a fresh routed answer:
 
    ```powershell
-   azd ai agent invoke --new-session --new-conversation "What is your role and release?"
-   ./lab.ps1 -Action Evals
+   azd ai agent endpoint show
+   azd ai agent invoke --protocol responses --new-session --new-conversation "What is your role and release?"
+   ./lab.ps1 -Action Evals -Environment dev
    ```
 
-   `azd ai agent show` reports the latest version, not necessarily the
-   routed one; trust the fresh invocation.
-3. Roll back: in the portal, make `Lab4DevBaselineVersion` active again and
-   repeat the fresh invocation. It names `baseline-release` again. Rollback
-   only changes routing; nothing is rebuilt or redeployed.
+   The selector and Active version card show `N 100%`, and the answer names
+   `candidate-release`. The local deployment record from `show` is not a
+   routing check.
+3. Roll back through the same **Active version > Edit** control, selecting
+   `Lab4DevBaselineVersion` at 100%. Repeat `endpoint show` and the fresh
+   invocation: the selector is the baseline and the answer names
+   `baseline-release`. Nothing is rebuilt or redeployed.
 
-### 5. Promote to prod (10 minutes)
+### 5. Repeat the release loop in prod
 
-Repeat the same controls in prod:
+Use the second project to practice the same controls independently:
 
 ```powershell
-./lab.ps1 -Action Configure -Environment prod `
-    -ProjectEndpoint '<Lab4ProdProjectEndpoint>' -ProjectResourceId '<Lab4ProdProjectResourceId>' `
-    -ModelDeploymentName '<ChatDeploymentName>' -AgentName '<Lab4ProdAgentName>'
+./lab.ps1 -Action Configure -Environment prod
 ./lab.ps1 -Action Preflight -Environment prod
+azd ai agent endpoint show
+azd ai agent invoke --protocol responses --new-session --new-conversation "What is your role and release?"
 azd deploy demo-agent --no-prompt
-azd ai agent show '<Lab4ProdAgentName>'
+azd ai agent show
+azd ai agent endpoint show
+```
+
+Record `Lab4ProdBaselineVersion` and prod's **own** candidate version `N`;
+dev and prod version numbers need not match. In Foundry's `lab4-prod`
+project, confirm the new version exists while **Active version** remains
+the baseline.
+
+```powershell
+azd ai agent invoke --version N --protocol responses --new-session --new-conversation "What is your role and release?"
 ./lab.ps1 -Action Evals -Environment prod -Version N
 ```
 
-Record `Lab4ProdBaselineVersion` as the prod rollback target, activate the
-prod candidate in the `lab4-prod` project, then run
-`./lab.ps1 -Action Evals -Environment prod` against the routed endpoint. If
-a routed eval fails, roll back.
+Activate the prod candidate through **Details > Active version > Edit**,
+then verify `azd ai agent endpoint show`, a fresh routed release answer, and
+`./lab.ps1 -Action Evals -Environment prod`. Roll back if they fail.
+This repeats the same source/configuration release; each environment performs
+its own remote build, so this is not promotion of an immutable image artifact.
 
-### 6. Monitor (5 minutes)
+### 6. Monitor a request
 
-In a second terminal in the same directory, stream logs for the selected
-environment:
+Correlate an invocation with logs and traces rather than watching an unrelated
+session:
 
 ```powershell
-azd ai agent monitor --follow
+# Invoke FIRST, then inspect the session that azd just recorded.
+azd ai agent invoke --protocol responses --new-session --new-conversation "What is your role and release?"
+azd ai agent monitor
 ```
 
-From the first terminal, send one fresh invocation and find its request in
-the log stream.
+Find **`Inbound POST /responses ... 200`** and its **`trace-id`** in the
+console logs. To keep following **that session**, use
+`azd ai agent monitor --follow`. A later `--new-session` invocation creates a
+different session; restart monitor after it instead of expecting the old
+stream to switch automatically.
+
+In Foundry, open the selected project's agent > **Traces** and locate the
+request/trace ID. Telemetry may take a few minutes to appear. The project's
+**Connections** tab already contains `lab4-<env>-telemetry` using Project
+Managed Identity. The agent's separate instance identity also has permission
+to publish to the shared Application Insights component. Add no connection
+and grant no role yourself. Optionally inspect Azure portal >
+`appi-<suffix>` > **Transaction search** for the same request.
 
 ## Checkpoints
 
-- Preflight passes for both `deploy-it-dev` and `deploy-it-prod`.
-- You recorded each environment's baseline version before deploying.
-- The candidate answers `candidate-release` through `--version N` while the
-  routed endpoint still answers `baseline-release`.
-- Candidate evals pass before activation, and routed evals pass after it.
-- Rolling back in the portal restores `baseline-release` without a redeploy.
-- At least one invocation appears in the live log stream.
+- Dev and prod Preflight pass; any `@latest` warning is resolved before deploy.
+- Each environment's baseline version is recorded before deploying.
+- The candidate answers `candidate-release` through `--version N`, while the
+  pinned routed endpoint still answers `baseline-release`.
+- Candidate checks pass before activation; routing and fresh answers are
+  checked separately after activation and rollback.
+- The Active version card and `endpoint show` agree.
+- Rollback restores `baseline-release` without a deploy.
+- A request appears in console logs and, after ingestion, Foundry Traces.
 
 ## Troubleshooting
 
-- **`no project exists; is there an azure.yaml?`**: run the commands from
-  `labs/04-deploy`.
-- **Preflight cannot resolve the agent**: rerun Configure with the agent name
-  and project values for that environment, then rerun Preflight.
-- **`azd: unknown command "ai"`**: install the extension with
-  `azd extension install azure.ai.agents`, or upgrade azd.
-- **The candidate looks like the old version**: use `--version N`,
-  `--new-session` and `--new-conversation` together. Check that Configure
-  ran before the deploy, so the release marker is `candidate-release`.
-- **The portal shows one active version but `azd ai agent show` reports
-  another**: `show` reports the latest version. Check routing with a fresh
-  invocation.
-- **The monitor shows nothing**: keep it running in one terminal and invoke
-  from another, both in `labs/04-deploy` with the same azd environment
-  selected.
-- **The deploy fails with an authorization error**: confirm `azd auth login`
-  used the participant tenant, then ask the organizer.
+| Symptom | Next step |
+|---|---|
+| Preflight rejects `FOUNDRY_AGENT_NAME` containing an **Update available** notice | Use the current `lab.ps1`: it captures stdout separately and suppresses update checks for its calls. For older copies, temporarily set `$env:AZD_SKIP_UPDATE_CHECK='true'`, then rerun Configure and Preflight. |
+| `no azure.ai.agent service named 'demo-agent-dev'` (or prod) | Use `azd ai agent show` with no positional name, or service key `demo-agent`, not the hosted agent name. |
+| `agent name could not be resolved from azd environment` / missing `AGENT_DEMO_AGENT_*` | Fill the dashboard baseline version in `.env`, then rerun Configure for the intended environment. Do not deploy just to repair local metadata. |
+| `AzureDeveloperCLICredential` / subscription access / wrong tenant | Repeat the tenant-specific Azure CLI and azd sign-ins in setup, select the participant subscription, and rerun Preflight with the same participant account. Ask the organizer if access still fails. |
+| A deploy immediately changes routed answers; selector is `@latest` | Before deploying, use **Details > Active version > Edit** to pin the baseline at 100%. Ask the organizer to reconcile older provisioning. Deploying alone does not release a version only when routing is pinned. |
+| Version invoke `does not identify the protocol` | Add `--protocol responses` to `--version N`, including the organizer-provisioned baseline. |
+| Monitor shows telemetry `Forbidden` / `Monitoring Metrics Publisher`, or traces stay absent | Ask the organizer to rerun updated Lab 4 provisioning: the **agent instance identity**, not only the project, needs the component-scoped publishing grant. Allow time for RBAC/ingestion. Do not grant roles yourself. |
+| Monitor says **No logs since...** after a fresh invocation in another terminal | Invoke first, then start monitor in the same folder/environment. Monitor follows the last recorded session, not every new session. |
+| Missing/placeholder `.env` keys | Copy `.env.example` only if `.env` does not exist; fill the named dashboard keys without quotes and save. Rerun Configure. |
+| Predeploy blocks a manifest/environment mismatch | Run Configure and Preflight with explicit `-Environment dev` or `prod`. Bare `azd env select` does not rewrite the manifest. |
+| `no project exists; is there an azure.yaml?` | Run from `labs/04-deploy`, not the repository root or `src/demo_agent`. |
+| `unknown command "ai"` / unsupported tool version | Install azd >=1.39.1 and `azd extension install azure.ai.agents --version 1.2.0`; rerun Preflight. |
+| Evals fail despite a reasonable answer | Inspect the printed agent answer. These small regex checks are not a full quality evaluation; do not activate until you understand the failure. |
 
 ## Source and adaptation
 
 Adapted from
 [ybaccouche/foundry-deploy-it](https://github.com/ybaccouche/foundry-deploy-it)
-at commit `9f1a2f231b1e580f21721307e54c9ee3f3d801d0`. The release loop, the
-agent, its `azure.yaml`, the simple evals and the troubleshooting guidance
-are retained. Changes:
-
-- Provisioning creates the dev and prod projects and deploys the baseline
-  version of each agent, so participants start from a routed, known-good
-  release.
-- The Azure AI Search grounding configuration is removed; the agent states
-  that it has no access to enterprise documents.
-- The Bash scripts are replaced by `lab.ps1`, and the agent uses the shared
-  bootcamp chat deployment.
-- The repository-level `make check` is omitted.
+at commit `9f1a2f231b1e580f21721307e54c9ee3f3d801d0`. The release loop and
+agent are retained; provisioning supplies baseline agents and pinned routing,
+configuration uses a shared dashboard-named `.env`, and PowerShell replaces
+the Bash helpers. The agent uses the bootcamp chat deployment without Azure
+AI Search grounding and states that it has no enterprise documents.

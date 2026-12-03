@@ -234,17 +234,42 @@ themselves:
 | Projects `lab4-dev` and `lab4-prod` on the shared account, both using `bootcamp-chat` (no extra model deployment) | azd environments `deploy-it-dev` and `deploy-it-prod` in their workstation copy |
 | Connections `lab4-<env>-telemetry` (AppInsights, project managed identity) | Candidate hosted-agent versions (`candidate-release`) |
 | Project identities: Azure AI User on the account, Monitoring Metrics Publisher and Monitoring Reader on Application Insights | Portal activation, rollback and log monitoring |
-| Hosted agents `demo-agent-dev` and `demo-agent-prod`, baseline version (`baseline-release`) active | |
+| Hosted agents `demo-agent-dev` and `demo-agent-prod`, baseline version (`baseline-release`) active and initial endpoint traffic pinned to it at 100% | |
+| Each agent's instance identity: Monitoring Metrics Publisher on the connected shared Application Insights component | No participant telemetry grants or connections |
 
 `lab4/agent` is the provisioning copy of the participant agent in
 `labs/04-deploy` (MicroHack stages only `labautomation`); a test keeps them
 byte-identical. `lab4/provision-lab4.ps1` lists each agent's versions. If one
-exists, it reports the lowest as the baseline and changes nothing, so
-participant versions and routing survive reruns. Otherwise it copies the
+exists, it reports the lowest as the baseline without redeploying. Existing
+explicit traffic pins/splits survive reruns, including participant candidates;
+only absent/default `@latest 100%` routing is pinned to the baseline. Otherwise it copies the
 agent to a temp directory, writes the literal agent name into the copy's
 `azure.yaml` (the `azure.ai.agents` extension validates the name before it
 expands `${FOUNDRY_AGENT_NAME}`), runs `azd deploy` there and waits until the new
-version is active. Each deploy runs a remote container build. Set
+version is active. It reads the agent endpoint, PATCHes
+`agent_endpoint.version_selector.version_selection_rules` to a `FixedRatio`
+baseline rule at 100%, and reads it back to verify. Other endpoint settings
+are preserved. This prevents a participant deploy from releasing immediately.
+
+Afterward the hook reads `instance_identity.principal_id` from each agent
+and ensures the built-in Monitoring Metrics Publisher role
+(`3913510d-42f4-4e42-8a64-420c390055eb`) on the Application Insights component
+targeted by `lab4-<env>-telemetry`. The component must be in the participant
+resource group. Existing grants are reused; new grants use a deterministic
+assignment ID and `principalType: ServicePrincipal`. The provisioner needs
+Foundry agent read/update, connection read, and role-assignment read/write at
+that component (the organizer's existing resource-group Owner access supplies
+these). No new dashboard output or participant role grant is needed. An active
+version alone is not an end-to-end inference or telemetry smoke test; verify
+the release flow and trace ingestion in the event environment after rollout.
+
+Participants copy `labs/04-deploy/.env.example` to `.env`, fill dashboard-named
+dev/prod values once, then run Configure and Preflight with `-Environment`.
+Configure initializes azd's `AGENT_DEMO_AGENT_NAME` / `AGENT_DEMO_AGENT_VERSION`
+for the predeployed baseline without resetting newer saved deployments.
+The shared manifest requires azd >=1.39.1 and stable agents >=1.2.0, and its
+predeploy guard blocks a literal agent-name/environment mismatch.
+Each deploy runs a remote container build. Set
 `BOOTCAMP_SKIP_LAB4=true` to skip this; existing lab4 resources are kept.
 
 The core deployment assigns two built-in **Azure Policies at resource-group

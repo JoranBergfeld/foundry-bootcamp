@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/MicroHack/refs/heads/main/lab-defaults-schema.json",
   "contentPreparation": {
-    "studentZipExclusions": ["AGENTS.md", "GLOSSARY.md", "docs", "tests", ".agents", ".github", ".azure", ".venv", ".ruff_cache"],
+    "studentZipExclusions": ["AGENTS.md", "GLOSSARY.md", "docs", "tests", ".agents", ".github", ".azure", ".venv", ".ruff_cache", ".devcontainer"],
     "banners": {
       "solutions": {
         "download": false,
