@@ -105,10 +105,12 @@ granted through groups, or granted after the global hook ran, go unnoticed.
    grants the project identity gateway access in the platform's resource group.
    It needs a succeeded deployment, not the `ready` tag: a rerun tags the
    platform `deploying` before it replaces the deployment, so a rerun that stops
-   early leaves the last deployment in use. While the deployment runs, the hook
-   waits up to 30 minutes (`-WaitMinutes`). It retries throttling, server errors
-   and expired credentials, refreshing the token with `Update-MhhToken`. Any
-   failure is a warning; the lab is already complete.
+   early leaves the last deployment in use. A rerun that finds participants able
+   to write to the platform's subscription tags it `rejected` instead, and the
+   hook doesn't connect to it until a later run passes that check. While the
+   deployment runs, the hook waits up to 30 minutes (`-WaitMinutes`). It retries
+   throttling, server errors and expired credentials, refreshing the token with
+   `Update-MhhToken`. Any failure is a warning; the lab is already complete.
 
 ## Open questions to settle on a live run
 

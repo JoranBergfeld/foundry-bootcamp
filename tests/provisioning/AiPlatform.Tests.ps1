@@ -11,6 +11,7 @@ BeforeAll {
     function Get-AzResourceGroupDeployment { param($ResourceGroupName, $Name) }
     function Test-AzResourceGroupDeployment { param($ResourceGroupName, $TemplateFile, $TemplateParameterObject, $Mode) }
     function Get-AzRoleAssignment { param($Scope) }
+    function Update-AzTag { param($ResourceId, $Tag, $Operation) }
     function Update-MhhToken {}
     function Get-MhhStableHash { param($Value, $Length) }
 
@@ -173,6 +174,7 @@ Describe 'Platform deployment' {
         $scope = '/subscriptions/platform-sub/resourceGroups/rg-ai-platform'
         $viewerIds = @('participant-1')
         $names = @{ ResourceGroupName = 'rg-ai-platform' }
+        . (Join-Path $script:Platform 'ai-platform-names.ps1')
         . ([scriptblock]::Create((Get-DeployFunctionText 'Test-AiPlatformSameDeployment', 'Assert-AiPlatformParticipantsCannotWrite',
             'Invoke-AiPlatformDeployment', 'Write-AiPlatformProgress', 'Get-AiPlatformDeploymentFailure')))
         Mock Start-Sleep {}
@@ -191,12 +193,16 @@ Describe 'Platform deployment' {
             Should -Throw '*was not accepted*QuotaExceeded*'
     }
 
-    It 'refuses a subscription where participants inherit write access' {
+    It 'refuses a subscription where participants inherit write access and marks its platform rejected' {
         Mock Get-AzRoleAssignment {
             [pscustomobject]@{ ObjectId = 'participant-1'; Scope = '/subscriptions/platform-sub'
                 RoleDefinitionId = '/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635' }
         }
-        { Assert-AiPlatformParticipantsCannotWrite } | Should -Throw '*participant-1*'
+        Mock Update-AzTag {}
+        { Assert-AiPlatformParticipantsCannotWrite ([pscustomobject]@{ ResourceId = 'platform-group' }) } | Should -Throw '*participant-1*'
+        Should -Invoke Update-AzTag -Times 1 -Exactly -ParameterFilter {
+            $ResourceId -eq 'platform-group' -and $Tag['ai-platform-state'] -eq 'rejected'
+        }
     }
 
     It 'accepts participants who own only their own resource group' {
@@ -318,6 +324,14 @@ Describe 'Participant hook' {
             & $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId 3>$null
             Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter { $Name -eq 'ai-platform-connections' }
             Should -Invoke Start-Sleep -Times 0 -Exactly
+        }
+
+        It 'never connects to a platform the event hook rejected, even after an earlier deployment succeeded' {
+            $global:AiPlatformFake.State = 'rejected'
+            $warnings = @(& $script:Connect -SubscriptionId 'participant-sub' -ResourceGroupName 'lab-rg' -ProjectResourceId $script:ProjectId 3>&1 |
+                Where-Object { $_ -is [Management.Automation.WarningRecord] })
+            ($warnings -join ' ') | Should -Match "not connected to project 'lab6'.*can write to its subscription"
+            Should -Invoke New-AzResourceGroupDeployment -Times 0 -Exactly
         }
 
         It 'waits while the platform deploys, then connects' {

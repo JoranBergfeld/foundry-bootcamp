@@ -170,8 +170,9 @@ function Test-AiPlatformSameDeployment($Deployment, $Previous) {
 }
 
 # Reader and viewer roles can't restrict a participant who can already write to the platform's subscription: they
-# could change the gateway or grant themselves inference on the central Foundry. Such a platform isn't offered.
-function Assert-AiPlatformParticipantsCannotWrite {
+# could change the gateway or grant themselves inference on the central Foundry. Such a platform isn't offered, and
+# an existing one is tagged rejected so participant hooks stop connecting to it until a rerun passes this check.
+function Assert-AiPlatformParticipantsCannotWrite($Group) {
     $subscriptionScope = "/subscriptions/$SubscriptionId"
     $writerRoleIds = @(
         '8e3af657-a8ff-443c-a75c-2fe8c4bcb635'  # Owner
@@ -185,6 +186,7 @@ function Assert-AiPlatformParticipantsCannotWrite {
             $_.Scope -eq $scope -or $_.Scope -like "$scope/*")
     } | ForEach-Object { $_.ObjectId } | Select-Object -Unique)
     if ($writers.Count -gt 0) {
+        if ($Group) { $null = Update-AzTag -ResourceId $Group.ResourceId -Tag @{ $script:AiPlatformStateTag = 'rejected' } -Operation Merge }
         throw "Participants $($writers -join ', ') can write to subscription $SubscriptionId, for example as subscription owners, so the platform's read-only views can't be enforced. Run the event with DeploymentType 'resourcegroup' or 'subscription', or switch the AI platform off."
     }
 }
@@ -307,13 +309,14 @@ if (-not $context -or $context.Subscription.Id -ne $SubscriptionId) {
 }
 Write-AiPlatformProgress "Preparing the AI platform of event '$eventName' for $($viewerIds.Count) participants in subscription $SubscriptionId..."
 
-# The platform is marked deploying first. Participant hooks (connect-ai-platform.ps1) keep using the last succeeded
-# deployment until this run replaces it, wait while it runs, and never connect to a platform that has not deployed once.
+# Once participants are known not to write to its subscription, the platform is marked deploying. Participant hooks
+# (connect-ai-platform.ps1) keep using the last succeeded deployment until this run replaces it, wait while it runs,
+# and never connect to a platform that has not deployed once.
 $group = Get-AzResourceGroup | Where-Object { $_.ResourceGroupName -eq $names.ResourceGroupName }
+Assert-AiPlatformParticipantsCannotWrite $group
 if ($group) {
     $null = Update-AzTag -ResourceId $group.ResourceId -Tag @{ $script:AiPlatformEventTag = $eventName; $script:AiPlatformStateTag = 'deploying' } -Operation Merge
 }
-Assert-AiPlatformParticipantsCannotWrite
 Register-AiPlatformProvider
 $gatewayRegions = @(Get-AiPlatformGatewayRegion)
 

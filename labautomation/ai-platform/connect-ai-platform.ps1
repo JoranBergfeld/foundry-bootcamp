@@ -73,7 +73,8 @@ function Get-AiPlatformJson([string]$Path) {
 }
 
 # A platform is usable once its deployment has succeeded. A rerun marks it 'deploying' before it replaces that
-# deployment, and a rerun that fails before then leaves the mark behind, so the earlier deployment is still used.
+# deployment, and a rerun that fails before then leaves the mark behind, so the earlier deployment is still used. A
+# rerun that finds participants able to write to the platform's subscription marks it 'rejected', which is never used.
 function Get-AiPlatformStatus([string]$PlatformSubscriptionId) {
     $scope = "/subscriptions/$PlatformSubscriptionId/resourceGroups/$($script:AiPlatformResourceGroupName)"
     # The tag is re-read from Resource Manager, because Resource Graph can lag behind it.
@@ -99,7 +100,7 @@ function Get-AiPlatformStatus([string]$PlatformSubscriptionId) {
         State = $state
         Deployment = $deployment
         Usable = $provisioningState -eq 'Succeeded' -and $state -in @('ready', 'deploying')
-        Running = [bool]$provisioningState -and $provisioningState -notin @('Succeeded', 'Failed', 'Canceled')
+        Running = $state -ne 'rejected' -and [bool]$provisioningState -and $provisioningState -notin @('Succeeded', 'Failed', 'Canceled')
         Summary = "subscription $PlatformSubscriptionId is '$(if ($state) { $state } else { 'untagged' })', deployment '$($script:AiPlatformDeploymentName)' is '$(if ($provisioningState) { $provisioningState } else { 'missing' })'"
     }
 }
@@ -156,7 +157,11 @@ for ($check = 1; ; $check++) {
     if ($platform) { break }
     $summary = ($statuses | ForEach-Object Summary) -join '; '
     if (-not ($statuses | Where-Object Running)) {
-        Write-AiPlatformSkipped "it has no successful deployment ($summary)."
+        if ($statuses | Where-Object State -eq 'rejected') {
+            Write-AiPlatformSkipped "the event hook rejected it because participants can write to its subscription ($summary)."
+        } else {
+            Write-AiPlatformSkipped "it has no successful deployment ($summary)."
+        }
         return
     }
     if ($check -ge $maxChecks) {
