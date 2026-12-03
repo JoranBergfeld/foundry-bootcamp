@@ -1,11 +1,36 @@
 # Challenge 06: Govern it
 
-Govern an agent the way an enterprise platform team does: tour the event's Azure
-AI Gateway read-only, build an agent in your own project on a governed model and
-tool without keys, try the gateway's allow list, aliases and limits, check the
-Azure Policy on your resources and see usage and estimated cost in one place.
+> 🧊 **Foundry Bootcamp** · Session 6 of 6 · ⏰ 15:00
+>
+> Progress: 🟩🟩🟩🟩🟩🟩 — *Final boss: keep your agent safe, compliant and under control.* 🛡️
 
-This lab is independent and does not require work from another lab. Download and
-extract the Student ZIP, then read the
-[participant guide](../labs/06-govern/README.md) at
-`labs/06-govern/README.md`, including its prerequisites, before starting.
+A central platform team publishes approved models and tools through one **Azure AI Gateway**. You build an agent on top of it, with no keys required.
+
+## 🤔 Why this session?
+
+So far, you've controlled one agent yourself. As more teams build more agents, every organization chooses how much to decide centrally.
+
+Some organizations **want** central control over which models are allowed, what content is blocked, who can do what and where the money goes. If that's you, Foundry has tools for it, and this session shows them.
+
+Other organizations are deliberately **decentralized**: teams choose for themselves. If that's you, don't add central controls just because they exist. 🙅 Governance should match how your organization works.
+
+## 🎯 What we'll do
+
+Follow along with the presenter. Everything happens in the browser.
+
+1. **Tour the gateway** and the platform team's catalog of models and tools in read-only mode.
+2. **Open your project's connections**: keyless, signed in as your project's identity.
+3. **Build an agent** on a governed model and the Microsoft Learn tool.
+4. **Try the controls**: aliases, the allow list and per-identity limits.
+5. **Check Azure Policy** on your own resources.
+6. **See usage and estimated cost** from the platform team's point of view.
+
+## 🏁 You're done when
+
+You can explain which central controls apply to your agent and decide whether your organization needs them.
+
+## 📖 Need the detail?
+
+See the [lab guide](../labs/06-govern/README.md).
+
+> 🎉 **That's a wrap!** Thanks for spending the day with us.
