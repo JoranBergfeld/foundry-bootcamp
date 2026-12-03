@@ -4,8 +4,8 @@
       "deployment": "gpt-5.4",
       "model": "gpt-5.4",
       "version": "2026-03-05",
-      "capacityPerParticipant": 2,
-      "minimumCapacity": 10,
+      "capacityPerParticipant": 10,
+      "minimumCapacity": 100,
       "maximumCapacity": 300,
       "description": "The platform's flagship model, larger than the participants' own models."
     },
@@ -13,8 +13,8 @@
       "deployment": "gpt-5-mini",
       "model": "gpt-5-mini",
       "version": "2025-08-07",
-      "capacityPerParticipant": 4,
-      "minimumCapacity": 20,
+      "capacityPerParticipant": 20,
+      "minimumCapacity": 100,
       "maximumCapacity": 1000,
       "description": "The platform's low-cost model."
     }
@@ -24,13 +24,13 @@
       "name": "platform-chat",
       "backend": "gpt-5.4",
       "description": "Flagship chat model, limited per calling identity.",
-      "tokensPerMinute": 10000
+      "tokensPerMinute": 50000
     },
     {
       "name": "platform-chat-mini",
       "backend": "gpt-5-mini",
       "description": "Low-cost chat model with a daily budget per calling identity.",
-      "tokensPerMinute": 20000,
+      "tokensPerMinute": 50000,
       "costLimit": { "id": "platform-chat-mini-daily", "amountUsd": "2", "period": "day" }
     }
   ],
@@ -49,7 +49,6 @@
   "connections": {
     "models": "ai-platform-models",
     "toolPrefix": "ai-platform-",
-    "userToolSuffix": "-user",
     "modelAudience": "https://azure-api.net/aigateway",
     "toolAudience": "https://azure-api.net/aigateway"
   }

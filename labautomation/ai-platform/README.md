@@ -22,17 +22,25 @@ Without it, or when it fails, provisioning behaves exactly as before.
 | Custom role | `AI Platform Foundry Viewer (<subscription>)` | Read-only Foundry data plane; no inference, no writes, no secrets |
 
 `ai-platform-catalog.json` declares the models, aliases, limits and tool servers.
+Each central deployment gets `capacityPerParticipant` capacity units (1 unit =
+1,000 TPM) per participant, at least `minimumCapacity`, and at most
+`maximumCapacity` or the region's free GlobalStandard quota ([Tier 1](https://learn.microsoft.com/azure/foundry/openai/quotas-limits):
+250K TPM for `gpt-5.4`, 1M for `gpt-5-mini`). An agent turn with Learn results
+can use tens of thousands of tokens: at 10K TPM the first one returned 429, so
+the floor is 100K TPM and each alias allows 50,000 tokens per minute per identity.
 
 **Per participant**, at the end of `../deploy-lab.ps1`, in the participant's
-`lab6` project only (the other lab projects are not connected to the hub):
+`lab6` project only (the other lab projects are not connected to the platform):
 
-| Connection | Auth | Use |
-|---|---|---|
-| `ai-platform-models` | Project managed identity | Gateway aliases as `ai-platform-models/platform-chat` |
-| `ai-platform-learn` | Project managed identity | Governed Learn MCP tool |
-| `ai-platform-learn-user` | Signed-in user's token | Same tool, called as the participant |
+| Connection | Foundry shows | Auth and audience | Use |
+|---|---|---|---|
+| `ai-platform-models` | Type **API Management** (category `ApiManagement`, `apimResourceKind` `AiGateway`) | Project managed identity, `https://azure-api.net/aigateway` | Gateway aliases as `ai-platform-models/platform-chat` and `ai-platform-models/platform-chat-mini` |
+| `ai-platform-learn` | **Model Context Protocol (MCP)** tool (category `RemoteTool`) | Project managed identity, `https://azure-api.net/aigateway` | Governed Learn MCP tool |
 
-The participant's local models and existing connections are untouched.
+`connect-ai-platform.ps1` also grants the project identity AI Gateway Models
+User on each alias and Tools User on each tool server. Participants use both
+connections as they are. The participant's local models and existing
+connections are untouched.
 
 ## For participants: use the central Learn MCP server
 
@@ -45,10 +53,10 @@ identity, and records every call.
 1. **See it.** In the AI Gateway portal (`https://ai.gateway.azure.com`), open
    gateway `AiPlatformGatewayName` > **Tools** > `learn`: the backend URL, allow
    list, policy and endpoint. The **Monitoring** pages show the calls.
-2. **Use it.** In your `lab6` project, create an agent with model
-   `ai-platform-models/platform-chat` and add tool **MCP**, server label `learn`,
-   server URL `AiPlatformLearnMcpEndpoint`, connection `ai-platform-learn`,
-   approval `never`. In code:
+2. **Use it.** In your `lab6` project, create the agent `it-support-helper` on
+   model `ai-platform-models/platform-chat` and add the tool `ai-platform-learn`
+   from the **Configured** tab, as in step 4 of the
+   [lab guide](../../labs/06-govern/README.md). In code, the same tool is:
 
    ```json
    { "type": "mcp", "server_label": "learn", "server_url": "<AiPlatformLearnMcpEndpoint>",
@@ -69,7 +77,7 @@ identity, and cited Learn.
 | Principal | Central Foundry | AI Gateway | Telemetry |
 |---|---|---|---|
 | Participant (user) | Reader + Foundry Viewer: see models, deployments, connections | Reader + AI Gateway Developer: see models, aliases, tool servers and policies | Reader on App Insights, Log Analytics Reader, Monitoring readers on the gateway's OTLP data |
-| Participant (user), runtime | None: can't call central models | Tools User on tool servers only | – |
+| Participant (user), runtime | None: can't call central models | None: can't call aliases or tool servers | – |
 | Participant project identity | None | Models User on aliases, Tools User on tool servers | – |
 | Gateway identity | Foundry User (the only inference caller) | – | Metrics Publisher on the OTLP rule |
 
@@ -91,24 +99,25 @@ granted through groups, or granted after the global hook ran, go unnoticed.
    that hosts AI Gateway, offers the models and has quota; deploys the viewer role,
    then `ai-platform.bicep` as deployment `ai-platform`; configures the gateway
    telemetry exporter; tags the resource group `ai-platform-state=ready`.
-3. `connect-ai-platform.ps1`, from `deploy-lab.ps1`: finds the event's ready
-   platform with Resource Graph (tag `ai-platform-event`), reads the `ai-platform`
+3. `connect-ai-platform.ps1`, from `deploy-lab.ps1`: finds the event's platform
+   with Resource Graph (tag `ai-platform-event`), reads the `ai-platform`
    deployment outputs, adds the connections to the participant's project, and
    grants the project identity gateway access in the platform's resource group.
-   Any failure is a warning; the lab is already complete.
+   It needs a succeeded deployment, not the `ready` tag: a rerun tags the
+   platform `deploying` before it replaces the deployment, so a rerun that stops
+   early leaves the last deployment in use. A rerun that finds participants able
+   to write to the platform's subscription tags it `rejected` instead, and the
+   hook doesn't connect to it until a later run passes that check. While the
+   deployment runs, the hook waits up to 30 minutes (`-WaitMinutes`). It retries
+   throttling, server errors and expired credentials, refreshing the token with
+   `Update-MhhToken`. Any failure is a warning; the lab is already complete.
 
 ## Open questions to settle on a live run
 
-The cross-subscription step is prototyped two ways, because MicroHack documents
-Owner only on the participant's own subscription:
-
-- **A, project identity.** `connect-ai-platform.ps1` writes role assignments into
-  the platform subscription. Works only if the provisioner can write there. Look
-  for the warning starting `AI platform evidence:`.
-- **B, user token.** The `ai-platform-learn-user` connection calls the gateway as
-  the participant, who was granted Tools User by the global hook. Needs no
-  cross-subscription write, but works for tools only: user passthrough isn't
-  documented for model connections.
+MicroHack documents Owner only on the participant's own subscription, but
+`connect-ai-platform.ps1` writes the project identity's role assignments into the
+platform subscription. That works only if the provisioner can write there. Look
+for the warning starting `AI platform evidence:`.
 
 Also verify:
 
@@ -123,6 +132,12 @@ Also verify:
 
 - Switch off: `BOOTCAMP_SKIP_AI_PLATFORM=true`.
 - Rerun: both hooks are idempotent; names are stable per subscription and event.
+- Participant without the `ai-platform-*` connections, or with connections that
+  return 401 or 403: that participant's lab deployment log says why, in a
+  warning starting `[ai-platform] The AI platform was not connected` or
+  `AI platform evidence:`. Fix the cause, then rerun the lab deployment. If the
+  platform has no successful deployment, the global hook's last run failed: fix
+  that first.
 - Remove: delete `rg-ai-platform`, the custom role, and the soft-deleted Foundry
   account.
 - Cost: `estimatedGlobalDeploymentDailyCostsUsd` in `../lab-defaults.json` must

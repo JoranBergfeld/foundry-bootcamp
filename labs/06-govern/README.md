@@ -77,7 +77,7 @@ the event environment.
 |---|---|
 | The platform team's AI Gateway with aliases `platform-chat` and `platform-chat-mini` and tool server `learn` | Tour the gateway read-only |
 | The central Foundry `AiPlatformFoundryName` and its project `platform` | Look at the platform team's catalogue |
-| Connections `ai-platform-models` and `ai-platform-learn` in your `lab6` project, plus the experimental `ai-platform-learn-user` | Build the agent `it-support-helper` on the first two |
+| Connections `ai-platform-models` and `ai-platform-learn` in your `lab6` project | Build the agent `it-support-helper` on them |
 | Gateway access for your project's managed identity | Try the allow list, an alias swap and the limits |
 | Two Azure Policy assignments on your resource group | Check them and their compliance |
 | Gateway telemetry | Check usage and estimated cost |
@@ -98,8 +98,8 @@ workspace `default`. Your access here is read-only.
 
    | Alias | Routes to | Limits per calling identity |
    |---|---|---|
-   | `platform-chat` | `gpt-5.4`, the flagship model | 10,000 tokens per minute |
-   | `platform-chat-mini` | `gpt-5-mini`, the low-cost model | 20,000 tokens per minute; an estimated USD 2 per day |
+   | `platform-chat` | `gpt-5.4`, the flagship model | 50,000 tokens per minute |
+   | `platform-chat-mini` | `gpt-5-mini`, the low-cost model | 50,000 tokens per minute; an estimated USD 2 per day |
 
 2. Open **Tools** (or **MCP servers**), then `learn` (**Microsoft Learn**). The
    gateway publishes Microsoft Learn's MCP server
@@ -111,7 +111,7 @@ workspace `default`. Your access here is read-only.
 
    | Who | On the gateway | On the central Foundry |
    |---|---|---|
-   | You | Reader and AI Gateway Developer: see the configuration, change nothing. Tools User on `learn` | Reader and AI Platform Foundry Viewer: see models and connections, call nothing |
+   | You | Reader and AI Gateway Developer: see the configuration, change nothing | Reader and AI Platform Foundry Viewer: see models and connections, call nothing |
    | Your project's managed identity | AI Gateway Models User on each alias, Tools User on `learn` | None |
    | The gateway's managed identity | – | Foundry User: the only caller of the central models |
 
@@ -142,15 +142,14 @@ details, or **Models → Connections**:
 |---|---|---|
 | `ai-platform-models` | Your project's managed identity | The gateway aliases, as `ai-platform-models/<alias>` |
 | `ai-platform-learn` | Your project's managed identity | The governed Microsoft Learn tool |
-| `ai-platform-learn-user` | You, with your own Microsoft Entra token | Experimental: the same tool, called as you. Not used in this lab |
 
-None of them holds a key. Every call carries a Microsoft Entra token, and the
+Neither holds a key. Every call carries a Microsoft Entra token, and the
 gateway checks who is calling before it forwards anything.
 
-`ai-platform-learn-user` is experimental. Foundry
-[supports this user sign-in](https://learn.microsoft.com/azure/foundry/agents/how-to/configure-user-delegation)
-only for the tools it lists, not for custom MCP servers such as the gateway's,
-so this lab doesn't use it.
+Foundry lists `ai-platform-models` with type **API Management**, its type for
+AI Gateway model connections, and authentication **Project managed
+identity**. `ai-platform-learn` also appears under **Build → Tools** as a
+**Model Context Protocol (MCP)** tool. Use both as they are: don't edit them.
 
 ### 4. Build an agent on the governed model and tool (10 minutes)
 
@@ -175,8 +174,10 @@ so this lab doesn't use it.
 
 4. **Tools**: remove any tool the agent starts with, such as web search. Select
    **+ Add**, then in **Select a tool** pick `ai-platform-learn` on the
-   **Configured** tab. If it isn't listed, choose **Custom → Model Context
-   Protocol (MCP) → Create**, fill in the table below and select **Connect**.
+   **Configured** tab. If it isn't listed there but **Connections** shows it,
+   choose **Custom → Model Context Protocol (MCP) → Create**, fill in the table
+   below and select **Connect**. If **Connections** doesn't show it either, see
+   Troubleshooting.
 
    | Field | Value |
    |---|---|
@@ -203,7 +204,7 @@ can reach the alias's token limit and return 429. Wait a minute and retry. For
 | Control | What to do | What you see |
 |---|---|---|
 | Allow list | Ask *A developer needs a Microsoft Learn code sample that calls the Responses API from Python.* Compare the trace with the presenter's live `tools/list` output. If live output isn't available, use this recorded example from the [development gateway test](https://github.com/JoranBergfeld/foundry-bootcamp/pull/53): only `learn_microsoft_docs_search` and `learn_microsoft_docs_fetch` were returned. | The trace shows what the agent called, if anything. Live output shows what your gateway offered; the recorded example doesn't verify your gateway. |
-| Alias swap | Set **Model** to `ai-platform-models/platform-chat-mini`, select **Save** and ask the step 4 question again. | A similar answer from the low-cost model. Only the alias changed: no new key, connection or tool. |
+| Alias swap | Set **Model** to `ai-platform-models/platform-chat-mini`, select **Save** and ask the step 4 alias question again. | A similar answer from the low-cost model. Only the alias changed: no new key, connection or tool. |
 | Limits per identity | Read only; don't try to trigger them. | Above an alias's tokens per minute, the gateway returns 429. Above the estimated USD 2 per day on `platform-chat-mini`, it returns 403 `LlmCostQuotaExceeded`. Above 30 Learn calls per minute, it returns 429. |
 
 Why this works:
@@ -276,7 +277,7 @@ The split matches the two parts of the
   gateway.
 - You saw `gpt-5.4` and `gpt-5-mini` in the `platform` project, or the
   presenter showed them.
-- Your `lab6` project has the three `ai-platform-*` connections, none with
+- Your `lab6` project has both `ai-platform-*` connections, neither with
   a key.
 - `it-support-helper` answered on `ai-platform-models/platform-chat` with
   learn.microsoft.com citations, and its trace shows
@@ -298,18 +299,23 @@ The split matches the two parts of the
 - **The gateway or the `platform` project isn't listed**: sign in with your
   MicroHack account only, and check the directory and subscription filters.
   The platform lives in subscription `AiPlatformSubscriptionId`.
-- **The `ai-platform-*` connections are missing from `lab6`**: provisioning
-  couldn't connect your project. Tell the organizer and follow the presenter.
+- **The `ai-platform-*` connections are missing**: check that you're in
+  `lab6` (step 3); your other lab projects aren't connected to the gateway.
+  If they're missing from `lab6` too, provisioning couldn't connect your
+  project, so its identity has no gateway access yet. Don't recreate them by
+  hand: they would fail with 401 or 403. Tell the organizer, who reruns your
+  lab deployment to connect it, and follow the presenter meanwhile.
 - **`platform-chat` isn't in the model picker**: check that
   `ai-platform-models` is listed under **Connections**, then reload the agent.
   If it still isn't listed, follow the presenter.
 - **401 or 403 from the model or the tool**: a 403 that mentions
   `LlmCostQuotaExceeded` is the cost limit, not an access problem; see below.
-  Otherwise, new role assignments can take a few minutes; wait and retry. If it
-  persists, your project's identity may lack gateway access: keep whatever
-  works, tell the organizer which connection fails, and follow the presenter
-  for the parts of steps 4 and 5 you can't do. Don't switch to the
-  experimental `ai-platform-learn-user`.
+  Otherwise, check that the agent is in `lab6`: only that project's identity
+  gets gateway access, so the same connection fails in any other project. New
+  role assignments can take a few minutes; wait and retry. If it persists,
+  your project's identity lacks gateway access: keep whatever works, tell the
+  organizer which connection fails, and follow the presenter for the parts of
+  steps 4 and 5 you can't do.
 - **429 Too Many Requests**: your identity reached an alias's tokens per
   minute or the tool's calls per minute, or the shared central model is busy
   serving the whole room. Wait for the retry time in the message, or a minute,
@@ -318,8 +324,8 @@ The split matches the two parts of the
   retries and tell the organizer.
 - **403 `LlmCostQuotaExceeded`**: your identity used today's estimated budget
   on `platform-chat-mini`. Switch back to `platform-chat`.
-- **The agent answers without calling the tool**: start the question with
-  *Search Microsoft Learn:*, check that the tool is listed under **Tools**, and
+- **The agent answers without calling the tool**: add *Search Microsoft
+  Learn.* to the question, check that the tool is listed under **Tools**, and
   select **Save** again.
 - **"Unknown tool"**: expected for any tool outside the allow list, such as
   Learn's code-sample search.

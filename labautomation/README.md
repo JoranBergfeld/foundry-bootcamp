@@ -193,7 +193,7 @@ event and deploys an optional AI platform: a central Foundry run by a company
 platform team, published through an Azure AI Gateway (preview), with read-only
 views for every participant. At the end of `deploy-lab.ps1`, only each
 participant's `lab6` project is connected to the gateway's models and tools;
-the other lab projects stay independent of the hub. The hook
+the other lab projects stay independent of the platform. The hook
 never fails the event, and the labs never depend on it. Set
 `BOOTCAMP_SKIP_AI_PLATFORM=true` to switch it off. See
 [`ai-platform/README.md`](ai-platform/README.md).
