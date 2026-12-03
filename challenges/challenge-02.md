@@ -4,6 +4,9 @@
 >
 > Progress: 🟩🟩⬜⬜⬜⬜ — *Level up: your agent is about to read the archives.* 📚
 
+> [!NOTE]
+> Your Azure Portal credentials, which you need to access Microsoft Foundry, are under **Credentials** at the top of the screen.
+
 An agent is only as good as what it can find. This session builds a better retrieval path over our IT support tickets.
 
 ## 🤔 Why this session?

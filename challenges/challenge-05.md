@@ -4,6 +4,9 @@
 >
 > Progress: 🟩🟩🟩🟩🟩⬜ — *Almost there. Plug it in and watch it run.* 🔌
 
+> [!NOTE]
+> Your Azure Portal credentials, which you need to access Microsoft Foundry, are under **Credentials** at the top of the screen.
+
 Time for the real world: an application calls the agent, a service desk tool stores support calls, and we watch everything that happens.
 
 ## 🤔 Why this session?

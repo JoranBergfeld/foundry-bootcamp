@@ -4,6 +4,9 @@
 >
 > Progress: 🟩🟩🟩⬜⬜⬜ — *Halfway to lunch. Time to grade the agent.* 🕵️
 
+> [!NOTE]
+> Your Azure Portal credentials, which you need to access Microsoft Foundry, are under **Credentials** at the top of the screen.
+
 A support agent has a bug: it tells customers with an urgent weekend problem to wait until Monday. Let's catch it with data, fix it, and prove the fix works.
 
 ## 🤔 Why this session?

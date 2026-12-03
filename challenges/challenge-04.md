@@ -4,6 +4,9 @@
 >
 > Progress: 🟩🟩🟩🟩⬜⬜ — *Post-lunch power-up: time to ship.* 🚀
 
+> [!NOTE]
+> Your Azure Portal credentials, which you need to access Microsoft Foundry, are under **Credentials** at the top of the screen.
+
 An IT support assistant is already live in **dev** and **prod**. Your job: ship a new version safely, without users noticing a thing.
 
 ## 🤔 Why this session?
