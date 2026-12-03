@@ -261,6 +261,30 @@ Describe 'Runner azd bootstrap' {
             @($script:InstallTemps | Select-Object -Unique).Count | Should -Be 2
         }
 
+        It 'installs pinned versions when agents dependencies installed newer versions' {
+            $script:InstalledVersions = @{}
+            Mock Invoke-BootcampAzd {
+                if ($Arguments[0] -ne 'extension') { return }
+                if ($Arguments[2] -eq 'azure.ai.agents') {
+                    $script:InstalledVersions['azure.ai.projects'] = '1.1.2'
+                    $script:InstalledVersions['azure.ai.toolboxes'] = '1.1.1'
+                }
+                $name = $Arguments[2]
+                $requestedVersion = $Arguments[4]
+                if ($script:InstalledVersions.ContainsKey($name) -and
+                    [version]$script:InstalledVersions[$name] -gt [version]$requestedVersion -and
+                    $Arguments -notcontains '--force') {
+                    throw "cannot install $name in non-interactive mode: would downgrade"
+                }
+                $script:InstalledVersions[$name] = $requestedVersion
+            }
+
+            Initialize-BootcampAzd
+            foreach ($extension in $script:BootcampAzdExtensions.GetEnumerator()) {
+                $script:InstalledVersions[$extension.Key] | Should -Be $extension.Value
+            }
+        }
+
         It 'restores unset temp variables and propagates an extension install failure' {
             $env:TEMP = $env:TMP = $env:TMPDIR = $null
             Mock Invoke-BootcampAzd {

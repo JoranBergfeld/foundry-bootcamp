@@ -62,7 +62,7 @@ function Initialize-BootcampAzd {
     try {
         $env:TMPDIR = $env:TMP = $env:TEMP = $temp
         foreach ($extension in $script:BootcampAzdExtensions.GetEnumerator()) {
-            Invoke-BootcampAzd @('extension', 'install', $extension.Key, '--version', $extension.Value, '--no-prompt')
+            Invoke-BootcampAzd @('extension', 'install', $extension.Key, '--version', $extension.Value, '--force', '--no-prompt')
         }
     } finally {
         $env:TMPDIR = $previousTmpDir

@@ -30,7 +30,9 @@ release) and the `azure.ai.agents`, `azure.ai.projects`, `azure.ai.skills` and
 also use a private `TMPDIR`/`TMP`/`TEMP`, restored afterwards: azd stages dependency
 archives at fixed filenames outside `AZD_CONFIG_DIR`, so concurrent participant
 jobs otherwise corrupt or remove each other's downloads (checksum errors,
-missing archives or `unexpected EOF`). That azd uses the
+missing archives or `unexpected EOF`). Installs use `--force` to retain the
+compatible pinned versions when another extension has installed newer dependency
+versions. That azd uses the
 platform's lab-isolated Azure CLI login (`auth.useAzCliAuth`), so the runner
 needs outbound HTTPS to GitHub releases and the azd extension registry. An azd
 already on `PATH`, such as an organizer's, is used unchanged and must have its
