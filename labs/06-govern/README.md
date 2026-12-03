@@ -7,19 +7,19 @@ A central platform team publishes approved models and tools to every team
 through one **Azure AI Gateway** in front of a central Foundry. Teams get no
 keys and no direct access. They call stable aliases, and the gateway checks
 each caller, applies limits and allow lists, and records usage. You tour the
-gateway read-only, build an agent in your own project on a governed model and
-tool, try the controls, check the Azure Policy on your resources and see the
-platform team's view of usage.
+gateway read-only, build an IT support agent in your own project on a governed
+model and tool, try the controls, check the Azure Policy on your resources and
+see the platform team's view of usage.
 
 | | |
 |---|---|
 | **Time** | 40-45 minutes follow-along |
 | **You need** | Your participant account and dashboard values |
-| **You will build** | `learn-helper`, a prompt agent on a governed model and tool |
+| **You will build** | `it-support-helper`, an IT support prompt agent on a governed model and tool |
 | **You will see** | Aliases, an allow list, limits per identity, Azure Policy and usage |
 
 ```text
-learn-helper (your agent, in your lab6 project)
+it-support-helper (your agent, in your lab6 project)
   │  model ai-platform-models/platform-chat · tool ai-platform-learn
   │  signs in as your project's managed identity; no keys
   ▼
@@ -73,7 +73,7 @@ the event environment.
 |---|---|
 | The platform team's AI Gateway with aliases `platform-chat` and `platform-chat-mini` and tool server `learn` | Tour the gateway read-only |
 | The central Foundry `AiPlatformFoundryName` and its project `platform` | Look at the platform team's catalogue |
-| Connections `ai-platform-models` and `ai-platform-learn` in your `lab6` project, plus the experimental `ai-platform-learn-user` | Build the agent `learn-helper` on the first two |
+| Connections `ai-platform-models` and `ai-platform-learn` in your `lab6` project, plus the experimental `ai-platform-learn-user` | Build the agent `it-support-helper` on the first two |
 | Gateway access for your project's managed identity | Try the allow list, an alias swap and the limits |
 | Two Azure Policy assignments on your resource group | Check them and their compliance |
 | Gateway telemetry | Check usage and estimated cost |
@@ -151,18 +151,23 @@ so this lab doesn't use it.
 ### 4. Build an agent on the governed model and tool (10 minutes)
 
 1. In `lab6`, select **Build → Agents → + New agent** (or **Create an
-   agent**) and name it `learn-helper`. If that name is taken, add your own
-   suffix.
+   agent**) and name it `it-support-helper`. If that name is taken, add your
+   own suffix.
 2. **Model**: select `platform-chat` from the connection `ai-platform-models`
    (shown as `ai-platform-models/platform-chat`), not your own
    `ChatDeploymentName`.
 3. **Instructions**: paste
 
    ```text
-   You answer questions about Microsoft products and Azure. Use the Microsoft
-   Learn tools to search and read Microsoft Learn, and cite the pages you used.
-   If the tools don't cover a question, say so. Keep answers short.
+   You are an IT support agent for our organization. For questions about
+   Microsoft products and Azure, use the Microsoft Learn tools to search and
+   read Microsoft Learn, and cite the pages you used. For other IT questions,
+   or if the tools don't cover a question, say you can't answer it and suggest
+   raising a support ticket. Don't guess. Keep answers short.
    ```
+
+   The agent's only knowledge source is Microsoft Learn, so it declines other
+   IT questions rather than answering them without evidence.
 
 4. **Tools**: remove any tool the agent starts with, such as web search. Select
    **+ Add**, then in **Select a tool** pick `ai-platform-learn` on the
@@ -177,9 +182,11 @@ so this lab doesn't use it.
    | **Audience** | `https://azure-api.net/aigateway` |
 
 5. Select **Save**.
-6. In the chat, ask *Search Microsoft Learn: what is an alias in Azure AI
-   Gateway?* If the agent asks to call the tool, select **Approve**. The answer
-   cites learn.microsoft.com pages.
+6. In the chat, ask *A colleague asks: what is an alias in Azure AI Gateway?
+   Search Microsoft Learn.* If the agent asks to call the tool, select
+   **Approve**. The answer cites learn.microsoft.com pages. Then ask *The
+   office printer keeps jamming. How do I fix it?* The agent says it can't
+   answer and suggests raising a ticket.
 7. Open the trace (the link under the reply, or the agent's **Traces** tab) and
    find the call to `learn_microsoft_docs_search`.
 
@@ -191,7 +198,7 @@ can reach the alias's token limit and return 429. Wait a minute and retry. For
 
 | Control | What to do | What you see |
 |---|---|---|
-| Allow list | Ask *Find a Microsoft Learn code sample that calls the Responses API from Python.* Compare the trace with the presenter's live `tools/list` output. If live output isn't available, use this recorded example from the [development gateway test](https://github.com/JoranBergfeld/foundry-bootcamp/pull/53): only `learn_microsoft_docs_search` and `learn_microsoft_docs_fetch` were returned. | The trace shows what the agent called, if anything. Live output shows what your gateway offered; the recorded example doesn't verify your gateway. |
+| Allow list | Ask *A developer needs a Microsoft Learn code sample that calls the Responses API from Python.* Compare the trace with the presenter's live `tools/list` output. If live output isn't available, use this recorded example from the [development gateway test](https://github.com/JoranBergfeld/foundry-bootcamp/pull/53): only `learn_microsoft_docs_search` and `learn_microsoft_docs_fetch` were returned. | The trace shows what the agent called, if anything. Live output shows what your gateway offered; the recorded example doesn't verify your gateway. |
 | Alias swap | Set **Model** to `ai-platform-models/platform-chat-mini`, select **Save** and ask the step 4 question again. | A similar answer from the low-cost model. Only the alias changed: no new key, connection or tool. |
 | Limits per identity | Read only; don't try to trigger them. | Above an alias's tokens per minute, the gateway returns 429. Above the estimated USD 2 per day on `platform-chat-mini`, it returns 403 `LlmCostQuotaExceeded`. Above 30 Learn calls per minute, it returns 429. |
 
@@ -267,9 +274,9 @@ The split matches the two parts of the
   presenter showed them.
 - Your `lab6` project has the three `ai-platform-*` connections, none with
   a key.
-- `learn-helper` answered on `ai-platform-models/platform-chat` with
+- `it-support-helper` answered on `ai-platform-models/platform-chat` with
   learn.microsoft.com citations, and its trace shows
-  `learn_microsoft_docs_search`.
+  `learn_microsoft_docs_search`. It declined the printer question.
 - The code-sample question used only docs search and fetch, and the agent
   answered on `platform-chat-mini` after the alias swap.
 - You found both policy assignments on `ResourceGroupName` and their
