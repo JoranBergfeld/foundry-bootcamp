@@ -49,6 +49,7 @@ function Invoke-AiPlatformArm {
         $status = [int]$response.StatusCode
         if (($status -ge 200 -and $status -lt 300) -or $status -in $AcceptStatus) { return $response }
         if (($status -eq 429 -or $status -ge 500) -and $attempt -lt 5) {
+            Write-AiPlatformProgress "Azure Resource Manager $Method $Path returned HTTP $status on attempt $attempt; retrying in $(10 * $attempt) seconds."
             Start-Sleep -Seconds (10 * $attempt)
             continue
         }
@@ -116,13 +117,18 @@ function Get-AiPlatformCapacityPlan([string]$Region, [hashtable]$ExistingCapacit
     foreach ($model in $catalog.models) {
         $wanted = [Math]::Min([int]$model.maximumCapacity, [Math]::Max([int]$model.minimumCapacity, [int]$model.capacityPerParticipant * $viewerIds.Count))
         $usage = $usages | Where-Object { $_['name'] -and $_.name['value'] -eq "OpenAI.GlobalStandard.$($model.model)" } | Select-Object -First 1
+        $requested = $wanted
         if ($usage) {
             $free = [int]$usage.limit - [int]$usage.currentValue + [int]($ExistingCapacities[$model.deployment] ?? 0)
+            Write-AiPlatformProgress "In '$Region', $($model.model) quota: limit $($usage.limit), used $($usage.currentValue), this platform's existing $([int]($ExistingCapacities[$model.deployment] ?? 0)), free $free."
             if ($free -lt [int]$model.minimumCapacity) {
                 return @{ Sufficient = $false; Reason = "$($model.model) has $free GlobalStandard capacity left, below the minimum $($model.minimumCapacity)" }
             }
             $wanted = [Math]::Min($wanted, $free)
+        } else {
+            Write-AiPlatformProgress "In '$Region', no GlobalStandard usage was reported for $($model.model); not capping it by quota."
         }
+        Write-AiPlatformProgress "Sizing '$($model.deployment)' ($($model.model)) at $wanted capacity units: $($model.capacityPerParticipant) per participant x $($viewerIds.Count) = $requested after the $($model.minimumCapacity)-$($model.maximumCapacity) range."
         $capacities[$model.deployment] = $wanted
     }
     @{ Sufficient = $true; Capacities = $capacities }
@@ -205,6 +211,7 @@ function Invoke-AiPlatformDeployment {
     }
     # A rerun reuses the name; until this submission replaces it, the record is the earlier run's result.
     $previous = Get-AzResourceGroupDeployment -ResourceGroupName $resourceGroupName -Name $Name -ErrorAction SilentlyContinue
+    Write-AiPlatformProgress "Submitting deployment '$Name' to resource group $resourceGroupName (timeout $TimeoutMinutes minutes)$(if ($previous) { "; replacing an earlier run that ended as $($previous.ProvisioningState)" })."
     $job = New-AzResourceGroupDeployment -Name $Name -ResourceGroupName $resourceGroupName -TemplateFile $TemplateFile `
         -TemplateParameterObject $Parameters -Mode Incremental -AsJob
     $deadline = [DateTime]::UtcNow.AddMinutes($TimeoutMinutes)
@@ -232,6 +239,8 @@ function Invoke-AiPlatformDeployment {
         $failures = @(Get-AiPlatformDeploymentFailure -ResourceGroupName $resourceGroupName -DeploymentName $Name)
         throw "Deployment '$Name' ended as $state. $($failures -join ' | ')"
     }
+    $correlation = $deployment.PSObject.Properties['CorrelationId']
+    Write-AiPlatformProgress "Deployment '$Name' succeeded$(if ($correlation -and $correlation.Value) { " (correlation ID $($correlation.Value))" })."
     $outputs = @{}
     if ($deployment.Outputs) {
         foreach ($key in $deployment.Outputs.Keys) { $outputs[$key] = $deployment.Outputs[$key].Value }
@@ -332,7 +341,9 @@ if ($placed.Count -gt 0) {
     foreach ($deployment in Get-AiPlatformArmList "$scope/providers/Microsoft.CognitiveServices/accounts/$($names.FoundryAccountName)/deployments?api-version=$cognitiveApi") {
         if ($deployment['sku']) { $existingCapacities[$deployment.name] = [int]$deployment.sku.capacity }
     }
+    Write-AiPlatformProgress "Existing platform found in '$($candidates[0])'; keeping that region. Existing model capacities: $(if ($existingCapacities.Count) { ($existingCapacities.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ', ' } else { 'none' })."
 }
+Write-AiPlatformProgress "Candidate regions: $($candidates -join ', '). Azure AI Gateway regions: $($gatewayRegions -join ', ')."
 
 $selection = $null
 $skipped = [Collections.Generic.List[string]]::new()
@@ -363,7 +374,7 @@ foreach ($region in $candidates) {
 if (-not $selection) {
     throw "No supplied region can host the AI platform: $($skipped -join '; '). Supply a region where Azure AI Gateway runs and ai-platform-catalog.json's models have GlobalStandard quota, such as swedencentral."
 }
-Write-AiPlatformProgress "Region: $($selection.Region)."
+Write-AiPlatformProgress "Region: $($selection.Region). Capacities: $(($selection.Capacities.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ', ')."
 
 Invoke-AiPlatformDeletedAccountPurge -AccountName $names.FoundryAccountName
 if (-not $group) {
@@ -404,6 +415,7 @@ foreach ($key in @('gatewayName', 'gatewayId', 'gatewayUrl', 'gatewayPrincipalId
 $telemetry = Connect-AiPlatformTelemetry -Platform $platform
 $readyTags = @{ $script:AiPlatformEventTag = $eventName; $script:AiPlatformStateTag = 'ready'; 'ai-platform-telemetry' = $(if ($telemetry) { 'enabled' } else { 'failed' }) }
 $null = Update-AzTag -ResourceId $group.ResourceId -Tag $readyTags -Operation Merge
+Write-AiPlatformProgress "Resource group $($names.ResourceGroupName) tagged '$($script:AiPlatformStateTag)=ready'; participant hooks can now connect."
 Write-AiPlatformProgress "Ready: gateway $($platform.gatewayName), Foundry $($platform.foundryAccountName)."
 
 [ordered]@{

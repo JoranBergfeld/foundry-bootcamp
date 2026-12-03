@@ -24,7 +24,10 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-if ($env:BOOTCAMP_SKIP_AI_PLATFORM -ceq 'true') { return }
+if ($env:BOOTCAMP_SKIP_AI_PLATFORM -ceq 'true') {
+    Write-Information -MessageData '[ai-platform] BOOTCAMP_SKIP_AI_PLATFORM is true; not connecting the AI platform.' -InformationAction Continue
+    return
+}
 # Outside the MicroHack platform there is no event, so there is no platform to find.
 if (-not (Get-Command Get-MhhGroupName -ErrorAction SilentlyContinue)) { return }
 
@@ -62,7 +65,8 @@ function Invoke-AiPlatformRest([string]$Method, [string]$Path, [string]$Payload,
         }
         if ($status -eq 200 -or $status -in $AcceptStatus) { return $response }
         $retryable = $status -in @(0, 401, 408, 429) -or $status -ge 500
-        if (-not $retryable -or $attempt -ge $maxAttempts) { throw "$Method $Path failed: $failure" }
+        if (-not $retryable -or $attempt -ge $maxAttempts) { throw "$Method $Path failed after $attempt attempt(s): $failure" }
+        Write-AiPlatformProgress "$Method $Path attempt $attempt of $maxAttempts failed ($failure); retrying in $(15 * $attempt) seconds."
         Start-Sleep -Seconds (15 * $attempt)
         Update-AiPlatformToken
     }
@@ -109,10 +113,16 @@ function Get-AiPlatformStatus([string]$PlatformSubscriptionId) {
 function New-AiPlatformDeployment([string]$Name, [string]$TemplateFile, [hashtable]$Parameters) {
     $maxAttempts = 3
     for ($attempt = 1; ; $attempt++) {
+        Write-AiPlatformProgress "Deploying '$Name' ($TemplateFile) to resource group $ResourceGroupName, attempt $attempt of $maxAttempts..."
+        $started = [DateTime]::UtcNow
         try {
             $result = New-AzResourceGroupDeployment -Name $Name -ResourceGroupName $ResourceGroupName `
                 -TemplateFile (Join-Path $PSScriptRoot $TemplateFile) -Mode Incremental -TemplateParameterObject $Parameters
-            if ($result -and $result.ProvisioningState -eq 'Succeeded') { return $result }
+            if ($result -and $result.ProvisioningState -eq 'Succeeded') {
+                $correlation = $result.PSObject.Properties['CorrelationId']
+                Write-AiPlatformProgress "Deployment '$Name' succeeded in $([int]([DateTime]::UtcNow - $started).TotalSeconds) seconds$(if ($correlation -and $correlation.Value) { " (correlation ID $($correlation.Value))" })."
+                return $result
+            }
             $failure = "it ended as $(if ($result) { $result.ProvisioningState } else { 'nothing' })"
         } catch {
             $failure = $_.Exception.Message
@@ -130,6 +140,7 @@ if ($ProjectResourceId -notmatch '^/subscriptions/[^/]+/resourceGroups/[^/]+/pro
 $accountName = $Matches[1]
 $projectName = $Matches[2]
 $eventName = Get-AiPlatformEventName
+Write-AiPlatformProgress "Connecting project '$projectName' (account '$accountName', resource group $ResourceGroupName, subscription $SubscriptionId) for event '$eventName'; waiting up to $WaitMinutes minutes for the platform."
 Update-AiPlatformToken
 
 # Resource Graph sees only subscriptions this identity can read, so a missing platform can also mean missing access.
@@ -149,6 +160,7 @@ if ($found.Count -eq 0) {
     Write-AiPlatformSkipped "no AI platform for event '$eventName' is visible to this provisioner."
     return
 }
+Write-AiPlatformProgress "Found the AI platform resource group '$($script:AiPlatformResourceGroupName)' for event '$eventName' in subscription(s): $($found -join ', ')."
 
 $maxChecks = [Math]::Max(1, [int][Math]::Ceiling($WaitMinutes * 2))
 for ($check = 1; ; $check++) {
@@ -168,12 +180,18 @@ for ($check = 1; ; $check++) {
         Write-AiPlatformSkipped "it was still deploying after $WaitMinutes minutes ($summary)."
         return
     }
-    if ($check -eq 1) { Write-AiPlatformProgress "Waiting up to $WaitMinutes minutes for the AI platform to finish deploying ($summary)..." }
+    if ($check -eq 1) {
+        Write-AiPlatformProgress "Waiting up to $WaitMinutes minutes for the AI platform to finish deploying ($summary)..."
+    } elseif ($check % 10 -eq 0) {
+        Write-AiPlatformProgress "Still waiting for the AI platform after $([int]($check / 2)) minutes ($summary)..."
+    }
     Start-Sleep -Seconds 30
     Update-AiPlatformToken
 }
 if ($platform.State -ne 'ready') {
     Write-AiPlatformProgress "The AI platform in subscription $($platform.SubscriptionId) is marked '$($platform.State)', but its last deployment succeeded; connecting to it."
+} else {
+    Write-AiPlatformProgress "Using the AI platform in subscription $($platform.SubscriptionId) ($($platform.Summary))."
 }
 
 $outputs = @{}
@@ -186,8 +204,9 @@ foreach ($key in @('gatewayName', 'gatewayId', 'gatewayUrl', 'gatewayLocation'))
 $project = Get-AiPlatformJson "$($ProjectResourceId)?api-version=2025-06-01"
 $principalId = if ($project['identity']) { $project.identity['principalId'] } else { $null }
 if ([string]::IsNullOrWhiteSpace($principalId)) { throw "Project '$projectName' has no managed identity." }
+Write-AiPlatformProgress "Project '$projectName' has managed identity $principalId."
 
-Write-AiPlatformProgress "Connecting project '$projectName' to AI Gateway $($outputs.gatewayName)..."
+Write-AiPlatformProgress "Connecting project '$projectName' to AI Gateway $($outputs.gatewayName) at $($outputs.gatewayUrl) ($($outputs.gatewayLocation))..."
 $null = New-AiPlatformDeployment -Name 'ai-platform-connections' -TemplateFile 'ai-platform-connections.bicep' -Parameters @{
     accountName = $accountName
     projectName = $projectName
@@ -196,6 +215,7 @@ $null = New-AiPlatformDeployment -Name 'ai-platform-connections' -TemplateFile '
     gatewayUrl = $outputs.gatewayUrl
     gatewayLocation = $outputs.gatewayLocation
 }
+Write-AiPlatformProgress "Project '$projectName' has its AI platform connections. Granting its managed identity gateway access in subscription $($platform.SubscriptionId)..."
 
 # This succeeds only if the provisioner may write role assignments in the platform subscription. Without it, the
 # connections exist but the gateway rejects the project's identity.
