@@ -757,6 +757,7 @@ resource lab5Containers 'Microsoft.Storage/storageAccounts/blobServices/containe
   'lab5-knowledge-policies'
   'lab5-call-records'
   'lab5-function-deployments'
+  'lab5-evaluations'
 ]: if (enableLab5) {
   parent: blobService
   name: name
@@ -896,11 +897,27 @@ resource lab5ProvisionerSearchData 'Microsoft.Authorization/roleAssignments@2022
   }
 }
 
+resource lab5EvalsStorageConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-09-01' = if (enableLab5) {
+  parent: projects[lab5]
+  name: 'lab5-evals-storage'
+  properties: {
+    category: 'AzureStorageAccount'
+    target: 'https://${storage.name}.blob.${environment().suffixes.storage}'
+    authType: 'AAD'
+    isSharedToAll: true
+    metadata: {
+      ApiType: 'Azure'
+      ResourceId: storage.id
+    }
+  }
+}
+
 resource lab5KnowledgeConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-10-01-preview' = if (enableLab5) {
   parent: projects[lab5]
   name: 'lab5-support-knowledge'
   properties: {
     category: 'RemoteTool'
+    #disable-next-line BCP036
     authType: 'ProjectManagedIdentity'
     audience: 'https://search.azure.com/'
     target: 'https://${search.name}.search.windows.net/knowledgebases/lab5-support-knowledge/mcp?api-version=2026-11-01-preview'

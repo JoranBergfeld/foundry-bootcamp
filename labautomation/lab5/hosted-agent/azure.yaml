@@ -1,0 +1,36 @@
+name: lab5-hosted-copilot
+services:
+  lab5:
+    host: azure.ai.project
+    endpoint: ${AZURE_AI_PROJECT_ENDPOINT}
+  lab5-support-agent-hosted:
+    host: azure.ai.agent
+    project: .
+    language: python
+    uses:
+      - lab5
+    kind: hosted
+    name: lab5-support-agent-hosted
+    description: Lab 5 service-desk demo (GitHub Copilot SDK).
+    codeConfiguration:
+      runtime: python_3_13
+      entryPoint: main.py
+      dependencyResolution: remote_build
+    protocols:
+      - protocol: responses
+        version: 2.0.0
+    policies:
+      - type: rai_policy
+        raiPolicyName: ${CUSTOMER_SUPPORT_GUARDRAIL_RESOURCE_ID}
+    env:
+      AZURE_AI_PROJECT_ENDPOINT: ${AZURE_AI_PROJECT_ENDPOINT}
+      AZURE_AI_MODEL_DEPLOYMENT_NAME: ${COPILOT_MODEL_DEPLOYMENT_NAME}
+      TOOLBOX_ENDPOINT: ${HOSTED_SUPPORT_TOOLBOX_ENDPOINT}
+      SUPPORT_GUARDRAIL_NAME: customer-support-guardrail
+      PYTHONNOUSERSITE: "1"
+    container:
+      resources:
+        cpu: "0.5"
+        memory: 1Gi
+infra:
+  provider: microsoft.foundry

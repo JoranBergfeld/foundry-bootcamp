@@ -19,6 +19,7 @@ function New-FakeAzureDataPlane {
         EvalsFileContentAsString = $false
         EvalsConnectionSharedToAll = $false
         ProjectProperties = @{ provisioningState = 'Succeeded'; displayName = 'bootcamp'; isDefault = $false }
+        CostControls = @{}
     }
 }
 
@@ -113,7 +114,10 @@ function Invoke-FakeAzureDataPlane {
             [Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json -AsHashtable
         } else { $null }
         if ($url.Host -eq 'management.azure.com') {
-            if ($path -match '/connections/([^/]+)$') {
+            if ($path -match '/costControls/[^/]+$') {
+                if ($methodName -eq 'Put') { $State.CostControls[$path] = $json }
+                if ($State.CostControls.ContainsKey($path)) { $result = $State.CostControls[$path] } else { $status = 404 }
+            } elseif ($path -match '/connections/([^/]+)$') {
                 $name = $Matches[1]
                 if ($methodName -eq 'Put') {
                     if ($foundry.Connections.ContainsKey($name)) { throw 'Existing toolbox connection was overwritten.' }

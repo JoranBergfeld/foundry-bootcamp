@@ -12,11 +12,16 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from azure.ai.projects import AIProjectClient
+from azure.ai.projects.models import VersionRefIndicator
 from azure.identity import AzureCliCredential, ManagedIdentityCredential
 from openai import RateLimitError
 
 CALLERS = json.loads(Path(__file__).with_name("callers.json").read_text())
-LABELS = {"support": "Support agent", "copilot": "Copilot agent (preview)"}
+LABELS = {
+    "support": "Support agent",
+    "copilot": "Copilot agent (preview)",
+    "hosted": "Hosted Copilot SDK agent",
+}
 logger = logging.getLogger(__name__)
 
 
@@ -100,6 +105,10 @@ class Foundry:
                 "name": config.get("AGENT_LAB5_SUPPORT_AGENT_COPILOT_NAME", "lab5-support-agent-copilot"),
                 "version": config.get("AGENT_LAB5_SUPPORT_AGENT_COPILOT_VERSION", "1"),
             },
+            "hosted": {
+                "name": config.get("AGENT_LAB5_SUPPORT_AGENT_HOSTED_NAME", "lab5-support-agent-hosted"),
+                "version": config.get("AGENT_LAB5_SUPPORT_AGENT_HOSTED_VERSION", "1"),
+            },
         }
         for target in self.agents.values():
             if not re.fullmatch(r"[A-Za-z0-9_-]+", target["name"]) or not re.fullmatch(
@@ -126,6 +135,11 @@ class Foundry:
                 default_query={"api-version": "v1"},
                 default_headers={"Foundry-Features": "MicrosoftCopilot=V1Preview"},
             ),
+            "hosted": self.base.with_options(
+                base_url=f"{endpoint}/agents/{self.agents['hosted']['name']}/endpoint/protocols/openai",
+                default_query={"api-version": "v1"},
+                timeout=210,
+            ),
         }
 
     def ask(self, state, caller, agent, message):
@@ -135,9 +149,6 @@ class Foundry:
         selection = [caller, agent, target["version"]]
         if state.get("selection") != selection:
             state.clear()
-        if not state.get("conversation"):
-            state["conversation"] = rate_limit_retry(client.conversations.create).id
-            state["selection"] = selection
         prompt = (
             f"This is a synthetic support-call demo. The operator has caller {caller} on the line. "
             f"Use customer_id {caller} for the actual support-call tools. This selected demo ID "
@@ -147,14 +158,25 @@ class Foundry:
             "Respond in English.\n\n"
             f"Operator's question:\n{message}"
         )
-        options = {} if agent == "copilot" else {"max_output_tokens": 2500, "max_tool_calls": 6}
+        options = {"max_output_tokens": 2500, "max_tool_calls": 6} if agent == "support" else {}
         started = time.monotonic()
         try:
+            extra_body = {"agent_reference": {"type": "agent_reference", **target}}
+            if agent == "hosted":
+                if not state.get("agent_session_id"):
+                    session = self.project.agents.create_session(
+                        target["name"], version_indicator=VersionRefIndicator(agent_version=target["version"])
+                    )
+                    state["agent_session_id"] = session.agent_session_id
+                extra_body = {"agent_session_id": state["agent_session_id"]}
+            if not state.get("conversation"):
+                state["conversation"] = rate_limit_retry(client.conversations.create).id
+                state["selection"] = selection
             response = rate_limit_retry(
                 client.responses.create,
                 input=prompt,
                 conversation=state["conversation"],
-                extra_body={"agent_reference": {"type": "agent_reference", **target}},
+                extra_body=extra_body,
                 **options,
             )
             while response.status in ("queued", "in_progress"):
