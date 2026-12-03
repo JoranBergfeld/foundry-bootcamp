@@ -6,6 +6,7 @@
 
 > [!NOTE]
 > Your Azure Portal credentials, which you need to access Microsoft Foundry, are under [**Credentials**](./credentials) at the top of the screen.
+> Use **Entra ID Username** as your username and **Entra ID TAP** when prompted for the Temporary Access Pass.
 
 A central platform team publishes approved models and tools through one **Azure AI Gateway**. You build an IT support agent on top of it, with no keys required. It answers Microsoft and Azure questions from Microsoft Learn.
 

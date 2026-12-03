@@ -6,6 +6,7 @@
 
 > [!NOTE]
 > Your Azure Portal credentials, which you need to access Microsoft Foundry, are under [**Credentials**](./credentials) at the top of the screen.
+> Use **Entra ID Username** as your username and **Entra ID TAP** when prompted for the Temporary Access Pass.
 
 Time for the real world: an application calls the agent, a service desk tool stores support calls, and we watch everything that happens.
 
