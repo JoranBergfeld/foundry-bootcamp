@@ -1,4 +1,4 @@
-# Challenge 04: Deploy it
+# Challenge 04: Deploy It - Release and roll back a hosted agent
 
 > 🧊 **Foundry Bootcamp** · Session 4 of 6 · ⏰ 13:00
 >

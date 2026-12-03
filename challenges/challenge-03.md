@@ -1,4 +1,4 @@
-# Challenge 03: Evaluate it
+# Challenge 03: Evaluate It - Test and improve agent quality
 
 > 🧊 **Foundry Bootcamp** · Session 3 of 6 · ⏰ 11:00
 >

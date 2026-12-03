@@ -1,4 +1,4 @@
-# Challenge 06: Govern it
+# Challenge 06: Govern It - Build with centrally managed models and tools
 
 > 🧊 **Foundry Bootcamp** · Session 6 of 6 · ⏰ 15:00
 >

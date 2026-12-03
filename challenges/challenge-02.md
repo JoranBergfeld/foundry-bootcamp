@@ -1,4 +1,4 @@
-# Challenge 02: Build it (advanced, with advanced RAG)
+# Challenge 02: Build It (Advanced) - Improve agent knowledge with advanced retrieval
 
 > 🧊 **Foundry Bootcamp** · Session 2 of 6 · ⏰ 10:00
 >

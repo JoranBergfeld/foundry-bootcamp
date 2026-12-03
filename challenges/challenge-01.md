@@ -1,4 +1,4 @@
-# Challenge 01: Build it (basic)
+# Challenge 01: Build It - Build a basic agent in the Foundry portal
 
 > 🧊 **Foundry Bootcamp** · Session 1 of 6 · ⏰ 09:00
 >

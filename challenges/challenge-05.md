@@ -1,4 +1,4 @@
-# Challenge 05: Integrate it
+# Challenge 05: Integrate It - Connect applications and monitor agent performance
 
 > 🧊 **Foundry Bootcamp** · Session 5 of 6 · ⏰ 14:00
 >
