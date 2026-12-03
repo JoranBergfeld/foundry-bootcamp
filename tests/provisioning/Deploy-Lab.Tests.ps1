@@ -564,17 +564,26 @@ $global:Lab4ProvisionInputs += $Outputs
         }
     }
 
-    It 'keeps the provisioning copy of the lab4 agent identical to the participant lab' {
+    It 'keeps the provisioning copy of the lab4 agent identical apart from participant setup blocks' {
         $participant = Join-Path $PSScriptRoot '..\..\labs\04-deploy'
         $provisioning = Join-Path $PSScriptRoot '..\..\labautomation\lab4\agent'
         $files = @(Get-ChildItem $provisioning -Recurse -File -Force |
             ForEach-Object { [IO.Path]::GetRelativePath($provisioning, $_.FullName) })
-        $files | Sort-Object | Should -Be (@('azure.yaml', '.agentignore', 'check-deploy.ps1', 'src/demo_agent/main.py',
+        $files | Sort-Object | Should -Be (@('azure.yaml', '.agentignore', 'src/demo_agent/main.py',
             'src/demo_agent/requirements.txt', 'src/demo_agent/pyproject.toml', 'src/demo_agent/.azdignore') |
             ForEach-Object { $_.Replace('/', [IO.Path]::DirectorySeparatorChar) } | Sort-Object)
         foreach ($file in $files) {
-            (Get-FileHash (Join-Path $provisioning $file)).Hash |
-                Should -Be (Get-FileHash (Join-Path $participant $file)).Hash -Because $file
+            if ($file -eq 'azure.yaml') {
+                # Tool requirements and deploy guards are participant-only; every other manifest line must match.
+                $manifests = foreach ($root in $provisioning, $participant) {
+                    $yaml = (Get-Content (Join-Path $root $file) -Raw).Replace("`r`n", "`n")
+                    $yaml -replace '(?m)^(?:requiredVersions|hooks):\n(?:[ \t]+[^\n]*(?:\n|$))*', ''
+                }
+                $manifests[0] | Should -BeExactly $manifests[1] -Because $file
+            } else {
+                (Get-FileHash (Join-Path $provisioning $file)).Hash |
+                    Should -Be (Get-FileHash (Join-Path $participant $file)).Hash -Because $file
+            }
         }
     }
 

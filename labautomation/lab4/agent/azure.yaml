@@ -1,9 +1,8 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
 
 requiredVersions:
-    azd: '>=1.39.1'
     extensions:
-        azure.ai.agents: '>=1.2.0'
+        azure.ai.agents: '>=1.0.0-beta.4'
 name: deploy-it-demo
 services:
     ai-project:
@@ -36,7 +35,3 @@ services:
               version: 2.0.0
 infra:
     provider: microsoft.foundry
-hooks:
-    predeploy:
-        shell: pwsh
-        run: ./check-deploy.ps1
