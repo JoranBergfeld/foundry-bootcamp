@@ -1,5 +1,9 @@
 # Lab 01: Build it (basic)
 
+> 🧊 **Foundry Bootcamp** · Session 1 of 6 · ⏰ 09:00 · [Session overview](../../challenges/challenge-01.md)
+>
+> **Why:** Learn the ropes. An agent is a model, instructions and tools; see what each one changes before you tune anything.
+
 Build your first AI agent in Microsoft Foundry (no code).
 
 Part of the **Microsoft Foundry Winter Bootcamp** (MicroHack). Everything happens in the browser – no code, no SDK.

@@ -1,5 +1,13 @@
 # Lab 02: Build it (advanced, with advanced RAG)
 
+> 🧊 **Foundry Bootcamp** · Session 2 of 6 · ⏰ 10:00 · [Session overview](../../challenges/challenge-02.md)
+>
+> **Why:** Simple retrieval breaks on real questions. Learn the retrieval-augmented generation (RAG) patterns that keep answers grounded at scale.
+
+Ground an IT support agent on 100,000 past IT support tickets. You compare plain
+keyword search with agentic retrieval over a knowledge base, check the evidence
+it returns, then connect it to an agent.
+
 ## Prerequisites
 
 - Your organizer-provided participant environment, including the populated

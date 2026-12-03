@@ -1,5 +1,9 @@
 # Lab 06: Govern it
 
+> 🧊 **Foundry Bootcamp** · Session 6 of 6 · ⏰ 15:00 · [Session overview](../../challenges/challenge-06.md)
+>
+> **Why:** Central control over models, tools and cost, if your organization wants it. Decentralized organizations may not need it.
+
 Govern an agent the way an enterprise platform team does. Everything happens
 in the browser: no code and nothing to install.
 
