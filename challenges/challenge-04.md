@@ -1,8 +1,12 @@
-# Challenge 04: Deploy it
+# Challenge 04: Deploy It - Release and roll back a hosted agent
 
 > 🧊 **Foundry Bootcamp** · Session 4 of 6 · ⏰ 13:00
 >
 > Progress: 🟩🟩🟩🟩⬜⬜ — *Post-lunch power-up: time to ship.* 🚀
+
+> [!NOTE]
+> Your Azure Portal credentials, which you need to access Microsoft Foundry, are under [**Credentials**](./credentials) at the top of the screen.
+> Use **Entra ID Username** as your username and **Entra ID TAP** when prompted for the Temporary Access Pass.
 
 An IT support assistant is already live in **dev** and **prod**. Your job: ship a new version safely, without users noticing a thing.
 

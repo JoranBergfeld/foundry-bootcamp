@@ -1,8 +1,12 @@
-# Challenge 05: Integrate it
+# Challenge 05: Integrate It - Connect applications and monitor agent performance
 
 > 🧊 **Foundry Bootcamp** · Session 5 of 6 · ⏰ 14:00
 >
 > Progress: 🟩🟩🟩🟩🟩⬜ — *Almost there. Plug it in and watch it run.* 🔌
+
+> [!NOTE]
+> Your Azure Portal credentials, which you need to access Microsoft Foundry, are under [**Credentials**](./credentials) at the top of the screen.
+> Use **Entra ID Username** as your username and **Entra ID TAP** when prompted for the Temporary Access Pass.
 
 Time for the real world: an application calls the agent, a service desk tool stores support calls, and we watch everything that happens.
 
