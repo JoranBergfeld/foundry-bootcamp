@@ -12,6 +12,16 @@
     "mounts": [
         "source=${devcontainerId}-venv,target=${containerWorkspaceFolder}/.venv,type=volume"
     ],
+    "remoteEnv": {
+        "PATH": "${containerEnv:PATH}:/home/vscode/.azure/bin"
+    },
+    "forwardPorts": [8080],
+    "portsAttributes": {
+        "8080": {
+            "label": "Lab 5 demo app",
+            "onAutoForward": "notify"
+        }
+    },
     "postCreateCommand": "sudo chown vscode:vscode .venv && pwsh -NoProfile -File .devcontainer/setup.ps1",
     "customizations": {
         "vscode": {
@@ -24,7 +34,8 @@
                 "TeamsDevApp.vscode-ai-foundry",
                 "ms-azuretools.azure-dev",
                 "ms-azuretools.vscode-azurefunctions",
-                "ms-azuretools.vscode-bicep"
+                "ms-azuretools.vscode-bicep",
+                "charliermarsh.ruff"
             ],
             "settings": {
                 "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
