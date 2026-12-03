@@ -111,9 +111,10 @@ Create codespace** on a branch containing the devcontainer configuration.
 Codespaces uses the same Linux development environment without requiring local
 Docker; Codespaces compute/storage may have separate charges.
 
-Wait for setup to finish. It prepares PowerShell, Azure CLI/Bicep, azd and its
-agent extensions, uv, the root Python dependencies and the
-**Python (bootcamp-s5)** Jupyter kernel. Open a `pwsh` terminal at the repository
+Wait for setup to finish. It prepares PowerShell, Azure CLI/Bicep, azd with the
+`microsoft.foundry` and `azure.ai.evaluations` extensions, uv, the root Python
+dependencies, the **Python (bootcamp-s5)** Jupyter kernel and the repository's
+Pester/Az test modules. Open a `pwsh` terminal at the repository
 root and follow the sign-in and `.env` steps below. Setup deliberately does
 **not** authenticate to Azure or deploy resources. For Route C, open the app's
 forwarded port through VS Code's **Ports** tab; keep port visibility **Private**.

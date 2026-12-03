@@ -9,7 +9,8 @@ try {
     }
     $extensions = azd extension list -o json | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect azd extensions.' }
-    foreach ($extension in @('azure.ai.agents', 'azure.ai.skills', 'azure.ai.evaluations')) {
+    # microsoft.foundry bundles agents, skills, toolboxes, projects and connections; evaluations ships separately.
+    foreach ($extension in @('microsoft.foundry', 'azure.ai.evaluations')) {
         $installed = $extensions | Where-Object { $_.id -eq $extension -and $_.installedVersion }
         if (-not $installed) {
             azd extension install $extension --no-prompt
@@ -20,6 +21,20 @@ try {
     if ($LASTEXITCODE -ne 0) {
         az bicep install --only-show-errors
         if ($LASTEXITCODE -ne 0) { throw 'Cannot install Bicep.' }
+    }
+    # Repository tests: Pester 5.5+ and the Az modules used by the provisioning hooks.
+    $modules = @(
+        @{ Name = 'Pester'; MinimumVersion = '5.5.0' },
+        @{ Name = 'Az.Accounts'; MinimumVersion = '3.0.0' },
+        @{ Name = 'Az.Resources'; MinimumVersion = '7.0.0' }
+    )
+    foreach ($module in $modules) {
+        $present = Get-Module -ListAvailable -Name $module.Name |
+            Where-Object { $_.Version -ge [version]$module.MinimumVersion }
+        if (-not $present) {
+            Install-Module -Name $module.Name -MinimumVersion $module.MinimumVersion -Repository PSGallery `
+                -Scope CurrentUser -Force -SkipPublisherCheck -AllowClobber
+        }
     }
     uv sync --locked
     if ($LASTEXITCODE -ne 0) { throw 'Python dependency installation failed.' }
