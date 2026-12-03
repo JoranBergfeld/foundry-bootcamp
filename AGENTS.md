@@ -10,6 +10,9 @@ This repository holds the material for the **Winter Bootcamp**: six one-hour ses
 
 ## Agent skills
 
+This project was built with the microsoft-foundry skill. Before working on or
+answering questions about Foundry agents, read the microsoft-foundry skill first.
+
 ### Issue tracker
 
 Issues live in GitHub Issues for `JoranBergfeld/foundry-bootcamp`, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.

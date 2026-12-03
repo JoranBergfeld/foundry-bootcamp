@@ -76,4 +76,22 @@ Describe 'Foundry endpoint routing propagation' {
         { Invoke-ProvisioningRequest @script:Request -Method Patch } | Should -Throw '*HTTP 404*Storage connection*'
         Should -Invoke Invoke-WebRequest -Times 1 -Exactly
     }
+
+    It 'does not retry or wait on best-effort HTTP <Status> responses' -ForEach @(
+        @{ Status = 403 }
+        @{ Status = 429 }
+        @{ Status = 500 }
+    ) {
+        $script:Pending.StatusCode = $Status
+        { Invoke-ProvisioningRequest @script:Request -Method Get -NoRetry } | Should -Throw "*HTTP $Status*"
+        Should -Invoke Invoke-WebRequest -Times 1 -Exactly -ParameterFilter { $TimeoutSec -eq 15 }
+        Should -Invoke Start-Sleep -Times 0
+    }
+
+    It 'does not retry a best-effort transport failure' {
+        Mock Invoke-WebRequest { throw [System.Net.Http.HttpRequestException]::new('Connection failed') }
+        { Invoke-ProvisioningRequest @script:Request -Method Get -NoRetry } | Should -Throw '*Connection failed*'
+        Should -Invoke Invoke-WebRequest -Times 1 -Exactly
+        Should -Invoke Start-Sleep -Times 0
+    }
 }

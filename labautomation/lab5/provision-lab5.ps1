@@ -6,9 +6,10 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'Lab5Deployment.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Lab5Deployment.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'KnowledgeDeployment.psm1')
 Import-Module (Join-Path $PSScriptRoot 'McpDeployment.psm1')
+Import-Module (Join-Path $PSScriptRoot 'HostedDeployment.psm1')
 . (Join-Path $PSScriptRoot '..\provisioning-http.ps1')
 
 function Get-AgentDefinition([hashtable]$Config, [string]$File) {
@@ -160,7 +161,7 @@ function Find-AgentVersion([hashtable]$Config, [hashtable]$Agent) {
 }
 
 function Sync-Skills([hashtable]$Config) {
-    foreach ($name in @('servicedesk-triage', 'servicedesk-policy', 'servicedesk-export-calculation')) {
+    foreach ($name in @('servicedesk-calls', 'servicedesk-triage', 'servicedesk-policy', 'servicedesk-export-calculation')) {
         $args = @('ai', 'skill', 'show', $name, '--project-endpoint', $Config.AZURE_AI_PROJECT_ENDPOINT, '--output', 'json')
         $existing = Invoke-LabCli azd $args -AllowNotFound
         if (-not $existing) {
@@ -217,7 +218,7 @@ function Deploy-Copilot([hashtable]$Config) {
             AZURE_AI_PROJECT_ID = $Config.AZURE_AI_PROJECT_RESOURCE_ID
             AZURE_AI_PROJECT_RESOURCE_ID = $Config.AZURE_AI_PROJECT_RESOURCE_ID
             AZURE_AI_ACCOUNT_NAME = $Config.AZURE_AI_ACCOUNT_NAME
-            AZURE_AI_PROJECT_NAME = 'lab5'
+            AZURE_AI_PROJECT_NAME = $Config.AZURE_AI_PROJECT_NAME
             COPILOT_MODEL_DEPLOYMENT_NAME = $Config.COPILOT_MODEL_DEPLOYMENT_NAME
             CALCULATOR_MODEL_DEPLOYMENT_NAME = $Config.COPILOT_MODEL_DEPLOYMENT_NAME
             AZURE_AI_MODEL_DEPLOYMENT_NAME = $Config.COPILOT_MODEL_DEPLOYMENT_NAME
@@ -261,6 +262,40 @@ function Test-Lab5Runtime([hashtable]$Config, [object[]]$Records) {
     } 1
     $headers['MCP-Protocol-Version'] = $initialized.protocolVersion
     Test-LabCallSeed $Config $headers $Records
+}
+
+function Sync-Lab5EvaluationDataset([hashtable]$Config) {
+    $path = Join-Path $Config.Lab5AssetRoot 'support-golden-v2.jsonl'
+    $bytes = [IO.File]::ReadAllBytes($path)
+    $rows = @(Get-Content -LiteralPath $path | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        ForEach-Object { $_ | ConvertFrom-Json -AsHashtable })
+    if (-not $rows.Count -or @($rows.id | Sort-Object -Unique).Count -ne $rows.Count) {
+        throw 'Lab5 evaluation dataset requires nonempty, uniquely identified rows.'
+    }
+    foreach ($row in $rows) {
+        foreach ($field in @('id', 'query', 'context', 'ground_truth')) {
+            if (-not $row.ContainsKey($field) -or $row[$field] -isnot [string] -or
+                [string]::IsNullOrWhiteSpace($row[$field])) {
+                throw "Lab5 evaluation dataset has a missing or empty '$field' field."
+            }
+        }
+    }
+    $blobUri = "$($Config.AZURE_KNOWLEDGE_STORAGE_ENDPOINT)lab5-evaluations/support-golden-v2.jsonl"
+    $definition = @{
+        type = 'uri_file'; dataUri = $blobUri; connectionName = 'lab5-evals-storage'
+        tags = @{
+            bootcamp = 'foundry-bootcamp-lab5'
+            sha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+        }
+    }
+    $uri = "$($Config.AZURE_AI_PROJECT_ENDPOINT)/datasets/lab5-support-golden-v2/versions/1?api-version=v1"
+    $existing = Invoke-LabRequest $Config GET $uri -AllowMissing
+    if ($existing -and -not (Test-LabContains $existing $definition)) {
+        throw 'Lab5 evaluation dataset lab5-support-golden-v2/1 differs; publish a new version instead of overwriting it.'
+    }
+    Publish-ProvisioningBlob $blobUri $bytes 'application/jsonl; charset=utf-8'
+    if (-not $existing) { $null = Invoke-LabRequest $Config PATCH $uri $definition }
+    return @{ Lab5EvaluationDatasetName = 'lab5-support-golden-v2'; Lab5EvaluationDatasetVersion = '1' }
 }
 
 function Get-Lab5EvaluationRule([hashtable]$Config, [string]$Uri, [hashtable]$Headers) {
@@ -369,7 +404,8 @@ $config = @{
     AZURE_TENANT_ID = $context.Tenant.Id; AZURE_SUBSCRIPTION_ID = $SubscriptionId
     AZURE_RESOURCE_GROUP = $ResourceGroupName; AZURE_LOCATION = $Outputs.Region
     AZURE_AI_ACCOUNT_NAME = $Outputs.FoundryAccountName
-    AZURE_AI_PROJECT_NAME = 'lab5'; AZURE_AI_PROJECT_ENDPOINT = $Outputs.Lab5ProjectEndpoint
+    AZURE_AI_PROJECT_NAME = ($Outputs.Lab5ProjectResourceId -split '/')[-1]
+    AZURE_AI_PROJECT_ENDPOINT = $Outputs.Lab5ProjectEndpoint
     AZURE_AI_PROJECT_RESOURCE_ID = $Outputs.Lab5ProjectResourceId
     AZURE_KNOWLEDGE_STORAGE_RESOURCE_ID = $Outputs.StorageAccountResourceId
     AZURE_KNOWLEDGE_STORAGE_ENDPOINT = "https://$($Outputs.StorageAccountName).blob.core.windows.net/"
@@ -379,7 +415,7 @@ $config = @{
     DATE_TIME_MCP_ENDPOINT = $Outputs.McpServerUrl
     CUSTOMER_SUPPORT_GUARDRAIL_RESOURCE_ID = $Outputs.Lab5GuardrailResourceId
     MODEL_DEPLOYMENT_NAME = $Outputs.ChatDeploymentName
-    COPILOT_MODEL_DEPLOYMENT_NAME = $Outputs.Lab5CopilotChatDeploymentName
+    COPILOT_MODEL_DEPLOYMENT_NAME = $Outputs.ChatDeploymentName
     JUDGE_MODEL_DEPLOYMENT_NAME = $Outputs.JudgeDeploymentName
     EMBEDDING_MODEL_DEPLOYMENT_NAME = $Outputs.EmbeddingDeploymentName
     KNOWLEDGE_PUBLIC_ACCESS_APPROVED = 'true'
@@ -387,6 +423,7 @@ $config = @{
 }
 Assert-LabScope $config
 Assert-SupportGuardrail $config
+Sync-LabCostControls -ProjectResourceId $config.AZURE_AI_PROJECT_RESOURCE_ID -BestEffort
 $work = Join-Path ([IO.Path]::GetTempPath()) "bootcamp-lab5-$([guid]::NewGuid().ToString('N'))"
 $null = New-Item -ItemType Directory -Path $work
 try {
@@ -394,12 +431,13 @@ try {
     $archive = [IO.Compression.ZipFile]::OpenRead($archivePath)
     try {
         foreach ($entry in $archive.Entries) {
-            if ($entry.FullName -notmatch '^(knowledge-documents|call-records)/' -or
+            if ($entry.FullName -notmatch '^(knowledge-documents/|call-records/|support-golden-v2\.jsonl$)' -or
                 $entry.FullName -match '(^|/)\.\.(/|$)|\\|^/') { throw 'Lab5 archive has an unexpected path.' }
         }
     } finally { $archive.Dispose() }
     [IO.Compression.ZipFile]::ExtractToDirectory($archivePath, $work)
     $config.Lab5AssetRoot = $work
+    $datasetValues = Sync-Lab5EvaluationDataset $config
     $records = @(Get-Content -LiteralPath (Join-Path $work 'call-records\seed.json') -Raw | ConvertFrom-Json -AsHashtable)
     Publish-ProvisioningBlob "$($config.AZURE_KNOWLEDGE_STORAGE_ENDPOINT)lab5-call-records/seed.json" `
         ([IO.File]::ReadAllBytes((Join-Path $work 'call-records\seed.json'))) 'application/json; charset=utf-8'
@@ -437,6 +475,7 @@ try {
         throw 'Published support-agent definition differs.'
     }
     $copilot = Deploy-Copilot $config
+    $hostedValues = Deploy-HostedCopilot $config
     $evaluationValues = Sync-Lab5Evaluations $config
     $result = @{
         Lab5ProjectEndpoint = $Outputs.Lab5ProjectEndpoint
@@ -451,8 +490,10 @@ try {
         Lab5GuardrailResourceId = $config.CUSTOMER_SUPPORT_GUARDRAIL_RESOURCE_ID
         Lab5FunctionAppName = $Outputs.Lab5FunctionAppName
     }
+    foreach ($name in $datasetValues.Keys) { $result[$name] = $datasetValues[$name] }
     foreach ($name in $evaluationValues.Keys) { $result[$name] = $evaluationValues[$name] }
     foreach ($name in $toolboxValues.Keys) { $result[$name] = $toolboxValues[$name] }
+    foreach ($name in $hostedValues.Keys) { $result[$name] = $hostedValues[$name] }
     return $result
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force
