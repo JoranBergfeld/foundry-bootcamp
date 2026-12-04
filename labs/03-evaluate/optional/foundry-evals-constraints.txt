@@ -1,0 +1,4 @@
+# The pinned ai-agent-evals action calls beta.evaluators.get_version.
+azure-ai-projects==2.1.0
+# This SDK uses the httpx-backed OpenAI client and its Evals API.
+openai==2.32.0

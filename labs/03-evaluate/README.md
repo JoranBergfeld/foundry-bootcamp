@@ -244,7 +244,7 @@ skipped or not applicable, record that separately rather than as a pass.
 existing agent versions with the pinned `microsoft/ai-agent-evals` action. It
 has **not** been validated in the bootcamp environment, and it needs an Entra
 app registration with a GitHub federated credential that participants may not
-be permitted to create.
+be permitted to create. Detailed instructions [here](https://github.com/garima2510/foundry-botcamp-2026-evals/blob/main/weekend-support-demo/README.md)
 
 1. In a repository you own, copy the workflow to `.github/workflows/` and the
    `dataset` directory to the repository root. Commit a reviewed v3 file before
