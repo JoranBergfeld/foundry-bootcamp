@@ -389,6 +389,31 @@ Write-LabSummary $state 'After'
 $state.Values | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $ReportPath
 Write-Step "Report: $ReportPath"
 
+# Track what the doctor repaired: tag DoctorFixed=<fix>, appended to earlier fixes (for example 'lab5,lab6').
+$fixedScopes = [Collections.Generic.List[string]]::new()
+$fixedLabs = @($labsNeedingConnections + $labsNeedingRoles + @($rows | Where-Object { $_.ViewerRolesMissing.Count -gt 0 }))
+foreach ($group in @($fixedLabs | ForEach-Object { "$($_.SubscriptionId)|$($_.ResourceGroup)" } | Sort-Object -Unique)) {
+    $sub, $name = $group -split '\|'
+    $after = $state.Values | Where-Object { $_.ResourceGroup -eq $name } | Select-Object -First 1
+    if ($after -and $after.MissingConnections.Count -eq 0 -and $after.ProjectRoles -ge $expectedProjectRoles -and $after.ViewerRolesMissing.Count -eq 0) {
+        $fixedScopes.Add("/subscriptions/$sub/resourceGroups/$name")
+    }
+}
+if ($platformJob -or $viewersMissing.Count -gt 0) { $fixedScopes.Add($platformScope) }
+if ($fixedScopes.Count -gt 0) {
+    $tagPath = '/providers/Microsoft.Resources/tags/default?api-version=2021-04-01'
+    $current = @(Invoke-ArmParallel @($fixedScopes | ForEach-Object { [pscustomobject]@{ Key = $_; Method = 'GET'; Path = "$_$tagPath" } }))
+    $patches = foreach ($c in $current) {
+        $existing = if ($c.Json -and $c.Json.properties.tags) { "$($c.Json.properties.tags['DoctorFixed'])" } else { '' }
+        $value = (@($existing -split ',' | Where-Object { $_ }) + 'lab6' | Sort-Object -Unique) -join ','
+        [pscustomobject]@{ Key = $c.Key; Method = 'PATCH'; Path = "$($c.Key)$tagPath"
+            Body = @{ operation = 'Merge'; properties = @{ tags = @{ DoctorFixed = $value } } } | ConvertTo-Json -Depth 4 -Compress }
+    }
+    $tagged = @(Invoke-ArmParallel @($patches))
+    foreach ($t in $tagged | Where-Object { $_.Status -ne 200 }) { Write-Warning "$($t.Key): DoctorFixed tag failed, HTTP $($t.Status) $($t.Content)" }
+    Write-Step "Tagged $(@($tagged | Where-Object Status -eq 200).Count) resource groups DoctorFixed=lab6."
+}
+
 if ($platformJob) {
     Write-Step 'Waiting for the platform job to finish telemetry and tag the platform ready...'
     $values = $null
