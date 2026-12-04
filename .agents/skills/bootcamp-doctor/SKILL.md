@@ -13,6 +13,7 @@ Repairs a **live event** after the MicroHack platform under-delivered. Principle
 | Lab 6, AI Gateway | `scripts/fix-lab6-ai-platform.ps1` | Missing platform (`rg-ai-platform`: central Foundry and its catalog models, AI Gateway, telemetry); missing lab6 connections `ai-platform-models` / `ai-platform-learn`; missing gateway roles of each lab6 project identity; missing read-only roles of participants on the platform |
 | Subscription Reader | `scripts/fix-subscription-reader.ps1` | Removes the direct subscription `Reader` that MicroHack grants participants on their lab subscription after `deploy-lab.ps1` has already removed it |
 | Project storage | `scripts/fix-project-storage.ps1` | Missing Storage Blob Data Contributor for project identities on the lab storage account; without it, portal File Search uploads fail |
+| Participant telemetry (#81) | `scripts/fix-participant-telemetry.ps1` | Missing Monitoring Metrics Publisher for the participant on the lab's Application Insights; without it, saving portal trace annotations fails (401/403). **The rollout needs approval** |
 
 Later capabilities (lab3 evals toolbox, lab5 knowledge base, ...) are added as further `scripts/fix-*.ps1` with the same shape: detect, then `-Fix`, then tag the repaired resource groups `DoctorFixed=<lab>`.
 
@@ -133,6 +134,27 @@ Per lab: `ResourceGroup`, `SubscriptionId`, `Account`, `Participants`, `ProjectP
 **How:** the script grants the role to each project identity that lacks it, in parallel. It names each assignment the way bicep's `guid(storage.id, project.id, roleDefinitionId)` would, so a later template run finds the existing assignment instead of failing with `RoleAssignmentExists`.
 
 **Run on 4 December 2026:** 1,795 grants across 359 labs in about 7 minutes.
+
+## Participant telemetry (trace annotations, #81)
+
+```powershell
+.\.agents\skills\bootcamp-doctor\scripts\fix-participant-telemetry.ps1        # detect
+.\.agents\skills\bootcamp-doctor\scripts\fix-participant-telemetry.ps1 -Fix   # grant, tag DoctorFixed=annotations-81
+```
+
+**Symptom:** Tracing → trace → **Annotate** → save fails with 401 or 403.
+
+**Why:** a portal annotation is a telemetry write (`gen_ai.evaluation.result`) into the project's Application Insights. Lab Application Insights has `DisableLocalAuth: true`, so a write needs an Entra token with `Microsoft.Insights/Telemetry/Write`.
+- Without a token: 401 "Authentication required".
+- With a token but without the role: 403.
+
+Participants' resource-group Owner role has no data actions. PR #82 adds the grant to `foundry-core.bicep`.
+
+**How:** the participant is the User with Owner directly on `rg-labuser-*`. The script grants that user the role on `appi-<suffix>` and names the assignment like bicep's `guid(insights.id, participantId, roleDefinitionId)`, so PR #82's template finds it on a later run.
+
+**Status, 4 December 2026:**
+- Only `rg-labuser-0115` is fixed (a hotfix); 359 labs are still missing the grant.
+- **Don't run `-Fix` on all labs until @MathieuRietman approves #81/#82.**
 
 ## Learnings (December 2026 event, ~355 labs)
 
