@@ -343,7 +343,7 @@ module platformAccess 'ai-platform-access.bicep' = {
   ]
 }
 
-// Read-only views for every participant, in batches: six role assignments per participant would exceed ARM's
+// Read-only views for every participant, in batches: four role assignments per participant would exceed ARM's
 // 800-resources-per-template limit at about 130 participants. Each batch is one nested deployment.
 var viewerBatchSize = 100
 
@@ -352,7 +352,6 @@ module viewerAccess 'ai-platform-viewers.bicep' = [for batch in range(0, (length
   params: {
     foundryAccountName: account.name
     gatewayName: gateway.name
-    appInsightsName: insights.name
     logAnalyticsName: logs.name
     foundryViewerRoleId: foundryViewerRoleId
     viewers: take(skip(viewers, batch * viewerBatchSize), viewerBatchSize)

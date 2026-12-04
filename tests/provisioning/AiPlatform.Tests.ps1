@@ -88,6 +88,15 @@ Describe 'AI platform templates' {
         }
     }
 
+    It 'grants participants Reader once, on the platform resource group, not per resource' {
+        $arm = Build-Template 'ai-platform-viewers'
+        $arm.variables.roles.reader | Should -Be 'acdd72a7-3385-48ef-bd42-f606fba81ae7'
+        $readers = @(Get-TemplateResources $arm | Where-Object {
+                $_.type -eq 'Microsoft.Authorization/roleAssignments' -and "$($_.properties.roleDefinitionId)" -match "variables\('roles'\)\.reader" })
+        $readers.Count | Should -Be 1
+        $readers[0].ContainsKey('scope') | Should -BeFalse
+    }
+
     It 'keeps the viewer role free of inference, write and secret actions' {
         $arm = Build-Template 'ai-platform-viewer-role'
         $permissions = (Get-TemplateResources $arm | Where-Object type -eq 'Microsoft.Authorization/roleDefinitions').properties.permissions[0]

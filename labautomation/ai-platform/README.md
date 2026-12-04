@@ -76,7 +76,7 @@ identity, and cited Learn.
 
 | Principal | Central Foundry | AI Gateway | Telemetry |
 |---|---|---|---|
-| Participant (user) | Reader + Foundry Viewer: see models, deployments, connections | Reader + AI Gateway Developer: see models, aliases, tool servers and policies | Reader on App Insights, Log Analytics Reader, Monitoring readers on the gateway's OTLP data |
+| Participant (user) | Reader on `rg-ai-platform` (browse the group and every resource in it) + Foundry Viewer: see models, deployments, connections | AI Gateway Developer: see models, aliases, tool servers and policies | Log Analytics Reader, Monitoring readers on the gateway's OTLP data |
 | Participant (user), runtime | None: can't call central models | None: can't call aliases or tool servers | – |
 | Participant project identity | None | Models User on aliases, Tools User on tool servers | – |
 | Gateway identity | Foundry User (the only inference caller) | – | Metrics Publisher on the OTLP rule |
@@ -98,7 +98,7 @@ granted through groups, or granted after the global hook ran, go unnoticed.
 2. `deploy-ai-platform.ps1`: registers providers; picks the first supplied region
    that hosts AI Gateway, offers the models and has quota; deploys the viewer role,
    then `ai-platform.bicep` as deployment `ai-platform` (participants' read-only
-   roles go through `ai-platform-viewers.bicep` in batches of 100, because six
+   roles go through `ai-platform-viewers.bicep` in batches of 100, because four
    assignments per participant exceed ARM's 800-resources-per-template limit at
    about 130 participants); configures the gateway
    telemetry exporter; tags the resource group `ai-platform-state=ready`.
