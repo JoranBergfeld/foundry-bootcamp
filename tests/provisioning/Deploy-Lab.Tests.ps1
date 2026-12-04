@@ -645,9 +645,9 @@ $global:Lab4ProvisionInputs += $Outputs
         $tableGrant.Count | Should -Be 2
         foreach ($grant in $tableGrant) { $grant.Scope | Should -Match 'tableServices/tables.*SupportCalls' }
         $skillBlobGrant = @(Get-RoleGrants $arm | Where-Object {
-            $_.Role -match 'ba92f5b4-2d11-453d-a403-e96b0029c9fe' -and $_.Principal -match "variables\('lab5'\)"
+            $_.Role -match 'ba92f5b4-2d11-453d-a403-e96b0029c9fe' -and $_.Principal -match 'accounts/projects'
         })
-        $skillBlobGrant.Count | Should -Be 1
+        $skillBlobGrant.Count | Should -Be 1 -Because 'one loop covers every project, lab5 included'
         $skillBlobGrant[0].Scope | Should -Be "[resourceId('Microsoft.Storage/storageAccounts', variables('storageName'))]"
         $skillBlobGrant[0].PrincipalType | Should -Be 'ServicePrincipal'
         ($arm.outputs.Keys -join ',') | Should -Not -Match 'Key|Secret|Token'
@@ -1753,6 +1753,19 @@ $global:Lab4ProvisionInputs += $Outputs
         $reader[0].properties.principalId | Should -Match "accounts/projects'.*labProjects'\)\[copyIndex\(\)\].*identity.principalId"
         $reader[0].properties.principalType | Should -Be 'ServicePrincipal'
         $reader[0].scope | Should -Match 'Microsoft.Insights/components'
+    }
+
+    It 'grants every enabled lab project Blob Data Contributor on the lab storage, so portal File Search uploads work' {
+        $arm = (Get-CompiledCore -IncludeLab5).Arm
+        $blob = @($arm.resources | Where-Object {
+            $_.type -eq 'Microsoft.Authorization/roleAssignments' -and
+            $_.properties.roleDefinitionId -eq "[variables('storageBlobDataContributorRoleId')]" -and
+            "$($_.properties.principalId)" -match 'accounts/projects'
+        })
+        $blob.Count | Should -Be 1
+        $blob[0].copy.count | Should -Be "[length(variables('labProjects'))]"
+        $blob[0].condition | Should -Be "[variables('labProjects')[copyIndex()].enabled]"
+        $blob[0].scope | Should -Match 'Microsoft.Storage/storageAccounts'
     }
 
     It 'grants participants the agreed Search and Storage data-plane roles' {

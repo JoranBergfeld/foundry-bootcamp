@@ -12,6 +12,7 @@ Repairs a **live event** after the MicroHack platform under-delivered. Principle
 | All labs, check | `scripts/check-labs.ps1` | Nothing; read-only. Finds every gap between each lab and what `deploy-lab.ps1` provisions, on the control and data plane, so you know which `fix-*` to run or write |
 | Lab 6, AI Gateway | `scripts/fix-lab6-ai-platform.ps1` | Missing platform (`rg-ai-platform`: central Foundry and its catalog models, AI Gateway, telemetry); missing lab6 connections `ai-platform-models` / `ai-platform-learn`; missing gateway roles of each lab6 project identity; missing read-only roles of participants on the platform |
 | Subscription Reader | `scripts/fix-subscription-reader.ps1` | Removes the direct subscription `Reader` that MicroHack grants participants on their lab subscription after `deploy-lab.ps1` has already removed it |
+| Project storage | `scripts/fix-project-storage.ps1` | Missing Storage Blob Data Contributor for project identities on the lab storage account; without it, portal File Search uploads fail |
 
 Later capabilities (lab3 evals toolbox, lab5 knowledge base, ...) are added as further `scripts/fix-*.ps1` with the same shape: detect, then `-Fix`, then tag the repaired resource groups `DoctorFixed=<lab>`.
 
@@ -117,6 +118,21 @@ Per lab: `ResourceGroup`, `SubscriptionId`, `Account`, `Participants`, `ProjectP
 - Only `Reader` assigned at exactly `/subscriptions/{lab subscription}`. Assignments are listed from ARM rather than Resource Graph, because Resource Graph's `authorizationresources` lags behind.
 - Each fixed resource group is tagged `DoctorFixed=subscription-reader`.
 - Rerun it if MicroHack grants the role again.
+
+## Project storage (File Search uploads)
+
+```powershell
+.\.agents\skills\bootcamp-doctor\scripts\fix-project-storage.ps1        # detect
+.\.agents\skills\bootcamp-doctor\scripts\fix-project-storage.ps1 -Fix   # grant, tag DoctorFixed=project-storage
+```
+
+**Symptom:** uploading in the portal (Toolbox → File search → Upload files, lab 1 step 2b) fails with `ResourceMsiTokenDoesntHavePermissionsOnStorage`: "Foundry project MSI …/lab1 doesn't have appropriate permissions on the storage account st…".
+
+**Why:** the portal stages uploads in the lab storage account using the project's own managed identity. Uploading through the API does not go through that account, so a test via the API succeeds and hides the problem. `foundry-core.bicep` used to grant Storage Blob Data Contributor only to the lab3 and lab5 project identities; it now grants it to every project.
+
+**How:** the script grants the role to each project identity that lacks it, in parallel. It names each assignment the way bicep's `guid(storage.id, project.id, roleDefinitionId)` would, so a later template run finds the existing assignment instead of failing with `RoleAssignmentExists`.
+
+**Run on 4 December 2026:** 1,795 grants across 359 labs in about 7 minutes.
 
 ## Learnings (December 2026 event, ~355 labs)
 
