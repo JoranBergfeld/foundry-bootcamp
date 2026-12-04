@@ -432,7 +432,8 @@ if ($fixedScopes.Count -gt 0) {
     $tagPath = '/providers/Microsoft.Resources/tags/default?api-version=2021-04-01'
     $current = @(Invoke-ArmParallel @($fixedScopes | ForEach-Object { [pscustomobject]@{ Key = $_; Method = 'GET'; Path = "$_$tagPath" } }))
     $patches = foreach ($c in $current) {
-        $existing = if ($c.Json -and $c.Json.properties.tags) { "$($c.Json.properties.tags['DoctorFixed'])" } else { '' }
+        $tags = if ($c.Json -and $c.Json.properties -and $c.Json.properties.PSObject.Properties['tags']) { $c.Json.properties.tags } else { $null }
+        $existing = if ($tags -and $tags.PSObject.Properties['DoctorFixed']) { "$($tags.DoctorFixed)" } else { '' }
         $value = (@($existing -split ',' | Where-Object { $_ }) + 'lab6' | Sort-Object -Unique) -join ','
         [pscustomobject]@{ Key = $c.Key; Method = 'PATCH'; Path = "$($c.Key)$tagPath"
             Body = @{ operation = 'Merge'; properties = @{ tags = @{ DoctorFixed = $value } } } | ConvertTo-Json -Depth 4 -Compress }
