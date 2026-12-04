@@ -20,11 +20,13 @@ All tools for this assignment go into **one Toolbox**, behind **one MCP endpoint
 
 Create your own toolbox; if the name is taken, add a unique suffix and use it throughout. Do not modify a provisioned toolbox, existing vector store or shared Search index.
 
+> ⚠️ A toolbox can't be saved empty: **Create** / **Save** with no tools fails with `400 – A toolbox version must include at least one tool or one skill`. Fill in the name and description, then go straight on to 2b and add the tools **before** you click **Create**.
+
 | # | Click / do | Choose / type |
 |---|---|---|
 | 1 | **Build → Tools → Toolboxes** tab → **+ Create toolbox** | – |
 | 2 | **Name** | `contoso-it-toolbox` |
-| 3 | **Description** | `Tools for the Contoso IT support assistant` |
+| 3 | **Description** | `Tools for the Contoso IT support assistant` – don't click **Create** yet |
 
 ## 2b. Add the five tools
 
