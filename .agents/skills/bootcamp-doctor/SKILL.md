@@ -18,7 +18,7 @@ Later capabilities (lab3 evals toolbox, lab5 knowledge base, ...) are added as f
 ## Ground rules
 
 - **Detect before fixing.** Run without `-Fix` first and show the user the summary. `-Fix` creates billable resources (the platform's models and gateway) and touches every lab; confirm before running it.
-- **Never delete** participant or platform resources. The doctor only adds resources and roles. The one exception: it removes direct access grants that the design forbids (see Subscription Reader).
+- **Never delete** participant or platform resources. The doctor only adds resources and roles. Two exceptions: it removes direct access grants that the design forbids (see Subscription Reader), and, with the user's OK, role assignments that a broader one already covers when a limit forces it (see Learnings).
 - **Foundry bootcamp only.** The `traininglab-*` subscriptions also host the data bootcamp. Labs are identified as `rg-labuser-*` groups containing a `foundry-bootcamp-*` account.
 - Code changes to this skill or the templates go through a PR with one reviewer (see `AGENTS.md`).
 
@@ -117,3 +117,44 @@ Per lab: `ResourceGroup`, `SubscriptionId`, `Account`, `Participants`, `ProjectP
 - Only `Reader` assigned at exactly `/subscriptions/{lab subscription}`. Assignments are listed from ARM rather than Resource Graph, because Resource Graph's `authorizationresources` lags behind.
 - Each fixed resource group is tagged `DoctorFixed=subscription-reader`.
 - Rerun it if MicroHack grants the role again.
+
+## Learnings (December 2026 event, ~355 labs)
+
+### Who is who
+- **Foundry participant:** the user Owner of a `rg-labuser-NNNN` group that holds a `foundry-bootcamp-*` account. The group number is the user number (`labuser-NNNN@<tenant>`).
+- **Not every labuser is a Foundry participant.** User number ranges don't map to bootcamps: data bootcamp users have Reader on their lab group and `rg-agentic-data-lab05-*`. Always discover participants from the resources; never assume a range.
+- **Labs keep arriving during the event.** Seven appeared while fixes were running. Rerun detection before you report, and again later.
+
+### Azure limits to plan for
+| Limit | Hit when | Response |
+|---|---|---|
+| 800 resources per ARM template | 6 viewer roles × ~130 participants in `ai-platform.bicep` | Batch into nested modules of 100 (`ai-platform-viewers.bicep`); Pester asserts batch × roles ≤ 800 |
+| 4,000 role assignments per subscription | Platform subscription at ~350 participants: per participant 3 project-identity roles + 6 viewer + 3 telemetry, plus inherited ones | Prefer resource-group scope over per-resource roles. Per participant now: Reader on `rg-ai-platform`, Foundry Viewer, AI Gateway Developer, Log Analytics Reader, 3 telemetry roles. Next step, if needed: one Entra group |
+
+To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authorization/roleAssignments` and group by scope and role. `RoleAssignmentLimitExceeded` means the subscription is full.
+
+### Where the truth is
+- **Role assignments:** ARM `roleAssignments?api-version=2022-04-01`, one call per subscription in parallel (follow `nextLink`). Resource Graph `authorizationresources` lags behind and misses assignments: it reported a complete user as broken.
+- **Resources:** Resource Graph is current enough. It returns 429 under load, so retry.
+- **Foundry content (agents, datasets, toolboxes):** data plane only. Management-group Owner gets 403 there (see Prerequisites).
+
+### Speed
+- **Plain ARM REST in `ForEach-Object -Parallel`, using the az CLI token, for everything bulk.** For example, 676 lab deployments, 767 role grants, and 1,044 deletions each took a few minutes.
+- **Az cmdlets are slow at this scale.** `deploy-ai-platform.ps1` grants the telemetry roles one at a time with `New-AzRoleAssignment` (about 10 per minute), which blocks the `ready` tag for over an hour. When it hangs, grant the roles in parallel over REST, stop the job, and set the `rg-ai-platform` tags `ai-platform-state=ready` and `ai-platform-telemetry=enabled` yourself.
+- **The platform deployment takes about 16 minutes** (swedencentral). Labs can be fixed as soon as deployment `ai-platform` succeeds.
+
+### ARM behaviour
+- **409 `DeploymentActive` on a retried PUT** means ARM already accepted the first one. Poll it; don't fail.
+- **409 `RoleAssignmentExists`:** the same principal, role and scope already exist under a different assignment name. Templates name assignments `guid(scope, principal, role)`, so a grant made by hand blocks the template deployment that comes later. Either let the template make the grant, or delete the manual assignment before the doctor redeploys it.
+- **Deleting a narrower role that a broader one covers loses no access.** For example, Reader on a resource is redundant once the user has Reader on its resource group. This is how the platform subscription got back below its limit.
+
+### PowerShell and az gotchas
+- **`az ... --query "[?...]"` breaks in PowerShell** because of the az cmd wrapper ("was unexpected at this time"). Use `-o json | ConvertFrom-Json` and filter in PowerShell.
+- **`Set-StrictMode`:** wrap result sets in `@()` (a single result or none has no `.Count`). Check optional properties with `PSObject.Properties['x']`; a resource group without tags has no `tags` property at all.
+- **Runspaces and `pwsh -File` children** don't inherit functions or tokens. Pass the REST helper as a string (`$using:invokeArmText`) and the token via `$using:`.
+- **The KQL word `missing` is reserved.** Don't use it as a column name.
+
+### Known gaps (not automated yet)
+- **Telemetry roles are not checked by the doctor.** Participants need Monitoring Reader, Monitoring Data Reader and Log Analytics Reader on `ai_appi-<platform appi>_*_managed`. Grant them by REST for new participants.
+- **Partially provisioned labs are not repaired.** `rg-labuser-0075`, `0149` and `0210` are missing their lab3 and lab5 assets. `check-labs.ps1` finds them; no `fix-*` exists yet.
+- **Don't rerun the MicroHack global hook after the doctor has deployed the platform.** Its name suffix may differ (see Known causes).
