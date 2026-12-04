@@ -10,13 +10,14 @@ Repairs a **live event** after the MicroHack platform under-delivered. Principle
 | Capability | Script | Fixes |
 |---|---|---|
 | Lab 6, AI Gateway | `scripts/fix-lab6-ai-platform.ps1` | Missing platform (`rg-ai-platform`: central Foundry, AI Gateway, telemetry); missing lab6 connections `ai-platform-models` / `ai-platform-learn`; missing gateway roles of each lab6 project identity; missing read-only roles of participants on the platform |
+| Subscription Reader | `scripts/fix-subscription-reader.ps1` | Removes the direct subscription `Reader` that MicroHack grants participants on their lab subscription after `deploy-lab.ps1` has already removed it |
 
 Later capabilities (lab3 evals toolbox, lab5 knowledge base, ...) are added as further `scripts/fix-*.ps1` with the same shape: detect, then `-Fix`, then tag the repaired resource groups `DoctorFixed=<lab>`.
 
 ## Ground rules
 
 - **Detect before fixing.** Run without `-Fix` first and show the user the summary. `-Fix` creates billable resources (the platform's models and gateway) and touches every lab; confirm before running it.
-- **Never delete** participant or platform resources. The doctor only adds.
+- **Never delete** participant or platform resources. The doctor only adds resources and roles. The one exception: it removes direct access grants that the design forbids (see Subscription Reader).
 - **Foundry bootcamp only.** The `traininglab-*` subscriptions also host the data bootcamp. Labs are identified as `rg-labuser-*` groups containing a `foundry-bootcamp-*` account.
 - Code changes to this skill or the templates go through a PR with one reviewer (see `AGENTS.md`).
 
@@ -65,3 +66,18 @@ Rerunning is always safe and only fills gaps.
 ### Report fields
 
 Per lab: `ResourceGroup`, `SubscriptionId`, `Account`, `Participants`, `ProjectPrincipalId`, `MissingConnections`, `ProjectRoles` (expected: aliases + tool servers in `ai-platform-catalog.json`, currently 3), and `ViewerRolesMissing` (participants with fewer than 6 viewer roles on the platform).
+
+## Subscription Reader
+
+```powershell
+.\.agents\skills\bootcamp-doctor\scripts\fix-subscription-reader.ps1        # detect
+.\.agents\skills\bootcamp-doctor\scripts\fix-subscription-reader.ps1 -Fix   # remove, tag, re-detect
+```
+
+**Why:** the only direct grant participants should hold is Owner on their own lab resource group (`labautomation/README.md`, Participant RBAC). `deploy-lab.ps1` removes the participant's subscription `Reader` when the hook starts. MicroHack sometimes grants it again after the hook has run, so some labs end up with it and others don't.
+
+**Scope:**
+- Only Foundry participants: the user Owner of a `rg-labuser-*` resource group that holds a `foundry-bootcamp-*` account.
+- Only `Reader` assigned at exactly `/subscriptions/{lab subscription}`. Assignments are listed from ARM rather than Resource Graph, because Resource Graph's `authorizationresources` lags behind.
+- Each fixed resource group is tagged `DoctorFixed=subscription-reader`.
+- Rerun it if MicroHack grants the role again.
