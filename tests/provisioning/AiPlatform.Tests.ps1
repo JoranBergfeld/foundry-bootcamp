@@ -59,13 +59,24 @@ AfterAll { Clear-MhhEvent }
 Describe 'AI platform templates' {
     It 'compiles <_>' -ForEach @(
         'ai-platform', 'ai-platform-access', 'ai-platform-connections', 'ai-platform-participant-access',
-        'ai-platform-telemetry', 'ai-platform-viewer-role'
+        'ai-platform-telemetry', 'ai-platform-viewer-role', 'ai-platform-viewers'
     ) {
         { Build-Template $_ } | Should -Not -Throw
     }
 
-    It 'gives participants read-only views and never an inference or write role' {
+    It 'batches viewer role assignments below the 800-resources-per-template limit' {
         $arm = Build-Template 'ai-platform'
+        Get-GrantedRoles $arm { "$($_.properties.principalId)" -match "parameters\('viewers'\)" } | Should -BeNullOrEmpty
+        $batchSize = [int]$arm.variables.viewerBatchSize
+        $perViewer = @(Get-TemplateResources (Build-Template 'ai-platform-viewers') |
+            Where-Object { $_.type -eq 'Microsoft.Authorization/roleAssignments' }).Count
+        $batchSize * $perViewer | Should -BeLessOrEqual 800
+        (Get-TemplateResources $arm | Where-Object { $_.type -eq 'Microsoft.Resources/deployments' -and "$($_.name)" -match 'ai-platform-viewers' }).copy.count |
+            Should -Match 'viewerBatchSize'
+    }
+
+    It 'gives participants read-only views and never an inference or write role' {
+        $arm = Build-Template 'ai-platform-viewers'
         $roles = Get-GrantedRoles $arm { "$($_.properties.principalId)" -match "parameters\('viewers'\)" }
         $roles | Should -Match 'acdd72a7-3385-48ef-bd42-f606fba81ae7'
         $roles | Should -Match 'e71899cc-9858-44a9-a0e3-7b95f671540f'

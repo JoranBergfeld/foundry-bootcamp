@@ -295,10 +295,16 @@ function Connect-AiPlatformTelemetry([hashtable]$Platform) {
         }
         # The gateway dashboards read the OTLP data in the component's managed resource group.
         $managedGroup = ($dcr -split '/providers/')[0]
+        # One listing instead of one lookup per viewer and role keeps a rerun for hundreds of participants fast.
+        $granted = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($assignment in @(Get-AzRoleAssignment -Scope $managedGroup | Where-Object { $_.Scope -eq $managedGroup })) {
+            $null = $granted.Add("$($assignment.ObjectId)|$(($assignment.RoleDefinitionId -split '/')[-1])")
+        }
         foreach ($viewer in $viewerIds) {
             foreach ($role in @($monitoringReaderRoleId, $monitoringDataReaderRoleId, $logAnalyticsReaderRoleId)) {
+                if ($granted.Contains("$viewer|$role")) { continue }
                 try {
-                    Grant-AiPlatformRole -ObjectId $viewer -RoleId $role -Scope $managedGroup -ObjectType 'User'
+                    $null = New-AzRoleAssignment -ObjectId $viewer -RoleDefinitionId $role -Scope $managedGroup -ObjectType 'User'
                 } catch {
                     Write-Warning "Viewer $viewer did not get role $role on the gateway telemetry: $($_.Exception.Message)"
                 }

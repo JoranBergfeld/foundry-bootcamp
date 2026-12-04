@@ -97,7 +97,10 @@ granted through groups, or granted after the global hook ran, go unnoticed.
    and, when ready, the platform's names and URLs as credentials for everyone.
 2. `deploy-ai-platform.ps1`: registers providers; picks the first supplied region
    that hosts AI Gateway, offers the models and has quota; deploys the viewer role,
-   then `ai-platform.bicep` as deployment `ai-platform`; configures the gateway
+   then `ai-platform.bicep` as deployment `ai-platform` (participants' read-only
+   roles go through `ai-platform-viewers.bicep` in batches of 100, because six
+   assignments per participant exceed ARM's 800-resources-per-template limit at
+   about 130 participants); configures the gateway
    telemetry exporter; tags the resource group `ai-platform-state=ready`.
 3. `connect-ai-platform.ps1`, from `deploy-lab.ps1`: finds the event's platform
    with Resource Graph (tag `ai-platform-event`), reads the `ai-platform`
@@ -138,6 +141,9 @@ Also verify:
   `AI platform evidence:`. Fix the cause, then rerun the lab deployment. If the
   platform has no successful deployment, the global hook's last run failed: fix
   that first.
+- Fix a whole event at once, outside MicroHack: the `bootcamp-doctor` skill
+  (`.agents/skills/bootcamp-doctor`) deploys a missing platform and fills every
+  missing connection and role assignment in parallel.
 - Remove: delete `rg-ai-platform`, the custom role, and the soft-deleted Foundry
   account.
 - Cost: `estimatedGlobalDeploymentDailyCostsUsd` in `../lab-defaults.json` must

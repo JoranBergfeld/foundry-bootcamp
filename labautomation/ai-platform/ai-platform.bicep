@@ -343,66 +343,19 @@ module platformAccess 'ai-platform-access.bicep' = {
   ]
 }
 
-// Read-only views. Reader alone shows the resources but not their contents, so each resource also gets the
-// read role its portal needs. Nobody here receives an inference or write role.
-resource foundryReaders 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for viewer in viewers: {
-  name: guid(account.id, viewer.principalId, roles.reader)
-  scope: account
-  properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.reader)
-    principalId: viewer.principalId
-    principalType: viewer.principalType
-  }
-}]
+// Read-only views for every participant, in batches: six role assignments per participant would exceed ARM's
+// 800-resources-per-template limit at about 130 participants. Each batch is one nested deployment.
+var viewerBatchSize = 100
 
-resource foundryViewers 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for viewer in viewers: {
-  name: guid(account.id, viewer.principalId, foundryViewerRoleId)
-  scope: account
-  properties: {
-    roleDefinitionId: foundryViewerRoleId
-    principalId: viewer.principalId
-    principalType: viewer.principalType
-  }
-}]
-
-resource gatewayReaders 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for viewer in viewers: {
-  name: guid(gateway.id, viewer.principalId, roles.reader)
-  scope: gateway
-  properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.reader)
-    principalId: viewer.principalId
-    principalType: viewer.principalType
-  }
-}]
-
-// Reads the configuration of models, aliases and tool servers; can't change or call them.
-resource gatewayDevelopers 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for viewer in viewers: {
-  name: guid(gateway.id, viewer.principalId, roles.aiGatewayDeveloper)
-  scope: workspace
-  properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.aiGatewayDeveloper)
-    principalId: viewer.principalId
-    principalType: viewer.principalType
-  }
-}]
-
-resource insightsReaders 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for viewer in viewers: {
-  name: guid(insights.id, viewer.principalId, roles.reader)
-  scope: insights
-  properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.reader)
-    principalId: viewer.principalId
-    principalType: viewer.principalType
-  }
-}]
-
-resource logReaders 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for viewer in viewers: {
-  name: guid(logs.id, viewer.principalId, roles.logAnalyticsReader)
-  scope: logs
-  properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.logAnalyticsReader)
-    principalId: viewer.principalId
-    principalType: viewer.principalType
+module viewerAccess 'ai-platform-viewers.bicep' = [for batch in range(0, (length(viewers) + viewerBatchSize - 1) / viewerBatchSize): {
+  name: 'ai-platform-viewers-${batch}'
+  params: {
+    foundryAccountName: account.name
+    gatewayName: gateway.name
+    appInsightsName: insights.name
+    logAnalyticsName: logs.name
+    foundryViewerRoleId: foundryViewerRoleId
+    viewers: take(skip(viewers, batch * viewerBatchSize), viewerBatchSize)
   }
 }]
 
