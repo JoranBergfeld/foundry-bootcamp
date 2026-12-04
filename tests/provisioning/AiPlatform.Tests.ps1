@@ -59,13 +59,24 @@ AfterAll { Clear-MhhEvent }
 Describe 'AI platform templates' {
     It 'compiles <_>' -ForEach @(
         'ai-platform', 'ai-platform-access', 'ai-platform-connections', 'ai-platform-participant-access',
-        'ai-platform-telemetry', 'ai-platform-viewer-role'
+        'ai-platform-telemetry', 'ai-platform-viewer-role', 'ai-platform-viewers'
     ) {
         { Build-Template $_ } | Should -Not -Throw
     }
 
-    It 'gives participants read-only views and never an inference or write role' {
+    It 'batches viewer role assignments below the 800-resources-per-template limit' {
         $arm = Build-Template 'ai-platform'
+        Get-GrantedRoles $arm { "$($_.properties.principalId)" -match "parameters\('viewers'\)" } | Should -BeNullOrEmpty
+        $batchSize = [int]$arm.variables.viewerBatchSize
+        $perViewer = @(Get-TemplateResources (Build-Template 'ai-platform-viewers') |
+            Where-Object { $_.type -eq 'Microsoft.Authorization/roleAssignments' }).Count
+        $batchSize * $perViewer | Should -BeLessOrEqual 800
+        (Get-TemplateResources $arm | Where-Object { $_.type -eq 'Microsoft.Resources/deployments' -and "$($_.name)" -match 'ai-platform-viewers' }).copy.count |
+            Should -Match 'viewerBatchSize'
+    }
+
+    It 'gives participants read-only views and never an inference or write role' {
+        $arm = Build-Template 'ai-platform-viewers'
         $roles = Get-GrantedRoles $arm { "$($_.properties.principalId)" -match "parameters\('viewers'\)" }
         $roles | Should -Match 'acdd72a7-3385-48ef-bd42-f606fba81ae7'
         $roles | Should -Match 'e71899cc-9858-44a9-a0e3-7b95f671540f'
@@ -75,6 +86,15 @@ Describe 'AI platform templates' {
                 'b24988ac-6180-42a0-ab88-20f7382dd24c', '8e3af657-a8ff-443c-a75c-2fe8c4bcb635')) {
             $roles | Should -Not -Match $forbidden
         }
+    }
+
+    It 'grants participants Reader once, on the platform resource group, not per resource' {
+        $arm = Build-Template 'ai-platform-viewers'
+        $arm.variables.roles.reader | Should -Be 'acdd72a7-3385-48ef-bd42-f606fba81ae7'
+        $readers = @(Get-TemplateResources $arm | Where-Object {
+                $_.type -eq 'Microsoft.Authorization/roleAssignments' -and "$($_.properties.roleDefinitionId)" -match "variables\('roles'\)\.reader" })
+        $readers.Count | Should -Be 1
+        $readers[0].ContainsKey('scope') | Should -BeFalse
     }
 
     It 'keeps the viewer role free of inference, write and secret actions' {

@@ -393,16 +393,17 @@ resource evalsStorageConnection 'Microsoft.CognitiveServices/accounts/projects/c
   }
 }
 
-// File Search creates backing blobs through the project identity, so read-only access is insufficient.
-resource projectEvalsBlobContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(storage.id, projects[lab3].id, storageBlobDataContributorRoleId)
+// The portal stages File Search and toolbox uploads in this account as the project identity, and lab5 skills write
+// blobs through it, so every project needs write access (ResourceMsiTokenDoesntHavePermissionsOnStorage otherwise).
+resource projectBlobContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for (lab, i) in labProjects: if (lab.enabled) {
+  name: guid(storage.id, projects[i].id, storageBlobDataContributorRoleId)
   scope: storage
   properties: {
     roleDefinitionId: storageBlobDataContributorRoleId
-    principalId: projects[lab3]!.identity.principalId
+    principalId: projects[i]!.identity.principalId
     principalType: 'ServicePrincipal'
   }
-}
+}]
 
 resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: logsName
@@ -867,16 +868,6 @@ resource lab5FunctionTelemetryAccess 'Microsoft.Authorization/roleAssignments@20
   properties: {
     roleDefinitionId: monitoringMetricsPublisherRoleId
     principalId: lab5Function.identity.principalId
-    principalType: 'ServicePrincipal'
-  }
-}
-
-resource lab5ProjectSkillBlobAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableLab5) {
-  name: guid(storage.id, projects[lab5].id, storageBlobDataContributorRoleId)
-  scope: storage
-  properties: {
-    roleDefinitionId: storageBlobDataContributorRoleId
-    principalId: projects[lab5]!.identity.principalId
     principalType: 'ServicePrincipal'
   }
 }
