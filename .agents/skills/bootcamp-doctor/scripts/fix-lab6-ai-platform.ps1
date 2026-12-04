@@ -359,9 +359,11 @@ foreach ($lab in @($rows | Where-Object { -not $_.ProjectPrincipalId })) { Write
 if ($submissions.Count -gt 0) {
     Write-Step "Submitting $($submissions.Count) deployments ($($labsNeedingConnections.Count) connection, $($labsNeedingRoles.Count) access, $([Math]::Ceiling($viewersMissing.Count / 100)) viewer batch) with $ThrottleLimit in parallel..."
     $accepted = @(Invoke-ArmParallel $submissions.ToArray())
-    $rejected = @($accepted | Where-Object { $_.Status -notin @(200, 201) })
+    # A retried PUT whose first attempt ARM already accepted returns 409 DeploymentActive; poll it like an accepted one.
+    $isAccepted = { $_.Status -in @(200, 201) -or ($_.Status -eq 409 -and $_.Content -match '"DeploymentActive"') }
+    $rejected = @($accepted | Where-Object { -not (& $isAccepted) })
     foreach ($r in $rejected) { Write-Warning "$($r.Key): HTTP $($r.Status) $($r.Content)" }
-    $pending = @($accepted | Where-Object { $_.Status -in @(200, 201) } | ForEach-Object { [pscustomobject]@{ Key = $_.Key; Method = 'GET'; Path = $_.Path } })
+    $pending = @($accepted | Where-Object $isAccepted | ForEach-Object { [pscustomobject]@{ Key = $_.Key; Method = 'GET'; Path = $_.Path } })
     $failed = [Collections.Generic.List[string]]::new()
     $deadline = [DateTime]::UtcNow.AddMinutes(30)
     while ($pending.Count -gt 0 -and [DateTime]::UtcNow -lt $deadline) {
