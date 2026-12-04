@@ -468,6 +468,17 @@ resource projectTraceReader 'Microsoft.Authorization/roleAssignments@2022-04-01'
   }
 }]
 
+// Portal trace annotations are telemetry writes with the participant's own token; local auth is disabled (#81).
+resource participantTraceIngestion 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for participantId in union(participantObjectIds, []): {
+  name: guid(insights.id, participantId, monitoringMetricsPublisherRoleId)
+  scope: insights
+  properties: {
+    roleDefinitionId: monitoringMetricsPublisherRoleId
+    principalId: participantId
+    principalType: 'User'
+  }
+}]
+
 // Participants build and query indexes and upload lab data with their own Entra identity.
 resource participantSearchService 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for participantId in union(participantObjectIds, []): {
   name: guid(search.id, participantId, searchServiceContributorRoleId)

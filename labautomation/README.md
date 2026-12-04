@@ -593,6 +593,7 @@ idempotent):
 |---|---|---|---|
 | Each participant | Search Service Contributor, Search Index Data Contributor | Search | Create and query lab indexes |
 | Each participant | Storage Blob Data Contributor | Storage | Upload and read lab data |
+| Each participant | Monitoring Metrics Publisher | Application Insights | Save portal trace annotations (telemetry writes; local auth is disabled) (#81) |
 | Foundry account MI | Search Service Contributor, Search Index Data Contributor | Search | Documented keyless auth for the Foundry AI Search tool |
 | Every lab project MI | Azure AI User | Foundry account | Hosted and prompt agents call the shared deployments |
 | Every lab project MI | Monitoring Metrics Publisher, Monitoring Reader | Application Insights | Keyless trace ingestion and trace reading (`azd ai agent monitor`) |
