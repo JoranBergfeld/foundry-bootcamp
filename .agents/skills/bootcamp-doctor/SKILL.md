@@ -164,6 +164,10 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 - **409 `RoleAssignmentExists`:** the same principal, role and scope already exist under a different assignment name. Templates name assignments `guid(scope, principal, role)`, so a grant made by hand blocks the template deployment that comes later. Either let the template make the grant, or delete the manual assignment before the doctor redeploys it.
 - **Deleting a narrower role that a broader one covers loses no access.** For example, Reader on a resource is redundant once the user has Reader on its resource group. This is how the platform subscription got back below its limit.
 
+### Activity Log noise (not a fault)
+- **`accounts/listkeys/action` BadRequest "Failed to list key. disableLocalAuth is set to be true"** is expected. It made up 99% of participant failures in the first three sessions: about 10k calls from 154 users. Almost all come from the Foundry portal (appid `cb2ff863-…`), which polls for keys. The labs are keyless by design (`disableLocalAuth: true` in `foundry-core.bicep`). The same users kept working through labs 1–3, and 130 of them had no other failure. Ignore these errors, and the `projects/listKeys` and `connections/listSecrets` failures with the same cause.
+- **Off-script errors seen in lab 1** were not platform faults. Participants created their own Foundry resources (policy denies West Europe), clicked Publish to Teams (`Microsoft.BotService` is not registered; step 5 is look-only), or created Logic Apps (keyless storage). Point participants back to the lab steps.
+
 ### PowerShell and az gotchas
 - **`az ... --query "[?...]"` breaks in PowerShell** because of the az cmd wrapper ("was unexpected at this time"). Use `-o json | ConvertFrom-Json` and filter in PowerShell.
 - **`Set-StrictMode`:** wrap result sets in `@()` (a single result or none has no `.Count`). Check optional properties with `PSObject.Properties['x']`; a resource group without tags has no `tags` property at all.
