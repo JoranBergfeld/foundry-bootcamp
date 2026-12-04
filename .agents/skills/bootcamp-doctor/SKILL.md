@@ -9,7 +9,8 @@ Repairs a **live event** after the MicroHack platform under-delivered. Principle
 
 | Capability | Script | Fixes |
 |---|---|---|
-| Lab 6, AI Gateway | `scripts/fix-lab6-ai-platform.ps1` | Missing platform (`rg-ai-platform`: central Foundry, AI Gateway, telemetry); missing lab6 connections `ai-platform-models` / `ai-platform-learn`; missing gateway roles of each lab6 project identity; missing read-only roles of participants on the platform |
+| All labs, check | `scripts/check-labs.ps1` | Nothing; read-only. Finds every gap between each lab and what `deploy-lab.ps1` provisions, on the control and data plane, so you know which `fix-*` to run or write |
+| Lab 6, AI Gateway | `scripts/fix-lab6-ai-platform.ps1` | Missing platform (`rg-ai-platform`: central Foundry and its catalog models, AI Gateway, telemetry); missing lab6 connections `ai-platform-models` / `ai-platform-learn`; missing gateway roles of each lab6 project identity; missing read-only roles of participants on the platform |
 | Subscription Reader | `scripts/fix-subscription-reader.ps1` | Removes the direct subscription `Reader` that MicroHack grants participants on their lab subscription after `deploy-lab.ps1` has already removed it |
 
 Later capabilities (lab3 evals toolbox, lab5 knowledge base, ...) are added as further `scripts/fix-*.ps1` with the same shape: detect, then `-Fix`, then tag the repaired resource groups `DoctorFixed=<lab>`.
@@ -25,6 +26,39 @@ Later capabilities (lab3 evals toolbox, lab5 knowledge base, ...) are added as f
 
 - PowerShell 7+, `az login` to the event tenant as an identity with Owner on the platform subscription and the lab subscriptions (management-group Owner works). Az PowerShell modules (`Az.Accounts`, `Az.Resources`) are installed; the doctor signs them in with the az CLI token, so `Connect-AzAccount` is not needed.
 - `bicep.exe` on PATH or in `%USERPROFILE%\.azure\bin` (`az bicep install`).
+- For `check-labs.ps1`'s Foundry checks (agents, datasets, toolboxes, evaluation rule): a Foundry data-plane role. Management-group Owner is control plane only and gets HTTP 403. Grant yourself `Foundry User` (`53ca6127-db72-4b80-b1b0-d745d6d5456d`) once, at the management group that holds the Foundry lab subscriptions. Without it those checks are reported as unverified.
+
+## All labs: check
+
+```powershell
+.\.agents\skills\bootcamp-doctor\scripts\check-labs.ps1                       # all labs, about 4 minutes for 350
+.\.agents\skills\bootcamp-doctor\scripts\check-labs.ps1 -Only rg-labuser-0084  # some labs
+```
+
+GET calls only, one parallel worker per lab (`-Throttle`, default 80). For each lab it checks:
+- **Control plane:**
+  - Resources and their provisioning state.
+  - Every resource-group deployment that didn't succeed.
+  - Model deployments and projects.
+  - Connections per project.
+  - Model policies, RAI policy and cost control.
+  - Storage containers.
+  - Function app state and the MCP container app's `/healthz`.
+- **Search:** indexes, knowledge base, baseline document count, and indexer status.
+- **Foundry:** agents per project, evaluation datasets, toolboxes, and the lab5 continuous evaluation rule.
+
+It prints:
+1. Every explicit finding, with the number of labs affected.
+2. "Missing vs majority": any item that at least 90% of labs have but some lack. This catches drift the explicit checks don't know about.
+
+The JSON report path is printed.
+
+How to read the results:
+- **Ignore, not lab problems:**
+  - `Failure-Anomalies-Alert-Rule-Deployment-*` failures (`MissingSubscriptionRegistration` for `microsoft.alertsmanagement`).
+  - `PolicyDeployment_*` failures, which come from tenant governance.
+- **Still provisioning:** labs whose `bootcamp-core` deployment ran within the last hour. Recheck them later.
+- **Where the hook stopped:** `deploy-lab.ps1` provisions lab3 evaluations, then lab4, then lab5, and throws on any missing output, which leaves no credentials. The first missing step tells you where it stopped. For example, `missing agent lab4-dev/demo-agent-dev` together with no lab5 assets means it stopped in lab4.
 
 ## Lab 6: AI Gateway
 
@@ -43,7 +77,9 @@ It discovers everything itself: the event name and platform subscription from th
 
 ### What `-Fix` does, and where it runs in parallel
 
-1. **Platform** (only if deployment `ai-platform` hasn't succeeded): runs `labautomation/ai-platform/deploy-ai-platform.ps1` as a background job via `scripts/invoke-ai-platform-deploy.ps1`, which stands in for MicroHack's `Get-MhhGroupName`, `Get-MhhStableHash` and `Update-MhhToken`. It reuses an existing platform's name suffix. This is the long pole: roughly 15-40 minutes.
+1. **Platform**: runs only if deployment `ai-platform` hasn't succeeded, or if a central model deployment differs from `ai-platform-catalog.json`. A model differs if it is missing, has the wrong model or version, isn't `GlobalStandard`, is below `minimumCapacity`, or hasn't succeeded; detection prints each model's actual state.
+
+   The doctor runs `labautomation/ai-platform/deploy-ai-platform.ps1` as a background job via `scripts/invoke-ai-platform-deploy.ps1`, which stands in for MicroHack's `Get-MhhGroupName`, `Get-MhhStableHash` and `Update-MhhToken`. It reuses an existing platform's name suffix and existing model capacity. This is the long pole: roughly 15-40 minutes.
 2. **As soon as `ai-platform` succeeds**, the doctor stops waiting. The job keeps configuring telemetry and tagging the platform `ready` in parallel while the doctor fixes the labs.
 3. **Labs and viewers**: every missing piece becomes one ARM deployment, and all are submitted in parallel (`-ThrottleLimit`, default 24) over plain REST, with each template compiled once.
    - `ai-platform-connections` in each lab resource group.

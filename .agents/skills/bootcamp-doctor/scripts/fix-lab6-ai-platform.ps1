@@ -1,5 +1,5 @@
 # Bootcamp doctor, Lab 6: finds and fixes what the MicroHack platform didn't deploy for the event's AI platform.
-#   1. Platform    rg-ai-platform: central Foundry, AI Gateway, telemetry (deploy-ai-platform.ps1, as a background job).
+#   1. Platform    rg-ai-platform: central Foundry and its catalog models, AI Gateway, telemetry (deploy-ai-platform.ps1, as a background job).
 #   2. Viewers     each participant's read-only roles on the platform (ai-platform-viewers.bicep, batches of 100).
 #   3. Labs        each lab6 project's gateway connections (ai-platform-connections.bicep) and its managed identity's
 #                  gateway roles (ai-platform-participant-access.bicep), submitted in parallel.
@@ -37,7 +37,7 @@ $platformDir = Join-Path $repo 'labautomation\ai-platform'
 $catalog = Get-Content -LiteralPath (Join-Path $platformDir 'ai-platform-catalog.json') -Raw | ConvertFrom-Json -AsHashtable
 $connectionNames = @($catalog.connections.models) + @($catalog.toolServers | ForEach-Object { "$($catalog.connections.toolPrefix)$($_.name)" })
 $expectedProjectRoles = @($catalog.aliases).Count + @($catalog.toolServers).Count
-$expectedViewerRoles = 6
+$expectedViewerRoles = 4
 $platformGroup = 'rg-ai-platform'
 $roleIds = @{
     owner = '8e3af657-a8ff-443c-a75c-2fe8c4bcb635'
@@ -187,6 +187,33 @@ $deploymentState = if ($deployment) { $deployment.properties.provisioningState }
 $platformUsable = $deploymentState -eq 'Succeeded'
 Write-Step "Platform: subscription $PlatformSubscriptionId, event '$EventName', tag '$(if ($group) { $group.state } else { 'none' })', deployment 'ai-platform' $deploymentState, $($platformResources.Count) resources."
 
+# Central models: every catalog deployment on the platform Foundry, with its model and version, Succeeded, at least the minimum capacity.
+function Get-PlatformModelGap {
+    $account = @($platformResources | Where-Object { $_['type'] -eq 'Microsoft.CognitiveServices/accounts' }) | Select-Object -First 1
+    if (-not $account) { return 'central Foundry account missing' }
+    $response = Invoke-Arm -Path "$($account['id'])/deployments?api-version=2025-06-01" -Token (Get-ArmToken)
+    $deployed = @(if ($response.Status -eq 200) { $response.Json['value'] | Where-Object { $_ } })
+    foreach ($model in $catalog.models) {
+        $d = $deployed | Where-Object { $_['name'] -eq $model.deployment } | Select-Object -First 1
+        if (-not $d) { "$($model.deployment) missing"; continue }
+        $actual = "$($d.properties.model.name) $($d.properties.model.version) $($d.sku.name) $($d.sku.capacity) $($d.properties.provisioningState)"
+        Write-Step "Central model $($model.deployment): $actual."
+        if ($d.properties.model.name -ne $model.model -or $d.properties.model.version -ne $model.version -or $d.sku.name -ne 'GlobalStandard' -or
+            [int]$d.sku.capacity -lt [int]$model.minimumCapacity -or $d.properties.provisioningState -ne 'Succeeded') {
+            "$($model.deployment) is $actual; expected $($model.model) $($model.version) GlobalStandard, capacity >= $($model.minimumCapacity), Succeeded"
+        }
+    }
+}
+if ($platformUsable) {
+    $modelGaps = @(Get-PlatformModelGap)
+    foreach ($gap in $modelGaps) { Write-Warning "Central model: $gap" }
+    if ($modelGaps.Count -gt 0) {
+        # Redeploying the platform is incremental and keeps the name suffix and the existing capacity.
+        $platformUsable = $false
+        Write-Step 'Central models differ from the catalog; -Fix redeploys the platform.'
+    }
+}
+
 function Get-PlatformOutputs($Deployment) {
     $outputs = @{}
     foreach ($key in @($Deployment.properties['outputs'].Keys)) { $outputs[$key] = $Deployment.properties.outputs[$key].value }
@@ -228,7 +255,7 @@ authorizationresources
 authorizationresources
 | where type =~ 'microsoft.authorization/roleassignments'
 | extend scope = tolower(tostring(properties.scope)), role = tostring(split(properties.roleDefinitionId, '/')[-1])
-| where scope startswith '$($platformScope.ToLowerInvariant())/' and tostring(properties.principalType) == 'User'
+| where (scope == '$($platformScope.ToLowerInvariant())' or scope startswith '$($platformScope.ToLowerInvariant())/') and tostring(properties.principalType) == 'User'
 | where role in ('$($roleIds.reader)', '$($roleIds.aiGatewayDeveloper)', '$($roleIds.logAnalyticsReader)', '$($script:ViewerRoleGuid)')
 | summarize n = dcount(strcat(scope, role)) by principalId = tostring(properties.principalId)
 "@ | ForEach-Object { $viewerRoles[$_.principalId] = [int]$_.n }
@@ -346,7 +373,7 @@ if ($viewersMissing.Count -gt 0) {
                 Path = "$platformScope/providers/Microsoft.Resources/deployments/ai-platform-viewers-doctor-$batchStamp-$($i / 100)?api-version=2021-04-01"
                 Body = Get-DeploymentBody $template @{
                     foundryAccountName = $outputs.foundryAccountName; gatewayName = $outputs.gatewayName
-                    appInsightsName = ($outputs.appInsightsId -split '/')[-1]; logAnalyticsName = $logs['name']
+                    logAnalyticsName = $logs['name']
                     foundryViewerRoleId = $viewerRoleId
                     viewers = @($batch | ForEach-Object { @{ principalId = $_; principalType = 'User' } })
                 }
@@ -386,6 +413,7 @@ if ($submissions.Count -gt 0) {
 Write-Step 'Verifying (Resource Graph can lag role assignments by a few minutes)...'
 $state = Get-LabState $outputs
 Write-LabSummary $state 'After'
+if ($platformJob) { foreach ($gap in @(Get-PlatformModelGap)) { Write-Warning "Central model after redeploy: $gap" } }
 $state.Values | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $ReportPath
 Write-Step "Report: $ReportPath"
 
