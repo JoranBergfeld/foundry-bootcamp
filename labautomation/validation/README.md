@@ -4,6 +4,8 @@ These scripts check whether the **organizer-provisioned** environment matches
 the lab documentation, including implicit identity/data-plane dependencies.
 They do not assess participant exercise completion or repair resources.
 User-to-resource-group lookup belongs to the caller, not these scripts.
+Findings and inferred contracts are tracked in
+[#86](https://github.com/JoranBergfeld/foundry-bootcamp/issues/86).
 
 Run from a full checkout with PowerShell 7.2+ and Azure CLI, signed in with
 `az login` to the participant tenant. Specify the subscription explicitly;
