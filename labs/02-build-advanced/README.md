@@ -50,31 +50,28 @@ resources provided for this lab:
 Before continuing, verify that you can locate all three resources and view the
 support documents in `shared-articles`.
 
-### 2. Create a knowledge source and base (10 minutes)
+### 2. Create a knowledge source (10 minutes)
 
-Choose a short unique lowercase suffix containing only letters and numbers.
-Keep the same suffix for reruns, and use your actual dashboard values:
+Use the Foundry portal to create a knowledge source for the IT support articles.
 
-```powershell
-$search = '<SearchEndpoint>'
-$index = '<BaselineIndexName>'
-$suffix = '<your-unique-suffix>'
-.\lab.ps1 -Action Setup -SearchEndpoint $search -IndexName $index -Suffix $suffix
-```
+1. In the [Foundry portal](https://ai.azure.com/), select **Knowledge** in the
+   left navigation, then **Knowledge source** > **Create a knowledge source**.
+2. Leave **Foundry IQ resource** set to its default value.
+3. Enter `ks-it-desk-lab2` as the knowledge source name.
+4. Enter the following description:
 
-The script authenticates through your Azure CLI sign-in. It adds
-`lab02-<suffix>-semantic` to the existing index, and creates
-`lab02-<suffix>-source` and `lab02-<suffix>-kb`. It uses conditional writes:
-an index changed concurrently causes an explicit failure, and existing sources
-or bases are never overwritten. A rerun reuses compatible objects; sources with
-restricted search fields or other conflicting settings stop the script. Pick a
-new suffix rather than deleting existing work.
+   > This knowledge source contains support articles covering sign-in,
+   > billing, data export, dashboards, API integration, the mobile app, notifications,
+   > security and support policy, with step-by-step fixes, error codes and
+   > platform-specific guidance.
 
-In the Search service, inspect the index's semantic configuration and the
-knowledge source's index and fields. The knowledge base references that source.
-Unlike the original blob-source workshop, the shared index was populated by
-organizer provisioning: this step does not create a blob source, skillset,
-generated index or ingestion pipeline.
+5. For **Storage account**, select the storage account you found in Step 1.
+   For **Container**, select `shared-articles`.
+6. Set **Content extraction mode** to **Minimal**.
+7. For **Embedding model**, select `bootcamp-embedding`.
+8. Select **Create**.
+
+Confirm that the knowledge source `ks-it-desk-lab2` has been created.
 
 ### 3. Retrieve evidence (10 minutes)
 
