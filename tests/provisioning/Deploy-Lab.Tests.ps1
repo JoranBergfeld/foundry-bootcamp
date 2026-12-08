@@ -1720,7 +1720,7 @@ $global:Lab4ProvisionInputs += $Outputs
         $insights = @($arm.resources | Where-Object type -eq 'Microsoft.Insights/components')
         $insights.Count | Should -Be 1
         $insights[0].properties.WorkspaceResourceId | Should -Match 'Microsoft.OperationalInsights/workspaces'
-        $insights[0].properties.DisableLocalAuth | Should -BeTrue
+        $insights[0].properties.DisableLocalAuth | Should -BeFalse
         $connection = @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/projects/connections' |
             Where-Object { $_.properties.category -eq 'AppInsights' })
         $connection.Count | Should -Be 1
@@ -1729,7 +1729,7 @@ $global:Lab4ProvisionInputs += $Outputs
         $connection[0].properties.target | Should -Match 'Microsoft.Insights/components'
         $connection[0].properties.metadata.ApplicationInsightsConnectionString |
             Should -Match "reference\(resourceId\('Microsoft\.Insights/components'.*\.ConnectionString"
-        $publisher = @(Get-RoleGrants $arm | Where-Object Role -Match '3913510d-42f4-4e42-8a64-420c390055eb')
+        $publisher = @(Get-RoleGrants $arm | Where-Object { $_.Role -match '3913510d-42f4-4e42-8a64-420c390055eb' -and $_.PrincipalType -eq 'ServicePrincipal' })
         $publisher.Count | Should -Be 1
         $publisher[0].Principal | Should -Match 'accounts/projects'
         $publisher[0].PrincipalType | Should -Be 'ServicePrincipal'
@@ -1755,19 +1755,21 @@ $global:Lab4ProvisionInputs += $Outputs
         $reader[0].scope | Should -Match 'Microsoft.Insights/components'
     }
 
-    It 'grants participants the agreed Search and Storage data-plane roles' {
+    It 'grants participants the agreed Search, Storage and telemetry data-plane roles' {
         $grants = @(Get-RoleGrants (Get-CompiledCore).Arm | Where-Object PrincipalType -eq 'User')
         foreach ($expected in @(
             @{ Role = '7ca78c08-252a-4471-8644-bb5ff32d4ba0'; Scope = 'Microsoft.Search/searchServices' }
             @{ Role = '8ebe5a00-799e-43f5-93ac-243d3dce84a7'; Scope = 'Microsoft.Search/searchServices' }
             @{ Role = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'; Scope = 'Microsoft.Storage/storageAccounts' }
+            # Portal trace annotations write telemetry with the participant's token (#81).
+            @{ Role = '3913510d-42f4-4e42-8a64-420c390055eb'; Scope = 'Microsoft.Insights/components' }
         )) {
             $grant = @($grants | Where-Object Role -Match $expected.Role)
             $grant.Count | Should -Be 1 -Because "participant role $($expected.Role)"
             $grant[0].Principal | Should -Match 'participantObjectIds'
             $grant[0].Scope | Should -Match $expected.Scope
         }
-        $grants.Count | Should -Be 4
+        $grants.Count | Should -Be 5
     }
 
     It 'grants the authenticated provisioner the scoped access needed to load and verify the baseline' {
