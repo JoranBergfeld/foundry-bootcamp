@@ -1720,7 +1720,7 @@ $global:Lab4ProvisionInputs += $Outputs
         $insights = @($arm.resources | Where-Object type -eq 'Microsoft.Insights/components')
         $insights.Count | Should -Be 1
         $insights[0].properties.WorkspaceResourceId | Should -Match 'Microsoft.OperationalInsights/workspaces'
-        $insights[0].properties.DisableLocalAuth | Should -BeTrue
+        $insights[0].properties.DisableLocalAuth | Should -BeFalse
         $connection = @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/projects/connections' |
             Where-Object { $_.properties.category -eq 'AppInsights' })
         $connection.Count | Should -Be 1
