@@ -110,6 +110,32 @@ Use the Foundry portal to create a knowledge base for IT service desk questions.
    then select `ks-it-desk-lab2`.
 7. Select **Save knowledge base**.
 
+### 5. Create a Foundry agent
+
+Create an IT desk agent that uses your knowledge base to answer support questions.
+
+1. In your Foundry project, select **Agent** > **New Agent** > **Build an agent**.
+2. Enter the following details:
+   - **Name:** `it-desk-agent-lab2`
+   - **Interaction mode:** **Text**
+3. Create the agent and open it in the playground.
+4. In the playground, set **Model** to `bootcamp-chat`.
+5. Enter the following **Instructions**:
+
+   ```text
+   You are a helpful IT desk assistant. You must use the knowledge base to answer
+   every user question. Never answer from your own knowledge under any circumstances.
+
+   Every answer must include annotations from the MCP knowledge base tool, rendered
+   in this format: 【message_idx:search_idx†source_name】
+
+   If you cannot find the answer in the provided knowledge base, respond with
+   "I don't know".
+   ```
+
+6. Select **Knowledge** > **Add**, then select `kb-it-desk-lab2`.
+7. Save the agent and ask it questions related to the IT help desk articles.
+
 ## Checkpoints
 
 - The baseline ticket search returns data; the lab's semantic configuration
