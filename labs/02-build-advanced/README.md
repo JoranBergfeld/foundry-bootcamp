@@ -39,18 +39,16 @@ environment.
 
 ### 1. Inspect the baseline (5 minutes)
 
-The baseline contains synthetic support tickets, not a knowledge article
-library. Each ticket has an ID, customer message, first reply and resolution.
-In the Azure portal, open your Search service, select the baseline index and
-use Search explorer to find `password`. Inspect the fields and one ticket's
-resolution. A ticket is evidence of a past case, not a current support policy.
+In the Azure portal, open your environment's resource group and review the
+resources provided for this lab:
 
-The shared index is full-text only: it has no vectors or semantic
-configuration. Foundry IQ can use a text-only index, but needs a semantic
-configuration for reranking. Vectors and a vectorizer are optional for this
-path. The lab adds a **named** semantic configuration without changing the
-default or any documents. It does not create embeddings, run an indexer or
-change the shared provisioning.
+- **Storage account:** open the `shared-articles` folder and review the IT
+  support documents it contains.
+- **Azure AI Search service:** locate the Search service used by Foundry IQ.
+- **Foundry project:** confirm that the project is named `lab2`.
+
+Before continuing, verify that you can locate all three resources and view the
+support documents in `shared-articles`.
 
 ### 2. Create a knowledge source and base (10 minutes)
 
