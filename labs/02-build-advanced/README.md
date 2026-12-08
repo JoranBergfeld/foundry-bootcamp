@@ -35,9 +35,9 @@ The Search and MCP APIs used here may change; the MCP connection is a preview
 capability. This lab has not yet been verified end to end in the event
 environment.
 
-## Follow-along (40-45 minutes)
+## Follow-along
 
-### 1. Inspect the baseline (5 minutes)
+### 1. Inspect the baseline
 
 In the Azure portal, open your environment's resource group and review the
 resources provided for this lab:
@@ -50,7 +50,7 @@ resources provided for this lab:
 Before continuing, verify that you can locate all three resources and view the
 support documents in `shared-articles`.
 
-### 2. Create a knowledge source (10 minutes)
+### 2. Create a knowledge source
 
 Use the Foundry portal to create a knowledge source for the IT support articles.
 
@@ -73,7 +73,7 @@ Use the Foundry portal to create a knowledge source for the IT support articles.
 
 Confirm that the knowledge source `ks-it-desk-lab2` has been created.
 
-### 3. Inspect the underlying Search components (10 minutes)
+### 3. Inspect the underlying Search components
 
 In the Azure portal, open the Azure AI Search service you identified in Step 1.
 Review the components created by Foundry IQ for the `ks-it-desk-lab2` knowledge
