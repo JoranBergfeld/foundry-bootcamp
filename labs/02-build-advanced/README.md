@@ -87,39 +87,28 @@ source:
 Before continuing, confirm that you can locate the indexer, skillset and index
 associated with your knowledge source.
 
-### 4. Ground an agent (15-20 minutes)
+### 4. Create a knowledge base
 
-1. In the [Foundry portal](https://ai.azure.com/), open the project identified
-   by `Lab2ProjectEndpoint`. Create a **new** prompt agent with a unique
-   name and select the `ChatDeploymentName` deployment. Do not edit an
-   existing agent.
-2. Add the existing Foundry IQ knowledge base
-   `lab02-<suffix>-kb` as a knowledge/tool connection. The connection must use
-   the **project managed identity**, not a Search key. The MCP endpoint is:
+Use the Foundry portal to create a knowledge base for IT service desk questions.
 
-   ```text
-   <SearchEndpoint>/knowledgebases/lab02-<suffix>-kb/mcp?api-version=2026-11-01-preview
-   ```
+1. In the [Foundry portal](https://ai.azure.com/), select **Knowledge** >
+   **Knowledge base** > **Create knowledge base**.
+2. Leave **Foundry IQ** set to its default value.
+3. Enter `kb-it-desk-lab2` as the knowledge base name.
+4. Enter the following description:
 
-   If the portal cannot create/select the connection, ask the organizer to
-   configure a unique `RemoteTool` project connection as described in
-   [Connect agents to Foundry IQ](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/foundry-iq-connect).
-   It needs audience `https://search.azure.com/`, project-managed-identity
-   authentication, and the `knowledge_base_retrieve` MCP tool. Do not replace
-   an existing connection. Portal labels and support vary.
-3. Give the agent instructions such as:
+   > This knowledge base handles questions directed at IT service desk knowledge sources.
 
-   ```text
-   Use the knowledge base tool for each support question. Base your answer only
-   on retrieved tickets and cite their ticket IDs. If the evidence does not
-   answer the question, say you do not know. Tickets are historical examples,
-   not authoritative support policy.
-   ```
+5. Under **Improve retrieval**, configure the following:
+   - **Chat completions model:** `bootcamp-chat`
+   - **Retrieval reasoning effort:** **Minimal**
+   - **Retrieval instructions:**
 
-4. Save the new version and ask the password question in the playground. Check
-   the tool trace, the cited ticket IDs and the original ticket content. Ask a
-   question not answered by the dataset and check that the agent does not
-   invent a policy. Citations alone do not prove an answer is correct.
+     > Use the ks-it-desk-lab2 knowledge source for queries related to the IT service desk.
+
+6. Under **Knowledge source**, select **Add sources** > **Use existing sources**,
+   then select `ks-it-desk-lab2`.
+7. Select **Save knowledge base**.
 
 ## Checkpoints
 
