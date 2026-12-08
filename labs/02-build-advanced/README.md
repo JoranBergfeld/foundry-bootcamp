@@ -73,24 +73,19 @@ Use the Foundry portal to create a knowledge source for the IT support articles.
 
 Confirm that the knowledge source `ks-it-desk-lab2` has been created.
 
-### 3. Retrieve evidence (10 minutes)
+### 3. Inspect the underlying Search components (10 minutes)
 
-```powershell
-.\lab.ps1 -Action Retrieve -SearchEndpoint $search -IndexName $index -Suffix $suffix `
-  -Question 'How were incorrect password login issues resolved?'
-```
+In the Azure portal, open the Azure AI Search service you identified in Step 1.
+Review the components created by Foundry IQ for the `ks-it-desk-lab2` knowledge
+source:
 
-Inspect the JSON `response`, `references` and `activity`. Compare a returned
-ticket ID and its `initial_message` and `resolution_summary` against Search
-explorer. Try a second, more specific question and compare the results.
-`extractiveData` returns source material, not a generated answer; references
-should be checked before using them as evidence.
+- **Indexers:** inspect how the support documents are read from storage and
+  loaded into the search index.
+- **Skillsets:** review the processing steps applied to the documents.
+- **Indexes:** inspect the structure and fields of the resulting search index.
 
-This base uses **minimal** reasoning: one supplied semantic intent, no
-model-driven query decomposition and no answer synthesis in Search. It applies
-semantic ranking to the existing text, not vector or hybrid retrieval. More
-complex planning and Search-side synthesis require a compatible model and
-Search managed-identity model access, which this lab does not provision.
+Before continuing, confirm that you can locate the indexer, skillset and index
+associated with your knowledge source.
 
 ### 4. Ground an agent (15-20 minutes)
 
