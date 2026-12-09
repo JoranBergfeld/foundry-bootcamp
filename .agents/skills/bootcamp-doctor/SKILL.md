@@ -179,18 +179,22 @@ Per lab: `ResourceGroup`, `SubscriptionId`, `Account`, `Participants`, `ProjectP
 
 ```powershell
 .\.agents\skills\bootcamp-doctor\scripts\fix-participant-telemetry.ps1        # detect
-.\.agents\skills\bootcamp-doctor\scripts\fix-participant-telemetry.ps1 -Fix   # grant, tag DoctorFixed=annotations-81
+.\.agents\skills\bootcamp-doctor\scripts\fix-participant-telemetry.ps1 -Fix   # grant role + enable local auth, tag DoctorFixed=annotations-81
 ```
 
 **Symptom:** Tracing → trace → **Annotate** → save fails with 401 or 403.
 
-**Why:** a portal annotation is a telemetry write (`gen_ai.evaluation.result`) into the project's Application Insights. The participant's Entra token needs `Microsoft.Insights/Telemetry/Write`. Since #82, `foundry-core.bicep` grants that role and enables local auth on the lab Application Insights (`DisableLocalAuth: false`), so only events deployed from an older commit need this fix.
+**Why:** a portal annotation is a telemetry write (`gen_ai.evaluation.result`) into the project's Application Insights. It needs **both**, and the script checks and repairs both:
+1. the participant's Entra token carries `Microsoft.Insights/Telemetry/Write` (Monitoring Metrics Publisher);
+2. local auth is enabled on the component (`DisableLocalAuth: false`).
+
+Since #82, `foundry-core.bicep` does both, so only events deployed from an older commit need this fix. Enabling local auth changes a security setting on every lab's Application Insights: get the user's explicit OK for it, as for the role rollout.
 - Without a token: 401 "Authentication required".
 - With a token but without the role: 403.
 
 Participants' resource-group Owner role has no data actions. PR #82 adds the grant to `foundry-core.bicep`.
 
-**How:** the participant is the User with Owner directly on `rg-labuser-*`. The script grants that user the role on `appi-<suffix>` and names the assignment like bicep's `guid(insights.id, participantId, roleDefinitionId)`, so PR #82's template finds it on a later run.
+**How:** the participant is the User with Owner directly on `rg-labuser-*`. The script grants that user the role on `appi-<suffix>` and names the assignment like bicep's `guid(insights.id, participantId, roleDefinitionId)`, so PR #82's template finds it on a later run. Where `DisableLocalAuth` is `true`, it PUTs the component back with only its writable properties and `DisableLocalAuth: false`, keeping retention, ingestion and network settings.
 
 **Status, 4 December 2026:**
 - Only `rg-labuser-0115` is fixed (a hotfix); 359 labs are still missing the grant.
