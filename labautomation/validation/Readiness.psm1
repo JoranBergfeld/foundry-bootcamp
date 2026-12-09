@@ -587,9 +587,15 @@ function Test-ReadyLab6([hashtable]$Context) {
         $viewer = @($roles | Where-Object { $_.properties.roleName -ceq "AI Platform Foundry Viewer ($centralSubscription)" })
         Assert-Ready ($viewer.Count -eq 1) 'The shared platform custom Foundry Viewer role is missing or ambiguous.'
         Assert-ReadySubset $viewer[0].properties.permissions @(@{
+            actions = @(
+                'Microsoft.CognitiveServices/*/read', 'Microsoft.Authorization/*/read',
+                'Microsoft.Insights/metrics/read', 'Microsoft.Insights/metricdefinitions/read',
+                'Microsoft.Insights/diagnosticSettings/read', 'Microsoft.Resources/subscriptions/resourceGroups/read'
+            )
+            notActions = @()
             dataActions = @('Microsoft.CognitiveServices/accounts/AIServices/*/read')
             notDataActions = @('Microsoft.CognitiveServices/accounts/AIServices/responses/read')
-        }) 'Platform viewer data actions must remain read-only and exclude stored responses.'
+        }) 'Platform viewer permissions must remain read-only and exclude stored responses.'
         $viewerId = ($viewer[0].id -split '/')[-1]
         foreach ($principal in $Context.Participants) {
             Assert-ReadyRole $Context $Context.Gateway.id $principal @('acdd72a7-3385-48ef-bd42-f606fba81ae7')
