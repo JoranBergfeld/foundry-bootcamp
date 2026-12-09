@@ -72,6 +72,13 @@ The script uses the Az PowerShell module (`Install-Module Az -Scope CurrentUser`
 Connect-AzAccount -Tenant $t
 ```
 
+If Az PowerShell has no valid token but the Azure CLI is signed in to the tenant, reuse the CLI token for a non-interactive session (run the wrapper in the same `pwsh` process):
+
+```powershell
+$env:MH_TOK = az account get-access-token --tenant $t --query accessToken -o tsv
+pwsh -NoProfile -Command "Connect-AzAccount -AccessToken `$env:MH_TOK -AccountId <upn> -Tenant $t -Scope Process | Out-Null; & .agents/skills/onboard-microhack-subscriptions/scripts/Invoke-SubscriptionOnboarding.ps1 -TenantId $t -DryRun"
+```
+
 The account needs Owner (or `Microsoft.Subscription/rename` rights) on the new subscriptions, and rights to write management groups and move subscriptions (Management Group Contributor on the target group and the source parent).
 
 ### 3. Dry run
@@ -91,3 +98,11 @@ After the user confirms the plan, run the same command without `-DryRun`.
 Re-run the step 1 checks. Done when every subscription in the tenant is `management` or `traininglab-NN` with unique numbers, and every new `traininglab-*` sits in `microhack-hub-dirty` (or has already moved on to `microhack-hub-available`). If renames succeeded but some moves are missing (rename propagation lag), re-run step 4: it is idempotent.
 
 Report the renamed subscriptions (old name → new name, ID) and their management group.
+
+## Learnings (first run, 2026-12-09: 20 subscriptions → `traininglab-51..70`)
+
+- **Misleading upstream log.** Upstream prints `Registering Resource Providers for` and `Adding subscription '<name>' to ... dirty` for *every* `traininglab-*` subscription before calling the move. The wrapper's `[wrapper] skip move` lines and the final summary are the truth. `Registering Resource Providers` for `traininglab-*` is only a log line upstream; providers are registered for `management` only.
+- **Renames are immediate; moves are separate.** A rename makes a subscription look onboarded while it still sits under the Tenant Root Group. Always check management group placement, not just names.
+- **Slow steps.** `Import-Module Az` ~5 min; `Get-AzManagementGroup -Expand -Recurse` and `az account management-group show --expand --recurse` take minutes. A full run took ~12 min. Redirect output to a log file (`*> run.log`) and read it, since piping through `Select-Object -Last` hides progress until the end.
+- **`az rest` with `$expand` from PowerShell** breaks (`az` is a `.cmd`, so `&` in the URL splits the command). Use `az account management-group show --expand` instead.
+- **Verification:** expect `available` + `active` + `dirty` + `management` to equal the tenant's live subscription count, with zero subscriptions directly under the Tenant Root Group.
