@@ -55,8 +55,13 @@ $followAlong
             'knowledge/KB-DEX-005_exporting-data-formats-limits-and-scheduling.md', 'optional/foundry-evals.yml') {
             Write-PackFile $root "labs/03-evaluate/$file" 'Lab asset'
         }
-        foreach ($file in 'lab.ps1', 'azure.yaml', '.env.example', 'check-deploy.ps1', '.agentignore', 'evals/simple_evals.tsv', 'src/demo_agent/main.py',
-            'src/demo_agent/requirements.txt', 'src/demo_agent/pyproject.toml') {
+        foreach ($file in 'lab.ps1', 'azure.yaml', '.env.example', 'check-deploy.ps1', '.agentignore', 'tools.json',
+            'evals/azure.eval.yaml', 'evals/support-cases.jsonl', 'evals/tool-called.json', 'evals/route-correct.json',
+            'evals/answer-quality.json', 'gate/gate.py', 'gate/release-policy.toml',
+            'src/support_agent/main.py', 'src/support_agent/routing.py', 'src/support_agent/requirements.txt',
+            'src/support_agent/pyproject.toml', 'changes/baseline/main.py', 'changes/baseline/routing.py',
+            'changes/server-clock/routing.py', 'changes/created-at-day/main.py', 'changes/created-at-day/routing.py',
+            'changes/skip-lookup/main.py', 'changes/skip-lookup/routing.py') {
             Write-PackFile $root "labs/04-deploy/$file" 'Lab asset'
         }
         $root

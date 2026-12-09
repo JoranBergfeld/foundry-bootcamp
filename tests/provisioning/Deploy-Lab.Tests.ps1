@@ -518,9 +518,9 @@ param($Outputs, $SubscriptionId, $ResourceGroupName)
 $global:Lab4ProvisionInputs += $Outputs
 @{
     Lab4DevProjectEndpoint = $Outputs.Lab4DevProjectEndpoint; Lab4DevProjectResourceId = $Outputs.Lab4DevProjectResourceId
-    Lab4DevAgentName = 'demo-agent-dev'; Lab4DevBaselineVersion = '1'
+    Lab4DevAgentName = 'support-agent-dev'; Lab4DevBaselineVersion = '1'
     Lab4ProdProjectEndpoint = $Outputs.Lab4ProdProjectEndpoint; Lab4ProdProjectResourceId = $Outputs.Lab4ProdProjectResourceId
-    Lab4ProdAgentName = 'demo-agent-prod'; Lab4ProdBaselineVersion = '1'
+    Lab4ProdAgentName = 'support-agent-prod'; Lab4ProdBaselineVersion = '1'
 }
 '@
         Mock Invoke-MhhDeploymentWithRegionFallback {
@@ -554,7 +554,7 @@ $global:Lab4ProvisionInputs += $Outputs
             Should -Invoke Invoke-MhhDeploymentWithRegionFallback -Times 1 -Exactly -ParameterFilter {
                 $TemplateParameterObject.enableLab4 -eq $true
             }
-            foreach ($pair in @(@('Lab4DevAgentName', 'demo-agent-dev'), @('Lab4ProdBaselineVersion', '1'),
+            foreach ($pair in @(@('Lab4DevAgentName', 'support-agent-dev'), @('Lab4ProdBaselineVersion', '1'),
                 @('Lab4ProdProjectEndpoint', 'https://foundry.example/api/projects/lab4-prod'))) {
                 ($credentials | Where-Object { $_.HackboxCredential.name -eq $pair[0] }).HackboxCredential.value |
                     Should -Be $pair[1]
@@ -569,8 +569,9 @@ $global:Lab4ProvisionInputs += $Outputs
         $provisioning = Join-Path $PSScriptRoot '..\..\labautomation\lab4\agent'
         $files = @(Get-ChildItem $provisioning -Recurse -File -Force |
             ForEach-Object { [IO.Path]::GetRelativePath($provisioning, $_.FullName) })
-        $files | Sort-Object | Should -Be (@('azure.yaml', '.agentignore', 'src/demo_agent/main.py',
-            'src/demo_agent/requirements.txt', 'src/demo_agent/pyproject.toml', 'src/demo_agent/.azdignore') |
+        $files | Sort-Object | Should -Be (@('azure.yaml', '.agentignore', 'src/support_agent/main.py',
+            'src/support_agent/routing.py', 'src/support_agent/requirements.txt', 'src/support_agent/pyproject.toml',
+            'src/support_agent/.azdignore') |
             ForEach-Object { $_.Replace('/', [IO.Path]::DirectorySeparatorChar) } | Sort-Object)
         foreach ($file in $files) {
             if ($file -eq 'azure.yaml') {
