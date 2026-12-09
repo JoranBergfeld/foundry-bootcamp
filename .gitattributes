@@ -2,3 +2,4 @@
 /labs/03-evaluate/dataset/*.jsonl text eol=lf
 /labs/03-evaluate/knowledge/** text eol=lf
 /labs/05-integrate/data/support-golden-v2.jsonl text eol=lf
+/.agents/skills/onboard-microhack-subscriptions/scripts/upstream/** -text
