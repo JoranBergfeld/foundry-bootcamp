@@ -111,7 +111,7 @@ function New-ReadinessContext([string]$SubscriptionId, [string]$ResourceGroupNam
     return $context
 }
 
-function Add-ReadinessCheck([hashtable]$Context, [int]$Lab, [string]$Name, [scriptblock]$Check, [string]$Manual = '') {
+function Add-ReadinessCheck([hashtable]$Context, [int]$Lab, [string]$CheckName, [scriptblock]$Check, [string]$Manual = '') {
     $status = 'Pass'
     $detail = 'Matches the documented provisioning contract.'
     try {
@@ -123,7 +123,7 @@ function Add-ReadinessCheck([hashtable]$Context, [int]$Lab, [string]$Name, [scri
         $status = 'Error'; $detail = $_.Exception.Message
     }
     [pscustomobject][ordered]@{
-        Lab = $Lab; Check = $Name; Status = $status; Detail = $detail
+        Lab = $Lab; Check = $CheckName; Status = $status; Detail = $detail
         SubscriptionId = $Context.SubscriptionId; ResourceGroupName = $Context.ResourceGroupName
     }
 }
