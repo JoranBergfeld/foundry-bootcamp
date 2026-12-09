@@ -1,6 +1,3 @@
-# Optional Lab 03 extension. Copy to .github/workflows/ in your own repository
-# and copy the lab's dataset/ directory to that repository's root.
-# Not validated in the bootcamp environment; see the lab README.
 name: Foundry support evaluation
 on:
   workflow_dispatch:
@@ -29,10 +26,11 @@ jobs:
         env:
           DATASET: ${{ inputs.dataset }}
           ROUTING: ${{ vars.ROUTING_EVALUATOR }}
+          JUDGE: ${{ vars.JUDGE_DEPLOYMENT }}
         run: |
           $ErrorActionPreference = 'Stop'
           $counts = @{ v2 = 8; v3 = 9 }
-          if (!$counts.ContainsKey($env:DATASET) -or !$env:ROUTING) { throw 'Select v2/v3 and set ROUTING_EVALUATOR.' }
+          if (!$counts.ContainsKey($env:DATASET) -or !$env:ROUTING -or !$env:JUDGE) { throw 'Select v2/v3 and set ROUTING_EVALUATOR and JUDGE_DEPLOYMENT.' }
           $name = "lab03-support-golden-jsonl-$env:DATASET"
           $rows = @(Get-Content "dataset/$name.jsonl" | ForEach-Object { ConvertFrom-Json $_ })
           if ($rows.Count -ne $counts[$env:DATASET] -or @($rows.id | Sort-Object -Unique).Count -ne $rows.Count) { throw 'Unexpected row count or duplicate ID.' }
@@ -41,7 +39,9 @@ jobs:
               if ([string]::IsNullOrWhiteSpace($row.$field)) { throw "Missing $field in dataset." }
             }
           }
-          @{ name = $name; evaluators = @('builtin.tool_call_success','builtin.groundedness','builtin.similarity',$env:ROUTING); data = $rows } |
+          # Portal-created prompt evaluators require the judge deployment as their "model" init parameter.
+          $evaluatorParameters = @{ $env:ROUTING = @{ model = $env:JUDGE } }
+          @{ name = $name; evaluators = @('builtin.tool_call_success','builtin.groundedness','builtin.similarity',$env:ROUTING); evaluator_parameters = $evaluatorParameters; data = $rows } |
             ConvertTo-Json -Depth 8 | Set-Content (Join-Path $env:RUNNER_TEMP 'support-evals.json') -Encoding utf8NoBOM
       - name: Sign in to Azure with GitHub OIDC
         uses: azure/login@v2
@@ -51,6 +51,8 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Compare the saved agent versions
         uses: microsoft/ai-agent-evals@22a09a8f9dbc407e3a5429db9635111fb669f463 # v3-beta
+        env:
+          PIP_CONSTRAINT: ${{ github.workspace }}/.github/workflows/foundry-evals-constraints.txt
         with:
           azure-ai-project-endpoint: ${{ vars.FOUNDRY_PROJECT_ENDPOINT }}
           deployment-name: ${{ vars.JUDGE_DEPLOYMENT }}
