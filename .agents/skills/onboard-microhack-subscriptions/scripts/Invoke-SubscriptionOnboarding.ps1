@@ -65,9 +65,18 @@ if ((Get-AzContext).Tenant.Id -ne $TenantId) {
 Write-Host "Tenant $TenantId as $((Get-AzContext).Account.Id): $($tenantSubscriptions.Count) subscriptions visible."
 
 $onboardedIds = @{}
-$hubRoot = Az.Resources\Get-AzManagementGroup -GroupName $HubRootGroupName -Expand -Recurse -ErrorAction SilentlyContinue
+# Fail closed: without the hub hierarchy the move guard cannot protect running labs.
+try {
+    $hubRoot = Az.Resources\Get-AzManagementGroup -GroupName $HubRootGroupName -Expand -Recurse -ErrorAction Stop
+}
+catch {
+    throw "Could not read management group '$HubRootGroupName' needed to protect onboarded subscriptions; refusing to run. ($($_.Exception.Message))"
+}
+if (-not $hubRoot) {
+    throw "Management group '$HubRootGroupName' was not found; refusing to run without the move guard."
+}
 $pending = [Collections.Generic.Stack[object]]::new()
-if ($hubRoot) { $pending.Push($hubRoot) }
+$pending.Push($hubRoot)
 while ($pending.Count) {
     foreach ($child in @($pending.Pop().Children | Where-Object { $_ })) {
         if ($child.Type -eq '/subscriptions') { $onboardedIds[$child.Name.ToLower()] = $true }
@@ -79,6 +88,7 @@ Write-Host "$($onboardedIds.Count) subscriptions already under management group 
 $tenant = $TenantId
 $isDryRun = [bool]$DryRun
 $plannedRenames = @{}
+$simulatedGroups = @{}
 $moves = [Collections.Generic.List[string]]::new()
 
 # Interceptors. Each is installed as an alias (aliases take precedence over functions and cmdlets; several
@@ -115,7 +125,26 @@ if ($DryRun) {
     }
     $interceptors['Invoke-AzRest'] = $renameStub
     $interceptors['Invoke-AzRestMethod'] = $renameStub
-    foreach ($name in 'New-AzManagementGroup', 'Register-AzProviderFeature', 'Register-AzResourceProvider', 'Set-AzContext', 'Select-AzSubscription') {
+    # Record groups "created" during the dry run so upstream's follow-up lookup sees them instead of failing.
+    $interceptors['New-AzManagementGroup'] = {
+        param($GroupName, $DisplayName, $ParentId)
+        $simulatedGroups[$GroupName] = [pscustomobject]@{
+            Name        = $GroupName
+            DisplayName = $DisplayName
+            Id          = "/providers/Microsoft.Management/managementGroups/$GroupName"
+            Type        = '/providers/Microsoft.Management/managementGroups'
+            Children    = @()
+        }
+        Write-Host "  [dry run] would create management group $GroupName" -ForegroundColor Yellow
+        $simulatedGroups[$GroupName]
+    }
+    $interceptors['Get-AzManagementGroup'] = {
+        [CmdletBinding()]
+        param($GroupName, [switch]$Recurse, [switch]$Expand)
+        if ($GroupName -and $simulatedGroups.ContainsKey($GroupName)) { return $simulatedGroups[$GroupName] }
+        Az.Resources\Get-AzManagementGroup @PSBoundParameters
+    }
+    foreach ($name in 'Register-AzProviderFeature', 'Register-AzResourceProvider', 'Set-AzContext', 'Select-AzSubscription') {
         $interceptors[$name] = [scriptblock]::Create("Write-Host '  [dry run] skipped $name' -ForegroundColor Yellow")
     }
     $interceptors['Start-Sleep'] = {}
