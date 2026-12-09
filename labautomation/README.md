@@ -14,6 +14,11 @@ in its own project, so a participant can work on, or reset, one lab without touc
 another's agents, connections or datasets. Model capacity lives in
 [`lab-config.json`](lab-config.json); see [Models and resources](#models-and-resources).
 
+After provisioning, run the read-only [lab readiness validators](validation/README.md)
+against a participant subscription/resource group. They check all six labs,
+including implicit project/participant data-plane permissions, and distinguish
+missing assets from access errors and readiness evidence that needs a live check.
+
 Lab5 is included by default in the same `foundry-core.bicep` deployment and hook.
 It prepares project `lab5`, `lab5-support-agent` and
 `lab5-support-agent-copilot`, four version-pinned service-desk skills, and
