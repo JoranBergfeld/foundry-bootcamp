@@ -594,14 +594,6 @@ $global:Lab4ProvisionInputs += $Outputs
         $lab4 = @($arm.variables.labProjects | Where-Object { $_.name -like 'lab4-*' })
         $lab4.name | Should -Be @('lab4-dev', 'lab4-prod')
         foreach ($project in $lab4) { $project.enabled | Should -Be "[parameters('enableLab4')]" }
-        ($lab4 | Where-Object name -eq 'lab4-dev').createTelemetryConnection | Should -BeFalse
-        ($lab4 | Where-Object name -eq 'lab4-prod').createTelemetryConnection | Should -BeTrue
-        $connection = @($arm.resources | Where-Object {
-            $_.type -eq 'Microsoft.CognitiveServices/accounts/projects/connections' -and
-            $_.properties.category -eq 'AppInsights'
-        })
-        $connection.Count | Should -Be 1
-        $connection[0].condition | Should -Match 'createTelemetryConnection'
         @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts').Count | Should -Be 1
         @($arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/deployments').Count |
             Should -Be @((Get-CompiledCore).Arm.resources | Where-Object type -eq 'Microsoft.CognitiveServices/accounts/deployments').Count

@@ -219,9 +219,35 @@ def test_gate_rejects_an_empty_export(tmp_path):
 
 def test_gate_refuses_results_for_another_version(v1, tmp_path):
     path = tmp_path / "results.json"
-    path.write_text(json.dumps(export_rows(v1, "baseline")))
+    path.write_text(json.dumps(export_rows(v1, "baseline")), encoding="utf-8")
     assert gate.main(["--results", str(path), "--version", "2"]) == 0
     assert gate.main(["--results", str(path), "--version", "3"]) == 1
+
+
+def test_gate_blocks_missing_agent_version_when_version_is_supplied(v1, tmp_path):
+    rows = export_rows(v1, "baseline")
+    for row in rows:
+        row["datasource_item"].pop("agent_version", None)
+    path = tmp_path / "no-version.json"
+    path.write_text(json.dumps(rows), encoding="utf-8")
+    _, problems, _ = gate.evaluate(CASES, rows, POLICY, version="2")
+    assert any("missing agent_version" in p for p in problems)
+    assert gate.main(["--results", str(path), "--version", "2"]) == 1
+
+    partial = export_rows(v1, "baseline")
+    partial[0]["datasource_item"].pop("agent_version", None)
+    _, partial_problems, _ = gate.evaluate(CASES, partial, POLICY, version="2")
+    assert any("missing agent_version" in p for p in partial_problems)
+
+
+def test_gate_blocks_mixed_agent_versions_when_version_is_supplied(v1, tmp_path):
+    rows = export_rows(v1, "baseline")
+    rows[0]["datasource_item"]["agent_version"] = "3"
+    path = tmp_path / "mixed-versions.json"
+    path.write_text(json.dumps(rows), encoding="utf-8")
+    _, problems, _ = gate.evaluate(CASES, rows, POLICY, version="2")
+    assert any("agent version 2, 3, not 2" in p for p in problems)
+    assert gate.main(["--results", str(path), "--version", "2"]) == 1
 
 
 JUDGES = {"tool-called": "tool-called.json", "route-correct": "route-correct.json", "answer-quality": "answer-quality.json"}

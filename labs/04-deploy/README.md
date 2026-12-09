@@ -81,7 +81,7 @@ can change.
 | Projects `lab4-dev` and `lab4-prod`, sharing the account's `bootcamp-chat` and `bootcamp-judge` deployments | Local azd environments `deploy-it-dev` and `deploy-it-prod` |
 | Agents `support-agent-dev` and `support-agent-prod`, version 1, with **traffic pinned to version 1** | Candidate versions, the release gate, activation and promotion |
 | Shared Application Insights and Log Analytics workspace | Read your traces |
-| Telemetry connection in **prod only** (`lab4-prod-telemetry`) | Create the **dev** connection in the portal |
+| Telemetry connections `lab4-dev-telemetry` and `lab4-prod-telemetry` (AppInsights, Project Managed Identity) | Inspect the **dev** connection in the portal (do not create a duplicate) |
 | Roles for each project's identity | Grant each **agent instance identity** Monitoring Metrics Publisher |
 
 ### Set up your environment
@@ -164,9 +164,9 @@ You own the layer on top: the agent's code and its `azure.yaml`. You change it,
 deploy it as a new version and decide whether it may go live.
 > **Look at** the Azure portal > your resource group. Find the Foundry
 > account, the Application Insights component and the Log Analytics workspace.
-> In the bootcamp platform template (`foundry-core.bicep`), `labProjects` and
-> `createTelemetryConnection` define `lab4-dev` (without a pre-created telemetry
-> connection) and `lab4-prod` (with `lab4-prod-telemetry`).
+> In the bootcamp platform template (`foundry-core.bicep`), `labProjects`
+> defines `lab4-dev` and `lab4-prod` along with their pre-provisioned
+> Application Insights connections (`lab4-dev-telemetry` and `lab4-prod-telemetry`).
 
 ### 2. Configure and check dev (3 minutes)
 
@@ -260,11 +260,12 @@ nobody can see what it does. Three different identities are involved:
 | The project's managed identity | Belongs to the `lab4-dev` project | Used by the project's Application Insights connection |
 | The agent's instance identity | Created when the agent was deployed; belongs to the running code | Monitoring Metrics Publisher on Application Insights |
 
-**Create the connection.** In `lab4-dev`, open **Connected resources**
-(under the project's settings or management area) > **New connection** >
-**Application Insights**. Select the lab's Application Insights component, authentication **Project
-Managed Identity**, name it `lab4-dev-telemetry`, and save. Do not use an API
-key.
+**Inspect the connection.** In `lab4-dev`, open **Connected resources**
+(under the project's settings or management area) and verify that
+`lab4-dev-telemetry` is already provisioned, targeting the lab's Application
+Insights component with authentication **Project Managed Identity** (no API
+key). Because the project's connection is already in place, the missing piece
+is the running agent's own instance identity.
 
 **Grant the agent's identity its role.** This uses your Owner role on the
 resource group:
@@ -573,7 +574,7 @@ the released code.
 ## Checkpoints
 
 - **Tools & dev baseline verified:** `./lab.ps1 -Action Tools` is all `[ok]`, and `Preflight -Environment dev` shows `Receiving traffic: version 1, 100%`.
-- **Telemetry wired in dev:** `lab4-dev-telemetry` (Project Managed Identity) exists in `lab4-dev`, the dev agent's instance identity has **Monitoring Metrics Publisher** on Application Insights, and traces appear in Foundry.
+- **Telemetry wired in dev:** `lab4-dev-telemetry` (Project Managed Identity) is verified in `lab4-dev` > Connected resources, the dev agent's instance identity has **Monitoring Metrics Publisher** on Application Insights, and traces appear in Foundry.
 - **Change #57 blocked by the gate:** activating and evaluating `server-clock` in dev prints **BLOCKED** (`route-correct` fails on weekend Standard tickets while `tool-called` and `answer-quality` look healthy).
 - **Rolled back and #58 verified:** dev is rolled back to version 1 without rebuilding, `created-at-day` (#58) is deployed and activated in dev, and the release gate prints **PASS**.
 - **Promoted to prod:** `support-agent-prod` has telemetry access granted, version `P` is deployed and smoke-tested before cutover, and `Activate -Environment prod -Version P` moves 100% of prod traffic to `P`.

@@ -22,7 +22,7 @@ Follow along with the presenter. This one uses the terminal (`azd` + Python rele
 
 1. **Inspect the two layers** (platform Bicep vs. your agent code) and **configure & check dev** with `Preflight` (traffic pinned to version 1).
 2. **Walk through and invoke** the hosted `support-agent` over the Responses protocol.
-3. **Wire telemetry in dev**: create the `lab4-dev-telemetry` Project Managed Identity connection in Foundry and grant the agent's instance identity **Monitoring Metrics Publisher**.
+3. **Wire telemetry in dev**: inspect the pre-provisioned `lab4-dev-telemetry` Project Managed Identity connection in Foundry and grant the agent's instance identity **Monitoring Metrics Publisher**.
 4. **Deploy change #57 (`server-clock`)**, activate it in dev, run the **3-judge evaluation gate**, and inspect why `route-correct` blocks it while `answer-quality` looks fine.
 5. **Roll back dev** to version 1 in seconds (no rebuild), apply the real fix **#58 (`created-at-day`)**, deploy, and verify it **PASSes** the gate.
 6. **Promote to prod**: configure prod, grant prod telemetry access, deploy, smoke-test before cutover, and activate.

@@ -38,49 +38,42 @@ var labProjects = [
     enabled: true
     displayName: 'Lab 1 - Build it (basic)'
     tracingConnectionName: 'lab1-tracing'
-    createTelemetryConnection: true
   }
   {
     name: 'lab2'
     enabled: true
     displayName: 'Lab 2 - Build it (advanced)'
     tracingConnectionName: 'lab2-tracing'
-    createTelemetryConnection: true
   }
   {
     name: 'lab3'
     enabled: true
     displayName: 'Lab 3 - Evaluate it'
     tracingConnectionName: 'lab3-tracing'
-    createTelemetryConnection: true
   }
   {
     name: 'lab4-dev'
     enabled: enableLab4
     displayName: 'Lab 4 - Deploy it (dev)'
     tracingConnectionName: 'lab4-dev-telemetry'
-    createTelemetryConnection: false
   }
   {
     name: 'lab4-prod'
     enabled: enableLab4
     displayName: 'Lab 4 - Deploy it (prod)'
     tracingConnectionName: 'lab4-prod-telemetry'
-    createTelemetryConnection: true
   }
   {
     name: 'lab5'
     enabled: enableLab5
     displayName: 'Lab 5 - Integrate it'
     tracingConnectionName: 'lab5-telemetry'
-    createTelemetryConnection: true
   }
   {
     name: 'lab6'
     enabled: true
     displayName: 'Lab 6 - Govern it'
     tracingConnectionName: 'lab6-tracing'
-    createTelemetryConnection: true
   }
 ]
 var lab1 = 0
@@ -438,8 +431,7 @@ resource insights 'Microsoft.Insights/components@2020-02-02' = {
 
 // The resource provider requires this routing metadata even with project-managed identity.
 // The RP/SDK accept ProjectManagedIdentity, but the published 2025-06-01 Bicep types predate it.
-// lab4-dev sets createTelemetryConnection=false so participants create lab4-dev-telemetry hands-on in Step 4.
-resource tracingConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-06-01' = [for (lab, i) in labProjects: if (lab.enabled && lab.createTelemetryConnection) {
+resource tracingConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-06-01' = [for (lab, i) in labProjects: if (lab.enabled) {
   parent: projects[i]
   name: lab.tracingConnectionName
   properties: {

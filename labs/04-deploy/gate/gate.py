@@ -57,7 +57,11 @@ def evaluate(cases, rows, policy, version=None):
 
     problems = []
     if version is not None:
-        versions = sorted({str(case_of(row).get("agent_version")) for row in rows if case_of(row).get("agent_version")})
+        raw_versions = [case_of(row).get("agent_version") for row in rows]
+        missing_version = not rows or any(v is None or not str(v).strip() for v in raw_versions)
+        versions = sorted({str(v).strip() for v in raw_versions if v is not None and str(v).strip()})
+        if missing_version or not versions:
+            problems.append(f"missing agent_version evidence in evaluation results; cannot verify version {version}")
         if versions and versions != [str(version)]:
             problems.append(f"these results are for agent version {', '.join(versions)}, not {version}")
 

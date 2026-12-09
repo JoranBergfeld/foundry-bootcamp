@@ -86,6 +86,7 @@ Lab4ProdBaselineVersion=1
                 'env get-values' { return $global:lab04Test.Values | ConvertTo-Json }
                 'env get-value' {
                     if ($args -contains 'deploy-it-prod') { return 'support-agent-prod' }
+                    if ($global:lab04Test.Values.FOUNDRY_AGENT_NAME) { return $global:lab04Test.Values.FOUNDRY_AGENT_NAME }
                     return 'support-agent-dev'
                 }
                 'env set' { $global:lab04Test.Values[$args[2]] = $args[3]; return }
@@ -148,6 +149,26 @@ Lab4ProdBaselineVersion=1
             @{ id = 'azure.ai.agents'; version = '1.2.0-beta.1'; installedVersion = '1.2.0-beta.1' }
         )
         { & $script:Lab -Action Tools } | Should -Throw '*azure.ai.agents*azure.ai.evaluations*'
+    }
+
+    It 'compares SemVer prerelease versions numerically: accepts <Version> against 1.0.0-beta.2' -ForEach @(
+        @{ Version = '1.0.0-beta.10' }
+        @{ Version = '1.0.0' }
+    ) {
+        $global:lab04Test.Extensions = @(
+            @{ id = 'azure.ai.agents'; version = '1.2.0'; installedVersion = '1.2.0' }
+            @{ id = 'azure.ai.evaluations'; version = $Version; installedVersion = $Version }
+        )
+        $output = & $script:Lab -Action Tools
+        $output | Should -Contain "  [ok] azure.ai.evaluations $Version"
+    }
+
+    It 'rejects an older SemVer prerelease version (1.0.0-beta.1 against 1.0.0-beta.2)' {
+        $global:lab04Test.Extensions = @(
+            @{ id = 'azure.ai.agents'; version = '1.2.0'; installedVersion = '1.2.0' }
+            @{ id = 'azure.ai.evaluations'; version = '1.0.0-beta.1'; installedVersion = '1.0.0-beta.1' }
+        )
+        { & $script:Lab -Action Tools } | Should -Throw '*azure.ai.evaluations*'
     }
 
     It 'configures dashboard-named dotenv values and initializes support-agent baseline metadata' {
@@ -272,6 +293,13 @@ Lab4ProdBaselineVersion=1
     It 'refuses to run Evals against prod or a non-live dev version' {
         { & $script:Lab -Action Evals -Environment prod -Version 1 } | Should -Throw '*Evaluations run in dev*'
         { & $script:Lab -Action Evals -Environment dev -Version 2 } | Should -Throw "*that is '1', not 2*"
+    }
+
+    It 'fails Evals before invoking azd ai eval when FOUNDRY_AGENT_NAME differs from evals/azure.eval.yaml' {
+        $global:lab04Test.Values.FOUNDRY_AGENT_NAME = 'custom-support-dev'
+        $global:lab04Test.Selector = '2'
+        { & $script:Lab -Action Evals -Environment dev -Version 2 } | Should -Throw "*targets 'support-agent-dev'*configured for 'custom-support-dev'*"
+        @($global:lab04Test.Calls | Where-Object { $_ -like 'ai eval*' }).Count | Should -Be 0
     }
 
     It 'runs azd evals and passes the release gate when verdicts meet release-policy.toml' {

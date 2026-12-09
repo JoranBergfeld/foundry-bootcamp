@@ -232,7 +232,7 @@ themselves:
 | Provisioned by the hook | Deployed or configured by participants during the lab |
 |---|---|
 | Projects `lab4-dev` and `lab4-prod` on the shared account, sharing `bootcamp-chat` and `bootcamp-judge` (no extra model deployment) | azd environments `deploy-it-dev` and `deploy-it-prod` in their workstation copy |
-| Connection `lab4-prod-telemetry` on `lab4-prod` only (AppInsights, project managed identity) | Telemetry connection `lab4-dev-telemetry` on `lab4-dev` (Step 4) and Monitoring Metrics Publisher for each agent instance identity |
+| Connections `lab4-dev-telemetry` and `lab4-prod-telemetry` (AppInsights, project managed identity) | Monitoring Metrics Publisher role grant for each agent instance identity (Step 4 for dev, Step 9 for prod) |
 | Project identities: Azure AI User on the account, Monitoring Metrics Publisher and Monitoring Reader on Application Insights | Candidate hosted-agent versions (`server-clock` #57, `created-at-day` #58), 3-judge dev evaluation gate, activation, rollback and promotion |
 | Hosted agents `support-agent-dev` and `support-agent-prod`, baseline version 1 active and best-effort pinned at 100% traffic | |
 
@@ -563,7 +563,7 @@ no-auth service; no header or token is needed.
 | Lab 3 evaluation container | `lab3-evaluation` (private); Lab 03 golden evaluation dataset |
 | Log Analytics | `log-<uniqueString>`, PerGB2018, 30-day retention, local auth disabled |
 | Application Insights | `appi-<uniqueString>`, workspace-based, local auth enabled for portal trace annotations |
-| Project connections | Tracing (AppInsights) on `lab1`, `lab2`, `lab3`, `lab6` (`<lab>-tracing`), `lab4-prod` (`lab4-prod-telemetry`), and `lab5` (`lab5-telemetry`); `lab4-dev` omits the connection (`createTelemetryConnection: false`) so participants create `lab4-dev-telemetry` hands-on in Step 4. `lab1-search` and `lab2-search` (CognitiveSearch); `bootcamp-evals-storage` on `lab3`; `bootcamp-date-time` on `lab1`. Tracing and Search use `ProjectManagedIdentity`; none stores credentials. Connection names are unique per account, not per project, so each carries its lab name |
+| Project connections | Tracing (AppInsights) on every project: `<lab>-tracing` on `lab1`, `lab2`, `lab3`, `lab6`; `lab4-<env>-telemetry`; `lab5-telemetry`. `lab1-search` and `lab2-search` (CognitiveSearch); `bootcamp-evals-storage` on `lab3`; `bootcamp-date-time` on `lab1`. Tracing and Search use `ProjectManagedIdentity`; none stores credentials. Connection names are unique per account, not per project, so each carries its lab name |
 
 Search uses management API `2026-11-01` and baseline data-plane API `2026-10-01`,
 which supports Serverless blob indexers. Serverless bills compute consumption and

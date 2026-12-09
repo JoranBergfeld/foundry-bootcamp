@@ -138,7 +138,49 @@ function Test-LabVersionAtLeast($Installed, $Minimum) {
     if ($Installed.Core -ne $Minimum.Core) { return $Installed.Core -gt $Minimum.Core }
     if (-not $Installed.Pre) { return $true }        # 1.0.0 is newer than 1.0.0-beta.2
     if (-not $Minimum.Pre) { return $false }
-    return [string]::CompareOrdinal($Installed.Pre, $Minimum.Pre) -ge 0
+    $left = $Installed.Pre.Split('.')
+    $right = $Minimum.Pre.Split('.')
+    $limit = [Math]::Min($left.Length, $right.Length)
+    for ($i = 0; $i -lt $limit; $i++) {
+        $l = $left[$i]; $r = $right[$i]
+        if ($l -ceq $r) { continue }
+        $lNum = $l -match '^\d+$'
+        $rNum = $r -match '^\d+$'
+        if ($lNum -and $rNum) { return ([bigint]::Parse($l) -gt [bigint]::Parse($r)) }
+        if ($lNum -ne $rNum) { return (-not $lNum) } # SemVer 2.0.0: numeric < non-numeric
+        return ([string]::CompareOrdinal($l, $r) -gt 0)
+    }
+    return $left.Length -ge $right.Length
+}
+
+function Get-EvalTargetAgentName([string]$EvalYamlPath) {
+    if (-not (Test-Path -LiteralPath $EvalYamlPath -PathType Leaf)) { return $null }
+    $inEvals = $false
+    $inSupportTriage = $false
+    $targetIndent = -1
+    foreach ($line in Get-Content -LiteralPath $EvalYamlPath -Encoding utf8) {
+        if ($line -match '^\s*(?:#.*)?$') { continue }
+        if ($line -match '^evals:\s*(?:#.*)?$') { $inEvals = $true; $inSupportTriage = $false; $targetIndent = -1; continue }
+        if ($line -match '^[A-Za-z]') { $inEvals = $false; $inSupportTriage = $false; $targetIndent = -1; continue }
+        if (-not $inEvals) { continue }
+        if ($line -match '^[ \t]*-[ \t]*name:[ \t]*["'']?([^"''\r\n#]+?)["'']?[ \t]*(?:#.*)?$') {
+            $inSupportTriage = ($Matches[1].Trim() -ceq 'support-triage')
+            $targetIndent = -1
+            continue
+        }
+        if (-not $inSupportTriage) { continue }
+        if ($targetIndent -ge 0) {
+            $indent = ($line -replace '^([ \t]*).*$', '$1').Length
+            if ($indent -le $targetIndent) { $targetIndent = -1 }
+            elseif ($line -match '^[ \t]+name:[ \t]*["'']?([^"''\r\n#]+?)["'']?[ \t]*(?:#.*)?$') {
+                return $Matches[1].Trim()
+            }
+        }
+        if ($line -match '^([ \t]+)target:[ \t]*(?:#.*)?$') {
+            $targetIndent = $Matches[1].Length
+        }
+    }
+    return $null
 }
 
 # Checks every tool against tools.json. Needs no sign-in and no .env.
@@ -429,6 +471,13 @@ try {
             Select-LabEnvironment
             $found = Get-LabEnvironmentValues
             $agent = $found.FOUNDRY_AGENT_NAME
+            $yamlTarget = Get-EvalTargetAgentName (Join-Path $PSScriptRoot 'evals/azure.eval.yaml')
+            if (-not $yamlTarget) {
+                throw "Could not read the target agent name for 'support-triage' from evals/azure.eval.yaml. Check evals/azure.eval.yaml before running Evals."
+            }
+            if ($yamlTarget -cne $agent) {
+                throw "evals/azure.eval.yaml targets '$yamlTarget', while this environment is configured for '$agent'. Align Lab4DevAgentName in .env (and rerun Configure) or update evals/azure.eval.yaml before running Evals."
+            }
             $live = Get-LiveVersion
             if ($live -ne $Version) {
                 throw "azd evaluates the version that receives traffic, and that is '$live', not $Version. Run ./lab.ps1 -Action Activate -Environment dev -Version $Version first."
