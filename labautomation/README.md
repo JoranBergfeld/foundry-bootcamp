@@ -45,8 +45,8 @@ on local azd state.
 The Function uses managed identity for shared Storage and a system-key-protected
 MCP endpoint. The key stays in its Foundry connection, never in hook outputs.
 The lab5 project identity needs Storage Blob Data Contributor on the shared
-Storage account so Foundry can persist skill assets, matching the existing
-`lab3` project's backing-blob access.
+Storage account so Foundry can persist skill assets; every lab project identity
+gets that role, which portal File Search and toolbox uploads also need.
 
 `dataset/lab5-assets-v1.zip` contains the supplied KB/policies, license and
 40 synthetic calls and `support-golden-v2.jsonl`, excluding `support-call-tests.jsonl`. The hook uploads
@@ -559,7 +559,7 @@ no-auth service; no header or token is needed.
 | Shared articles container | `shared-articles` (private); support articles, not owned exclusively by one lab |
 | Lab 3 evaluation container | `lab3-evaluation` (private); Lab 03 golden evaluation dataset |
 | Log Analytics | `log-<uniqueString>`, PerGB2018, 30-day retention, local auth disabled |
-| Application Insights | `appi-<uniqueString>`, workspace-based, local auth disabled |
+| Application Insights | `appi-<uniqueString>`, workspace-based, local auth enabled for portal trace annotations |
 | Project connections | Tracing (AppInsights) on every project: `<lab>-tracing` on `lab1`, `lab2`, `lab3`, `lab6`; `lab4-<env>-telemetry`; `lab5-telemetry`. `lab1-search` and `lab2-search` (CognitiveSearch); `bootcamp-evals-storage` on `lab3`; `bootcamp-date-time` on `lab1`. Tracing and Search use `ProjectManagedIdentity`; none stores credentials. Connection names are unique per account, not per project, so each carries its lab name |
 
 Search uses management API `2026-11-01` and baseline data-plane API `2026-10-01`,
@@ -584,7 +584,8 @@ access to that connection. It is not included in deployment outputs or
 HackboxCredential. Its instrumentation key is a
 [resource identifier, not a security key](https://learn.microsoft.com/en-us/azure/azure-monitor/app/connection-strings);
 the connection is configured to use the project managed identity for trace
-ingestion, with local authentication disabled.
+ingestion. Application Insights local authentication is enabled for portal trace
+annotations, allowing ingestion using the instrumentation key as well.
 
 Role assignments (stable `guid(scope, principal, role)` names, so reruns are
 idempotent):
@@ -593,6 +594,7 @@ idempotent):
 |---|---|---|---|
 | Each participant | Search Service Contributor, Search Index Data Contributor | Search | Create and query lab indexes |
 | Each participant | Storage Blob Data Contributor | Storage | Upload and read lab data |
+| Each participant | Monitoring Metrics Publisher | Application Insights | Save portal trace annotations (telemetry writes) (#81) |
 | Foundry account MI | Search Service Contributor, Search Index Data Contributor | Search | Documented keyless auth for the Foundry AI Search tool |
 | Every lab project MI | Azure AI User | Foundry account | Hosted and prompt agents call the shared deployments |
 | Every lab project MI | Monitoring Metrics Publisher, Monitoring Reader | Application Insights | Keyless trace ingestion and trace reading (`azd ai agent monitor`) |
@@ -601,7 +603,7 @@ idempotent):
 | Provisioner | Storage Blob Data Contributor | Storage | Upload and verify the baseline |
 | Provisioner | Search Service Contributor, Search Index Data Reader | Search | Create the indexer and verify queries |
 | Provisioner | Foundry User | Foundry account | Upload evaluation files and create dataset, toolbox and prompt-agent versions |
-| `lab3` and `lab5` project MIs | Storage Blob Data Contributor | Storage | Read the private golden dataset, create File Search backing blobs (lab3) and persist skill assets (lab5) |
+| Every lab project MI | Storage Blob Data Contributor | Storage | Read the private golden dataset, create File Search and toolbox backing blobs from portal uploads (every lab), and persist skill assets (lab5) |
 
 If the provisioner is also a supplied participant, its participant roles
 already cover these operations and duplicate role assignments are avoided.

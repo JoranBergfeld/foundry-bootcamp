@@ -73,9 +73,16 @@ How to read the results:
 
 # Only some labs
 .\.agents\skills\bootcamp-doctor\scripts\fix-lab6-ai-platform.ps1 -Fix -ResourceGroup rg-labuser-0075, rg-labuser-0149
+
+# Several events visible: name this event's platform and lab subscriptions
+.\.agents\skills\bootcamp-doctor\scripts\fix-lab6-ai-platform.ps1 -Fix -PlatformSubscriptionId <sub> -LabSubscriptionId <sub1>, <sub2>
 ```
 
 It discovers everything itself: the event name and platform subscription from the `rg-ai-platform` tags, the labs and their lab6 project identities from Resource Graph, and the participants as the user Owner of each lab resource group. If no `rg-ai-platform` exists at all, pass `-PlatformSubscriptionId` (a subscription participants can't write to) and `-EventName` (the MicroHack event name).
+
+Lab resource groups carry no event tag. When more than one event has an `rg-ai-platform`, `-Fix` refuses to run until you pass `-LabSubscriptionId` (this event's lab subscriptions) or `-ResourceGroup`, so it never grants another event's participants access to this platform.
+
+The platform is reused only when deployment `ai-platform` succeeded **and** the `rg-ai-platform` tag `ai-platform-state` (read from Resource Manager) is `ready` or `deploying`. Otherwise `-Fix` redeploys it, which re-checks that participants can't write to the platform subscription.
 
 ### What `-Fix` does, and where it runs in parallel
 
@@ -87,6 +94,7 @@ It discovers everything itself: the event name and platform subscription from th
    - `ai-platform-connections` in each lab resource group.
    - `ai-platform-access` in each lab resource group. It writes the project identity's gateway roles into `rg-ai-platform`.
    - `ai-platform-viewers-doctor-*` in `rg-ai-platform`, one per 100 participants.
+   - Gateway telemetry roles (Monitoring Reader, Monitoring Data Reader, Log Analytics Reader) on the Application Insights managed resource group, as direct role assignments: a deny assignment there blocks template deployments. Only checked on a reused platform; a redeploy grants them itself.
 
    The doctor then polls the deployments in parallel until they finish.
 4. **Verify**: re-detects, prints before/after counts, and writes a JSON report (path printed). Resource Graph can lag role assignments by a few minutes, so rerun detection if roles still show missing right after a successful run.

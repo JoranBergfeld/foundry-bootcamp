@@ -426,7 +426,7 @@ resource insights 'Microsoft.Insights/components@2020-02-02' = {
   properties: {
     Application_Type: 'web'
     WorkspaceResourceId: logs.id
-    DisableLocalAuth: true
+    DisableLocalAuth: false
   }
 }
 
@@ -466,6 +466,17 @@ resource projectTraceReader 'Microsoft.Authorization/roleAssignments@2022-04-01'
     roleDefinitionId: monitoringReaderRoleId
     principalId: projects[i]!.identity.principalId
     principalType: 'ServicePrincipal'
+  }
+}]
+
+// Allow participants to publish telemetry for portal trace annotations (#81).
+resource participantTraceIngestion 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for participantId in union(participantObjectIds, []): {
+  name: guid(insights.id, participantId, monitoringMetricsPublisherRoleId)
+  scope: insights
+  properties: {
+    roleDefinitionId: monitoringMetricsPublisherRoleId
+    principalId: participantId
+    principalType: 'User'
   }
 }]
 
