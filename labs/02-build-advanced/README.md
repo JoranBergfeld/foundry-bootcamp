@@ -168,7 +168,7 @@ Create an IT desk agent that uses your knowledge base to answer support question
 ## Source and adaptation
 
 Adapted from the [FoundryIQ RAG workshop](https://github.com/syash-git/foundryIQ-rag-workshop)
-at commit `973494c76e780199c5075b010a58fd1931cd480b`: its knowledge source,
+at commit `50faa30785b5ef8644775f1fb2d5b22563865272`: its knowledge source,
 knowledge base, grounded agent and evidence-checking exercises are retained.
 The blob-ingestion/vector pipeline and local web app are replaced by the shared
 pre-indexed ticket dataset, text-only semantic retrieval and Foundry
