@@ -50,8 +50,8 @@ on local azd state.
 The Function uses managed identity for shared Storage and a system-key-protected
 MCP endpoint. The key stays in its Foundry connection, never in hook outputs.
 The lab5 project identity needs Storage Blob Data Contributor on the shared
-Storage account so Foundry can persist skill assets, matching the existing
-`lab3` project's backing-blob access.
+Storage account so Foundry can persist skill assets; every lab project identity
+gets that role, which portal File Search and toolbox uploads also need.
 
 `dataset/lab5-assets-v1.zip` contains the supplied KB/policies, license and
 40 synthetic calls and `support-golden-v2.jsonl`, excluding `support-call-tests.jsonl`. The hook uploads
@@ -608,7 +608,7 @@ idempotent):
 | Provisioner | Storage Blob Data Contributor | Storage | Upload and verify the baseline |
 | Provisioner | Search Service Contributor, Search Index Data Reader | Search | Create the indexer and verify queries |
 | Provisioner | Foundry User | Foundry account | Upload evaluation files and create dataset, toolbox and prompt-agent versions |
-| `lab3` and `lab5` project MIs | Storage Blob Data Contributor | Storage | Read the private golden dataset, create File Search backing blobs (lab3) and persist skill assets (lab5) |
+| Every lab project MI | Storage Blob Data Contributor | Storage | Read the private golden dataset, create File Search and toolbox backing blobs from portal uploads (every lab), and persist skill assets (lab5) |
 
 If the provisioner is also a supplied participant, its participant roles
 already cover these operations and duplicate role assignments are avoided.
