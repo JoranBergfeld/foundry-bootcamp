@@ -4,6 +4,9 @@ BeforeAll {
     $script:Lab = Join-Path $TestDrive 'lab/lab.ps1'
     $script:Manifest = Join-Path $TestDrive 'lab/azure.yaml'
     $script:Config = Join-Path $TestDrive 'lab/.env'
+    $script:AgentSource = Join-Path $TestDrive 'lab/src/support_agent'
+    $script:ChangesRoot = Join-Path $TestDrive 'lab/changes'
+    $script:CasesPath = Join-Path $TestDrive 'lab/evals/support-cases.jsonl'
     $script:ConfigureArgs = @{ Action = 'Configure'; Environment = 'dev'; ConfigPath = $script:Config }
     function az {}
     function azd {}
@@ -17,37 +20,57 @@ Describe 'Lab 04 participant helper' {
 ChatDeploymentName=bootcamp-chat
 Lab4DevProjectEndpoint=https://foundry-abc.services.ai.azure.com/api/projects/lab4-dev
 Lab4DevProjectResourceId=/subscriptions/$script:Subscription/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry-abc/projects/lab4-dev
-Lab4DevAgentName=demo-agent-dev
+Lab4DevAgentName=support-agent-dev
 Lab4DevBaselineVersion=1
 Lab4ProdProjectEndpoint=https://foundry-abc.services.ai.azure.com/api/projects/lab4-prod
 Lab4ProdProjectResourceId=/subscriptions/$script:Subscription/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry-abc/projects/lab4-prod
-Lab4ProdAgentName=demo-agent-prod
+Lab4ProdAgentName=support-agent-prod
 Lab4ProdBaselineVersion=1
 "@
         $global:lab04Test = @{
+            CasesPath = $script:CasesPath
+            AzCalls = [System.Collections.Generic.List[string]]::new()
             Calls = [System.Collections.Generic.List[string]]::new()
             Environments = @()
+            Extensions = @(
+                @{ id = 'azure.ai.agents'; version = '1.2.0'; installedVersion = '1.2.0' }
+                @{ id = 'azure.ai.evaluations'; version = '1.0.0-beta.2'; installedVersion = '1.0.0-beta.2' }
+            )
             Values = @{
                 AZURE_TENANT_ID = 'tenant-1'
                 AZURE_SUBSCRIPTION_ID = $script:Subscription
+                AZURE_RESOURCE_GROUP = 'participant'
                 FOUNDRY_PROJECT_ENDPOINT = 'https://foundry-abc.services.ai.azure.com/api/projects/lab4-dev'
                 AZURE_AI_MODEL_DEPLOYMENT_NAME = 'bootcamp-chat'
-                FOUNDRY_AGENT_NAME = 'demo-agent-dev'
-                AGENT_DEMO_AGENT_NAME = 'demo-agent-dev'
-                AGENT_DEMO_AGENT_VERSION = '1'
-                DEMO_RELEASE_MARKER = 'candidate-release'
+                FOUNDRY_AGENT_NAME = 'support-agent-dev'
+                AGENT_SUPPORT_AGENT_NAME = 'support-agent-dev'
+                AGENT_SUPPORT_AGENT_VERSION = '1'
             }
             Subscription = $script:Subscription
             AuthStatus = 'success'
             Selector = '1'
+            PatchUpdatesSelector = $true
+            EvalRoutePass = $true
             Notice = $false
-            Reply = { param($Prompt) '[demo-agent-dev] I am the IT support policy assistant for the Foundry Bootcamp Deploy It session (candidate-release). I cannot confirm that without evidence.' }
         }
         Mock az {
+            $global:lab04Test.AzCalls.Add(($args -join ' '))
             $global:LASTEXITCODE = 0
             if ($args[0] -eq 'account') {
                 return (@{ id = $global:lab04Test.Subscription; tenantId = 'tenant-1' } | ConvertTo-Json)
             }
+            if ($args[0] -eq 'resource' -and $args[1] -eq 'list') {
+                return "/subscriptions/$script:Subscription/resourceGroups/participant/providers/Microsoft.Insights/components/appi-abc"
+            }
+            if ($args[0] -eq 'rest' -and $args[2] -eq 'patch') {
+                $bodyArg = @($args | Where-Object { $_ -like '@*' })[0]
+                if ($bodyArg -and $global:lab04Test.PatchUpdatesSelector) {
+                    $payload = Get-Content -LiteralPath $bodyArg.Substring(1) -Raw | ConvertFrom-Json
+                    $global:lab04Test.Selector = [string]$payload.agent_endpoint.version_selector.version_selection_rules[0].agent_version
+                }
+                return
+            }
+            if ($args[0] -eq 'role' -and $args[1] -eq 'assignment') { return }
             return '{"location":"swedencentral"}'
         }
         Mock azd {
@@ -56,27 +79,55 @@ Lab4ProdBaselineVersion=1
             if ($global:lab04Test.Notice) { Write-Error 'Update available: 1.39.1 -> 1.40.0' -ErrorAction Continue }
             $global:LASTEXITCODE = 0
             switch ("$($args[0]) $($args[1])") {
-                'version ' { return 'azd version 1.39.1' }
-                'extension list' { return '[{"id":"azure.ai.agents","version":"1.2.0","installedVersion":"1.2.0"}]' }
-                'auth login' { return (@{status=$global:lab04Test.AuthStatus} | ConvertTo-Json) }
+                'version ' { return 'azd version 1.40.0' }
+                'extension list' { return ConvertTo-Json -InputObject @($global:lab04Test.Extensions) -Compress }
+                'auth login' { return (@{ status = $global:lab04Test.AuthStatus } | ConvertTo-Json) }
                 'env list' { return ConvertTo-Json -InputObject @($global:lab04Test.Environments) -Compress }
                 'env get-values' { return $global:lab04Test.Values | ConvertTo-Json }
                 'env get-value' {
-                    if ($args -contains 'deploy-it-prod') { return 'demo-agent-prod' }
-                    return 'demo-agent-dev'
+                    if ($args -contains 'deploy-it-prod') { return 'support-agent-prod' }
+                    return 'support-agent-dev'
                 }
                 'env set' { $global:lab04Test.Values[$args[2]] = $args[3]; return }
             }
-            if ($args[0] -eq 'ai' -and $args[2] -eq 'invoke') { return & $global:lab04Test.Reply ($args[-1]) }
-            if ($args[0] -eq 'ai' -and $args[2] -eq 'show') { return '{"version":"1","status":"active"}' }
-            if ($args[0] -eq 'ai' -and $args[2] -eq 'endpoint') {
-                return (@{agent_endpoint=@{version_selector=@{version_selection_rules=@(
-                    @{type='FixedRatio';agent_version=$global:lab04Test.Selector;traffic_percentage=100}
-                )}}} | ConvertTo-Json -Depth 8)
+            if ($args[0] -eq 'ai' -and $args[1] -eq 'agent' -and $args[2] -eq 'show') {
+                return '{"version":"1","status":"active","instance_identity":{"principal_id":"00000000-0000-0000-0000-0000000000aa"}}'
+            }
+            if ($args[0] -eq 'ai' -and $args[1] -eq 'agent' -and $args[2] -eq 'endpoint') {
+                return (@{ agent_endpoint = @{ version_selector = @{ version_selection_rules = @(
+                    @{ type = 'FixedRatio'; agent_version = $global:lab04Test.Selector; traffic_percentage = 100 }
+                ) } } } | ConvertTo-Json -Depth 8)
+            }
+            if ($args[0] -eq 'ai' -and $args[1] -eq 'eval' -and $args[2] -eq 'create') {
+                return '{"name":"support-triage"}'
+            }
+            if ($args[0] -eq 'ai' -and $args[1] -eq 'eval' -and $args[2] -eq 'run' -and $args[3] -eq 'start') {
+                return '{"id":"evalrun_test123"}'
+            }
+            if ($args[0] -eq 'ai' -and $args[1] -eq 'eval' -and $args[2] -eq 'run' -and $args[3] -eq 'output') {
+                $idx = [Array]::IndexOf($args, '--output-file')
+                $outFile = $args[$idx + 1]
+                $rows = foreach ($line in (Get-Content -LiteralPath $global:lab04Test.CasesPath -Encoding utf8)) {
+                    if ([string]::IsNullOrWhiteSpace($line)) { continue }
+                    $case = $line | ConvertFrom-Json -AsHashtable
+                    $case['agent_version'] = [string]$global:lab04Test.Selector
+                    $routeOk = if ($global:lab04Test.EvalRoutePass) { $true } else { $case['category'] -eq 'critical' }
+                    @{
+                        datasource_item = $case
+                        results = @(
+                            @{ name = 'tool-called'; passed = $true; reason = 'ok' }
+                            @{ name = 'route-correct'; passed = $routeOk; reason = $(if ($routeOk) { 'ok' } else { 'expected ticket, got realtime' }) }
+                            @{ name = 'answer-quality'; passed = $true; reason = 'ok' }
+                        )
+                    }
+                }
+                Set-Content -LiteralPath $outFile -Value (ConvertTo-Json -InputObject @($rows) -Depth 10) -Encoding utf8
+                return
             }
         }
-        # Configure a matching literal without contacting any CLI.
-        (Get-Content -LiteralPath $script:Manifest -Raw) -replace '(?m)^(        name: )[^\r\n]*', '${1}demo-agent-dev' |
+        # Restore baseline agent files and configure a matching literal without contacting any CLI.
+        Copy-Item -Path (Join-Path $script:ChangesRoot 'baseline/*.py') -Destination $script:AgentSource -Force
+        (Get-Content -LiteralPath $script:Manifest -Raw) -replace '(?m)^(        name: )[^\r\n]*', '${1}support-agent-dev' |
             Set-Content -LiteralPath $script:Manifest -NoNewline
     }
 
@@ -84,7 +135,22 @@ Lab4ProdBaselineVersion=1
         Remove-Variable lab04Test -Scope Global -ErrorAction SilentlyContinue
     }
 
-    It 'configures dashboard-named dotenv values and initializes baseline metadata' {
+    It 'checks tools against tools.json without requiring Azure sign-in' {
+        $output = & $script:Lab -Action Tools
+        $output | Should -Contain '  [ok] azd 1.40.0'
+        $output | Should -Contain '  [ok] azure.ai.agents 1.2.0'
+        $output | Should -Contain '  [ok] azure.ai.evaluations 1.0.0-beta.2'
+        $global:lab04Test.AzCalls.Count | Should -Be 0
+    }
+
+    It 'fails Tools cleanly when a required azd extension is missing or prerelease-only' {
+        $global:lab04Test.Extensions = @(
+            @{ id = 'azure.ai.agents'; version = '1.2.0-beta.1'; installedVersion = '1.2.0-beta.1' }
+        )
+        { & $script:Lab -Action Tools } | Should -Throw '*azure.ai.agents*azure.ai.evaluations*'
+    }
+
+    It 'configures dashboard-named dotenv values and initializes support-agent baseline metadata' {
         $global:lab04Test.Values = @{}
         & $script:Lab @script:ConfigureArgs | Should -Match 'deploy-it-dev'
         $calls = $global:lab04Test.Calls
@@ -93,31 +159,31 @@ Lab4ProdBaselineVersion=1
         $calls | Should -Contain 'env set AZURE_AI_PROJECT_NAME lab4-dev -e deploy-it-dev'
         $calls | Should -Contain 'env set AZURE_LOCATION swedencentral -e deploy-it-dev'
         $calls | Should -Contain 'env set AZURE_TENANT_ID tenant-1 -e deploy-it-dev'
-        $calls | Should -Contain 'env set AGENT_DEMO_AGENT_NAME demo-agent-dev -e deploy-it-dev'
-        $calls | Should -Contain 'env set AGENT_DEMO_AGENT_VERSION 1 -e deploy-it-dev'
-        $calls | Should -Contain 'env set DEMO_RELEASE_MARKER candidate-release -e deploy-it-dev'
-        Get-Content $script:Manifest -Raw | Should -Match '(?m)^        name: demo-agent-dev\r?$'
+        $calls | Should -Contain 'env set AGENT_SUPPORT_AGENT_NAME support-agent-dev -e deploy-it-dev'
+        $calls | Should -Contain 'env set AGENT_SUPPORT_AGENT_VERSION 1 -e deploy-it-dev'
+        ($calls -join "`n") | Should -Not -Match 'DEMO_RELEASE_MARKER'
+        Get-Content $script:Manifest -Raw | Should -Match '(?m)^        name: support-agent-dev\r?$'
     }
 
     It 'selects an existing environment and preserves a newer deployment on rerun' {
-        $global:lab04Test.Environments = @(@{Name='deploy-it-dev'})
-        $global:lab04Test.Values.AGENT_DEMO_AGENT_VERSION = '12'
+        $global:lab04Test.Environments = @(@{ Name = 'deploy-it-dev' })
+        $global:lab04Test.Values.AGENT_SUPPORT_AGENT_VERSION = '12'
         & $script:Lab @script:ConfigureArgs | Out-Null
         $global:lab04Test.Calls | Should -Contain 'env select deploy-it-dev'
         $global:lab04Test.Calls | Should -Not -Contain 'env new deploy-it-dev --no-prompt'
-        $global:lab04Test.Calls | Should -Contain 'env set AGENT_DEMO_AGENT_VERSION 12 -e deploy-it-dev'
+        $global:lab04Test.Calls | Should -Contain 'env set AGENT_SUPPORT_AGENT_VERSION 12 -e deploy-it-dev'
     }
 
     It 'does not carry a deployment version from a different agent into prod' {
-        $global:lab04Test.Values.AGENT_DEMO_AGENT_VERSION = '12'
+        $global:lab04Test.Values.AGENT_SUPPORT_AGENT_VERSION = '12'
         & $script:Lab -Action Configure -Environment prod -ConfigPath $script:Config | Out-Null
-        $global:lab04Test.Calls | Should -Contain 'env set AGENT_DEMO_AGENT_NAME demo-agent-prod -e deploy-it-prod'
-        $global:lab04Test.Calls | Should -Contain 'env set AGENT_DEMO_AGENT_VERSION 1 -e deploy-it-prod'
+        $global:lab04Test.Calls | Should -Contain 'env set AGENT_SUPPORT_AGENT_NAME support-agent-prod -e deploy-it-prod'
+        $global:lab04Test.Calls | Should -Contain 'env set AGENT_SUPPORT_AGENT_VERSION 1 -e deploy-it-prod'
     }
 
     It 'rejects missing and placeholder dashboard values before calling azd' {
-        (Get-Content $script:Config -Raw).Replace('ChatDeploymentName=bootcamp-chat','ChatDeploymentName=<ChatDeploymentName>').
-            Replace('Lab4DevBaselineVersion=1','Lab4DevBaselineVersion=') | Set-Content $script:Config
+        (Get-Content $script:Config -Raw).Replace('ChatDeploymentName=bootcamp-chat', 'ChatDeploymentName=<ChatDeploymentName>').
+            Replace('Lab4DevBaselineVersion=1', 'Lab4DevBaselineVersion=') | Set-Content $script:Config
         { & $script:Lab @script:ConfigureArgs } | Should -Throw '*ChatDeploymentName*Lab4DevBaselineVersion*'
         $global:lab04Test.Calls.Count | Should -Be 0
     }
@@ -128,7 +194,7 @@ Lab4ProdBaselineVersion=1
     }
 
     It 'rejects an invalid agent name before touching azd' {
-        { & $script:Lab @script:ConfigureArgs -AgentName 'demo-agent-' } | Should -Throw '*AgentName*'
+        { & $script:Lab @script:ConfigureArgs -AgentName 'support-agent-' } | Should -Throw '*AgentName*'
         $global:lab04Test.Calls.Count | Should -Be 0
     }
 
@@ -148,7 +214,7 @@ Lab4ProdBaselineVersion=1
         & $script:Lab -Action Preflight -Environment dev -WarningVariable notices | Should -Contain 'Preflight passed.'
         $notices | Should -Not -BeNullOrEmpty
         $global:lab04Test.Calls | Should -Contain 'ai agent show --output json'
-        $global:lab04Test.Calls | Should -Not -Contain 'ai agent show demo-agent-dev'
+        $global:lab04Test.Calls | Should -Not -Contain 'ai agent show support-agent-dev'
     }
 
     It 'detects unauthenticated azd even when check-status exits zero' {
@@ -157,11 +223,11 @@ Lab4ProdBaselineVersion=1
     }
 
     It 'reports missing baseline metadata with a configure next step' {
-        $global:lab04Test.Values.Remove('AGENT_DEMO_AGENT_VERSION')
+        $global:lab04Test.Values.Remove('AGENT_SUPPORT_AGENT_VERSION')
         $output = [Collections.Generic.List[string]]::new()
         try { & $script:Lab -Action Preflight -Environment dev | ForEach-Object { $output.Add($_) } }
         catch { $_.Exception.Message | Should -BeLike '*Rerun Configure*' }
-        $output | Should -Contain '  [!!] Missing AGENT_DEMO_AGENT_VERSION. Rerun Configure for this environment.'
+        $output | Should -Contain '  [!!] Missing AGENT_SUPPORT_AGENT_VERSION. Rerun Configure for this environment.'
         $global:lab04Test.Calls | Should -Not -Contain 'ai agent show --output json'
     }
 
@@ -173,89 +239,59 @@ Lab4ProdBaselineVersion=1
 
     It 'blocks a bare deploy with a stale manifest without invoking azd' {
         $guard = Join-Path (Split-Path $script:Lab) 'check-deploy.ps1'
-        { & $guard -AgentName 'demo-agent-prod' } | Should -Throw '*differs from the selected environment*'
-        & $guard -AgentName 'demo-agent-dev' | Should -BeNullOrEmpty
+        { & $guard -AgentName 'support-agent-prod' } | Should -Throw '*differs from the selected environment*'
+        & $guard -AgentName 'support-agent-dev' | Should -BeNullOrEmpty
         $global:lab04Test.Calls.Count | Should -Be 0
     }
 
-    It 'updates the literal name when explicitly switching back from prod to dev' {
-        & $script:Lab -Action Configure -Environment prod -ConfigPath $script:Config | Out-Null
-        Get-Content $script:Manifest -Raw | Should -Match '(?m)^        name: demo-agent-prod\r?$'
-        & $script:Lab -Action Evals -Environment dev | Out-Null
-        Get-Content $script:Manifest -Raw | Should -Match '(?m)^        name: demo-agent-dev\r?$'
+    It 'applies prepared changes with InjectChange and reverts cleanly with Restore' {
+        & $script:Lab -Action InjectChange -Change server-clock | Should -Contain "Applied change 'server-clock' to src/support_agent. Deploy it with: azd deploy support-agent --no-prompt"
+        (Get-FileHash (Join-Path $script:AgentSource 'routing.py')).Hash |
+            Should -Be (Get-FileHash (Join-Path $script:ChangesRoot 'server-clock/routing.py')).Hash
+        (Get-FileHash (Join-Path $script:AgentSource 'main.py')).Hash |
+            Should -Be (Get-FileHash (Join-Path $script:ChangesRoot 'baseline/main.py')).Hash
+
+        & $script:Lab -Action Restore | Should -Contain 'Restored the version 1 agent files in src/support_agent.'
+        (Get-FileHash (Join-Path $script:AgentSource 'routing.py')).Hash |
+            Should -Be (Get-FileHash (Join-Path $script:ChangesRoot 'baseline/routing.py')).Hash
+        (Get-FileHash (Join-Path $script:AgentSource 'main.py')).Hash |
+            Should -Be (Get-FileHash (Join-Path $script:ChangesRoot 'baseline/main.py')).Hash
     }
 
-    It 'invokes a specific version with an explicit protocol and fresh session for every eval' {
-        & $script:Lab -Action Evals -Environment dev -Version 2 | Should -Contain 'Passed 3 of 3.'
-        $invokes = @($global:lab04Test.Calls | Where-Object { $_ -like 'ai agent invoke*' })
-        $invokes.Count | Should -Be 3
-        foreach ($call in $invokes) {
-            $call | Should -BeLike 'ai agent invoke --version 2 --protocol responses --new-session --new-conversation *'
-        }
+    It 'activates a specific version via merge-patch and verifies the live selector' {
+        $output = & $script:Lab -Action Activate -Environment dev -Version 2
+        $output | Should -Contain 'Receiving traffic: version 2, 100% (support-agent-dev).'
+        ($global:lab04Test.AzCalls -join "`n") | Should -Match 'rest --method patch --url https://foundry-abc\.services\.ai\.azure\.com/api/projects/lab4-dev/agents/support-agent-dev\?api-version=v1'
     }
 
-    It 'matches only answer lines, not prompt echoes or diagnostics' {
-        $global:lab04Test.Reply = {
-            "Prompt: I am the Foundry Bootcamp Deploy It session; no evidence.`n[demo-agent-dev] Hello."
-        }
-        { & $script:Lab -Action Evals } | Should -Throw '*do not promote*'
+    It 'fails Activate when the endpoint selector does not confirm the requested version' {
+        $global:lab04Test.PatchUpdatesSelector = $false
+        { & $script:Lab -Action Activate -Environment dev -Version 2 } | Should -Throw "*traffic shows version '1'*"
     }
 
-    It 'preserves continuation lines and strips prefixes from subsequent messages' {
-        $path = Join-Path $TestDrive 'multiline.tsv'
-        Set-Content $path 'evidence|Did it work?|^Heading\nI cannot confirm without evidence\.\nMore context\nAdditional evidence\.$'
-        $global:lab04Test.Reply = {
-            "Response: resp-1`n[demo-agent-dev] Heading`nI cannot confirm without evidence.`n[demo-agent-dev] More context`nAdditional evidence."
-        }
-        & $script:Lab -Action Evals -EvalPath $path | Should -Contain 'Passed 1 of 1.'
+    It 'refuses to run Evals against prod or a non-live dev version' {
+        { & $script:Lab -Action Evals -Environment prod -Version 1 } | Should -Throw '*Evaluations run in dev*'
+        { & $script:Lab -Action Evals -Environment dev -Version 2 } | Should -Throw "*that is '1', not 2*"
     }
 
-    It 'excludes the <Footer> footer and all later hints from answers' -ForEach @(
-        @{ Footer = 'Client elapsed: 2s' }
-        @{ Footer = 'Platform latency (warm): response headers 10 ms' }
-        @{ Footer = 'Next:' }
-    ) {
-        $path = Join-Path $TestDrive 'footer.tsv'
-        Set-Content $path 'evidence|Did it work?|evidence'
-        $global:lab04Test.Footer = $Footer
-        $global:lab04Test.Reply = {
-            "[demo-agent-dev] Unable to confirm.`nPlease check manually.`n$($global:lab04Test.Footer)`nNext: inspect evidence`n[demo-agent-dev] evidence"
-        }
-        { & $script:Lab -Action Evals -EvalPath $path } | Should -Throw '*do not promote*'
+    It 'runs azd evals and passes the release gate when verdicts meet release-policy.toml' {
+        $global:lab04Test.Selector = '2'
+        $output = & $script:Lab -Action Evals -Environment dev -Version 2
+        ($output -join "`n") | Should -Match 'PASS'
+        $global:lab04Test.Calls | Should -Contain 'ai eval create support-triage --path evals -e deploy-it-dev'
+        ($global:lab04Test.Calls | Where-Object { $_ -like 'ai eval run start --path evals --eval support-triage*' }).Count | Should -Be 1
+        ($global:lab04Test.Calls | Where-Object { $_ -like 'ai eval run output list --path evals --eval support-triage --run evalrun_test123*' }).Count | Should -Be 1
     }
 
-    It 'decodes native UTF-8 output, normalizes apostrophes and restores encoding' {
-        $path = Join-Path $TestDrive 'apostrophe.tsv'
-        Set-Content $path "evidence|Did it work?|can't"
-        $global:lab04Test.Engine = (Get-Process -Id $PID).Path
-        $global:lab04Test.Reply = {
-            & $global:lab04Test.Engine -NoLogo -NoProfile -Command @'
-[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-[Console]::WriteLine('[demo-agent-dev] I can' + [char]0x2019 + 't determine that.')
-[Console]::Error.WriteLine('Update available: diagnostic only')
-'@
-        }
-        $encoding = [Console]::OutputEncoding
-        & $script:Lab -Action Evals -EvalPath $path | Should -Contain 'Passed 1 of 1.'
-        [Console]::OutputEncoding.CodePage | Should -Be $encoding.CodePage
+    It 'blocks promotion in Evals when the release gate returns exit code 1' {
+        $global:lab04Test.Selector = '2'
+        $global:lab04Test.EvalRoutePass = $false
+        { & $script:Lab -Action Evals -Environment dev -Version 2 } | Should -Throw '*release gate BLOCKED this version*'
     }
 
-    It 'includes stderr diagnostics when a native invoke fails' {
-        $global:lab04Test.Engine = (Get-Process -Id $PID).Path
-        $global:lab04Test.Reply = {
-            & $global:lab04Test.Engine -NoLogo -NoProfile -Command "[Console]::Error.WriteLine('Model access denied'); exit 1"
-            $global:LASTEXITCODE = $LASTEXITCODE
-        }
-        $output = [Collections.Generic.List[string]]::new()
-        try { & $script:Lab -Action Evals | ForEach-Object { $output.Add($_) } }
-        catch { $_.Exception.Message | Should -BeLike '*do not promote*' }
-        ($output -join "`n") | Should -BeLike '*invoke failed:*Model access denied*'
-    }
-
-    It 'keeps pipes inside the regex column' {
-        $path = Join-Path $TestDrive 'evals.tsv'
-        Set-Content $path "# id|prompt|required_regex`nalt|Did it work?|nope|evidence"
-        $global:lab04Test.Reply = { '[demo-agent-dev] No evidence was provided.' }
-        & $script:Lab -Action Evals -EvalPath $path | Should -Contain 'Passed 1 of 1.'
+    It 'grants Monitoring Metrics Publisher to the agent instance identity via GrantTelemetry' {
+        $output = & $script:Lab -Action GrantTelemetry -Environment dev
+        $output | Should -Match 'Granted Monitoring Metrics Publisher to support-agent-dev'
+        ($global:lab04Test.AzCalls -join "`n") | Should -Match 'role assignment create --assignee-object-id 00000000-0000-0000-0000-0000000000aa --assignee-principal-type ServicePrincipal --role Monitoring Metrics Publisher'
     }
 }

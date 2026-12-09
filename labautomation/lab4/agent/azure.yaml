@@ -3,13 +3,13 @@
 requiredVersions:
     extensions:
         azure.ai.agents: '>=1.0.0-beta.4'
-name: deploy-it-demo
+name: deploy-it-support
 services:
     ai-project:
         host: azure.ai.project
         endpoint: ${FOUNDRY_PROJECT_ENDPOINT}
-    demo-agent:
-        project: src/demo_agent
+    support-agent:
+        project: src/support_agent
         host: azure.ai.agent
         language: python
         uses:
@@ -17,8 +17,6 @@ services:
         env:
             FOUNDRY_PROJECT_ENDPOINT: ${FOUNDRY_PROJECT_ENDPOINT}
             AZURE_AI_MODEL_DEPLOYMENT_NAME: ${AZURE_AI_MODEL_DEPLOYMENT_NAME}
-            FOUNDRY_SCENARIO_NAME: ${FOUNDRY_SCENARIO_NAME}
-            DEMO_RELEASE_MARKER: ${DEMO_RELEASE_MARKER}
             PYTHONNOUSERSITE: "1"
         codeConfiguration:
             dependencyResolution: remote_build

@@ -1,7 +1,7 @@
 #Requires -Version 7.2
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Configure', 'Preflight', 'Evals')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Tools', 'Configure', 'Preflight', 'InjectChange', 'Restore', 'Activate', 'Evals', 'GrantTelemetry')][string]$Action,
     [ValidateSet('dev', 'prod')][string]$Environment,
     [string]$ProjectEndpoint,
     [string]$ProjectResourceId,
@@ -9,13 +9,14 @@ param(
     [string]$AgentName,
     [ValidatePattern('^[1-9][0-9]*$')][string]$BaselineVersion,
     [string]$ConfigPath = (Join-Path $PSScriptRoot '.env'),
-    [ValidatePattern('^[a-z0-9][a-z0-9-]{0,39}$')][string]$ReleaseMarker = 'candidate-release',
     [ValidatePattern('^[1-9][0-9]*$')][string]$Version,
-    [string]$EvalPath = (Join-Path $PSScriptRoot 'evals/simple_evals.tsv')
+    [ValidateSet('server-clock', 'created-at-day', 'skip-lookup')][string]$Change
 )
 
 $ErrorActionPreference = 'Stop'
-$scenarioName = 'IT support policy assistant'
+$serviceKey = 'SUPPORT_AGENT'   # azd normalizes the service key support-agent to SUPPORT_AGENT.
+$agentSource = Join-Path $PSScriptRoot 'src/support_agent'
+$changesRoot = Join-Path $PSScriptRoot 'changes'
 
 function Invoke-Azd {
     Invoke-LabCli azd @args
@@ -83,7 +84,7 @@ function Set-ManifestAgentName([string]$Name) {
     $manifest = Join-Path $PSScriptRoot 'azure.yaml'
     $yaml = Get-Content -LiteralPath $manifest -Raw
     $pattern = '(?m)^(        name: )[^\r\n]*'
-    if ([regex]::Matches($yaml, $pattern).Count -ne 1) { throw 'azure.yaml must contain exactly one demo-agent name.' }
+    if ([regex]::Matches($yaml, $pattern).Count -ne 1) { throw 'azure.yaml must contain exactly one support-agent name.' }
     Set-Content -LiteralPath $manifest -Value ([regex]::Replace($yaml, $pattern, "`${1}$Name")) -NoNewline
 }
 
@@ -100,23 +101,136 @@ function Select-LabEnvironment {
     Set-ManifestAgentName $name.Text
 }
 
-function Read-EvalCases([string]$Path) {
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Eval file '$Path' was not found." }
-    $cases = [System.Collections.Generic.List[object]]::new()
-    $lineNumber = 0
-    foreach ($line in Get-Content -LiteralPath $Path -Encoding utf8) {
-        $lineNumber++
-        if ([string]::IsNullOrWhiteSpace($line) -or $line.StartsWith('#')) { continue }
-        # The regex column may itself contain '|', so split on the first two only.
-        $parts = $line.Split('|', 3)
-        if ($parts.Count -ne 3 -or ($parts | Where-Object { [string]::IsNullOrWhiteSpace($_) })) {
-            throw "Line ${lineNumber} must be 'id|prompt|required_regex'."
-        }
-        try { $null = [regex]::new($parts[2]) } catch { throw "Line ${lineNumber} has an invalid regex." }
-        $cases.Add([pscustomobject]@{ Id = $parts[0]; Prompt = $parts[1]; Pattern = $parts[2] })
+function Show-FileChange([string]$Before, [string]$After) {
+    $label = [IO.Path]::GetFileName($After)
+    if (Get-Command git -ErrorAction Ignore) {
+        $diff = & git --no-pager diff --no-index --no-color -- $Before $After 2>$null
+        if ($diff) { $diff | Select-Object -Skip 4 | ForEach-Object { Write-Output $_ } }
+        return
     }
-    if ($cases.Count -eq 0) { throw 'The eval file contains no cases.' }
-    return $cases
+    $old = Get-Content -LiteralPath $Before
+    $new = Get-Content -LiteralPath $After
+    foreach ($line in Compare-Object $old $new) {
+        $sign = if ($line.SideIndicator -eq '=>') { '+' } else { '-' }
+        Write-Output "$sign $($line.InputObject)"
+    }
+}
+
+function Copy-AgentFiles([string]$From, [string]$Title) {
+    $files = @(Get-ChildItem -LiteralPath $From -Filter '*.py' -File)
+    if (-not $files.Count) { throw "No agent files in '$From'. Restore labs/04-deploy from the repository." }
+    foreach ($file in $files) {
+        $target = Join-Path $agentSource $file.Name
+        if ((Get-FileHash -LiteralPath $target).Hash -eq (Get-FileHash -LiteralPath $file.FullName).Hash) { continue }
+        Write-Output "--- src/support_agent/$($file.Name)"
+        Show-FileChange $target $file.FullName
+        Copy-Item -LiteralPath $file.FullName -Destination $target -Force
+    }
+    Write-Output $Title
+}
+
+function ConvertTo-LabVersion([string]$Text) {
+    if ($Text -notmatch '^\s*v?(\d+\.\d+\.\d+)(?:-([0-9A-Za-z.-]+))?') { return $null }
+    return [pscustomobject]@{ Core = [version]$Matches[1]; Pre = $Matches[2]; Text = $Matches[0].Trim() }
+}
+
+function Test-LabVersionAtLeast($Installed, $Minimum) {
+    if ($Installed.Core -ne $Minimum.Core) { return $Installed.Core -gt $Minimum.Core }
+    if (-not $Installed.Pre) { return $true }        # 1.0.0 is newer than 1.0.0-beta.2
+    if (-not $Minimum.Pre) { return $false }
+    return [string]::CompareOrdinal($Installed.Pre, $Minimum.Pre) -ge 0
+}
+
+# Checks every tool against tools.json. Needs no sign-in and no .env.
+function Test-LabTools {
+    $spec = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'tools.json') -Raw | ConvertFrom-Json
+    $problems = [System.Collections.Generic.List[string]]::new()
+    function Report([string]$Name, [string]$Found, [string]$Fix, [bool]$Ok) {
+        if (-not $Ok) { Write-Output "  [!!] $Name $Found"; $problems.Add("${Name}: $Fix"); return }
+        Write-Output "  [ok] $Name $Found"
+    }
+
+    $ps = ConvertTo-LabVersion "$($PSVersionTable.PSVersion)"
+    Report 'PowerShell' $ps.Text "install PowerShell $($spec.powershell.minimum) or later" (Test-LabVersionAtLeast $ps (ConvertTo-LabVersion $spec.powershell.minimum))
+
+    if (Get-Command az -ErrorAction Ignore) { Report 'Azure CLI' 'installed' '' $true }
+    else { Report 'Azure CLI' 'missing' 'install the Azure CLI' $false }
+
+    if (-not (Get-Command azd -ErrorAction Ignore)) {
+        Report 'azd' 'missing' "install azd $($spec.azd.rehearsed)" $false
+    } else {
+        $text = (Invoke-Azd version).Text
+        $azd = if ($text -match 'azd version (\S+)') { ConvertTo-LabVersion $Matches[1] }
+        $ok = $azd -and (Test-LabVersionAtLeast $azd (ConvertTo-LabVersion $spec.azd.minimum))
+        Report 'azd' $(if ($azd) { $azd.Text } else { 'unreadable' }) "install azd $($spec.azd.rehearsed)" $ok
+        $listed = Invoke-Azd extension list --installed --output json
+        $installed = @()
+        if ($listed.ExitCode -eq 0) {
+            try { $installed = @(ConvertFrom-Json -InputObject $listed.Text -ErrorAction Stop) } catch { }
+        }
+        foreach ($extension in $spec.extensions) {
+            $entry = $installed | Where-Object { $_.id -eq $extension.id } | Select-Object -First 1
+            $found = if ($entry) { ConvertTo-LabVersion $entry.installedVersion }
+            $ok = $found -and (Test-LabVersionAtLeast $found (ConvertTo-LabVersion $extension.minimum)) -and
+                -not ($extension.stableOnly -and $found.Pre)
+            $fix = "azd extension install $($extension.id) --version $($extension.rehearsed)"
+            Report $extension.id $(if ($found) { $found.Text } else { 'missing' }) $fix $ok
+        }
+    }
+
+    $python = $null
+    foreach ($candidate in 'python3', 'python') {
+        $command = Get-Command $candidate -ErrorAction Ignore
+        if ($command) {
+            $version = ConvertTo-LabVersion ((& $command.Source --version 2>&1) -replace '^Python\s+', '')
+            if ($version) { $python = $version; break }
+        }
+    }
+    Report 'Python' $(if ($python) { $python.Text } else { 'missing' }) "install Python $($spec.python.minimum) or later" ($python -and (Test-LabVersionAtLeast $python (ConvertTo-LabVersion $spec.python.minimum)))
+
+    if ($problems.Count) {
+        throw "Fix these first, then rerun ./lab.ps1 -Action Tools:`n - $($problems -join "`n - ")"
+    }
+}
+
+function Find-Python {
+    foreach ($candidate in 'python3', 'python') {
+        $command = Get-Command $candidate -ErrorAction Ignore
+        if ($command) {
+            $version = & $command.Source -c 'import sys; print(sys.version_info >= (3, 11))' 2>$null
+            if ($version -eq 'True') { return $command.Source }
+        }
+    }
+    throw 'Python 3.11 or later is needed for the release gate. Use the dev container, or install Python and rerun.'
+}
+
+function Invoke-ReleaseGate([string]$Path) {
+    $python = Find-Python
+    $gateArgs = @('--results', $Path)
+    if ($Version) { $gateArgs += @('--version', $Version) }
+    & $python (Join-Path $PSScriptRoot 'gate/gate.py') @gateArgs | ForEach-Object { Write-Output $_ }
+    $code = $LASTEXITCODE
+    if ($code -eq 1) { throw 'The release gate BLOCKED this version: do not promote it. Roll back with ./lab.ps1 -Action Activate and the previous version.' }
+    if ($code -ne 0) { throw "The release gate could not read '$Path'. Check that the evaluation run completed." }
+}
+
+# The version receiving 100% of traffic, or $null when traffic is split or follows @latest.
+function Get-LiveVersion {
+    $endpoint = Read-CliJson (Invoke-Azd ai agent endpoint show --output json) 'Cannot read traffic routing. Rerun Preflight.'
+    $rules = @($endpoint.agent_endpoint.version_selector.version_selection_rules | Where-Object { $null -ne $_ })
+    if ($rules.Count -eq 1 -and [int]$rules[0].traffic_percentage -eq 100 -and $rules[0].agent_version -ne '@latest') {
+        return [string]$rules[0].agent_version
+    }
+    return $null
+}
+
+function Get-RunId([string]$Text) {
+    try {
+        $json = ConvertFrom-Json -InputObject $Text -AsHashtable -ErrorAction Stop
+        foreach ($key in 'id', 'run_id', 'runId', 'name') { if ($json[$key]) { return [string]$json[$key] } }
+    } catch { }
+    if ($Text -match '(?i)\brun[ _-]?id\b["'':= ]+([A-Za-z0-9_.-]+)') { return $Matches[1] }
+    return $null
 }
 
 Push-Location -LiteralPath $PSScriptRoot
@@ -191,11 +305,11 @@ try {
                 if ($created.ExitCode -ne 0) { throw "Could not create '$environmentName'. $($created.Text) $($created.ErrorText)" }
             }
             $existing = Get-LabEnvironmentValues
-            $sameAgent = $existing.AGENT_DEMO_AGENT_NAME -ceq $AgentName -and
+            $sameAgent = $existing["AGENT_${serviceKey}_NAME"] -ceq $AgentName -and
                 $existing.FOUNDRY_PROJECT_ENDPOINT -eq $ProjectEndpoint.TrimEnd('/')
-            $savedVersion = $existing.AGENT_DEMO_AGENT_VERSION
+            $savedVersion = $existing["AGENT_${serviceKey}_VERSION"]
             if ($sameAgent -and $savedVersion -and $savedVersion -notmatch '^[1-9][0-9]*$') {
-                throw 'Saved AGENT_DEMO_AGENT_VERSION is invalid. Inspect azd env get-values before reconfiguring.'
+                throw "Saved AGENT_${serviceKey}_VERSION is invalid. Inspect azd env get-values before reconfiguring."
             }
             $agentVersion = if ($sameAgent -and $savedVersion -and [bigint]$savedVersion -gt [bigint]$BaselineVersion) {
                 $savedVersion
@@ -214,45 +328,33 @@ try {
                 FOUNDRY_PROJECT_ENDPOINT = $ProjectEndpoint.TrimEnd('/')
                 AZURE_AI_MODEL_DEPLOYMENT_NAME = $ModelDeploymentName
                 FOUNDRY_AGENT_NAME = $AgentName
-                # azd normalizes the service key demo-agent to DEMO_AGENT.
-                AGENT_DEMO_AGENT_NAME = $AgentName
-                AGENT_DEMO_AGENT_VERSION = $agentVersion
-                FOUNDRY_SCENARIO_NAME = $scenarioName
-                DEMO_RELEASE_MARKER = $ReleaseMarker
+                "AGENT_${serviceKey}_NAME" = $AgentName
+                "AGENT_${serviceKey}_VERSION" = $agentVersion
             }
             foreach ($entry in $values.GetEnumerator()) {
                 $set = Invoke-Azd env set $entry.Key ([string]$entry.Value) -e $environmentName
                 if ($set.ExitCode -ne 0) { throw "Could not set $($entry.Key). Rerun Configure. $($set.Text) $($set.ErrorText)" }
             }
             Set-ManifestAgentName $AgentName
-            Write-Output "Configured and selected azd environment '$environmentName' for agent '$AgentName' (release marker '$ReleaseMarker')."
+            Write-Output "Configured and selected azd environment '$environmentName' for agent '$AgentName'."
+        }
+        'Tools' {
+            Write-Output 'Checking tools against tools.json:'
+            Test-LabTools
+            Write-Output 'Tools are ready. Next: sign in, fill in .env, then ./lab.ps1 -Action Configure -Environment dev.'
         }
         'Preflight' {
             $failures = 0
-            foreach ($command in 'az', 'azd') {
-                if (Get-Command $command -ErrorAction Ignore) { Write-Output "  [ok] $command is installed" }
-                else { Write-Output "  [!!] $command is missing"; $failures++ }
-            }
-            if ($failures) { throw 'Install Azure CLI and azd >=1.39.1, then run Preflight again.' }
-            $azdVersion = Invoke-Azd version
-            if ($azdVersion.ExitCode -ne 0 -or $azdVersion.Text -notmatch 'azd version (\d+\.\d+\.\d+)' -or [version]$Matches[1] -lt [version]'1.39.1') {
-                throw 'Install azd >=1.39.1, then run Preflight again.'
-            }
-            $extensions = @(Read-CliJson (Invoke-Azd extension list --installed --output json) 'Cannot inspect extensions. Run azd extension install azure.ai.agents --version 1.2.0.')
-            $agents = $extensions | Where-Object { $_.id -eq 'azure.ai.agents' } | Select-Object -First 1
-            if (-not $agents -or $agents.installedVersion -notmatch '^(\d+\.\d+\.\d+)(?:$|[-+])' -or
-                [version]$Matches[1] -lt [version]'1.2.0' -or $agents.installedVersion -match '-') {
-                throw 'Install a stable azure.ai.agents >=1.2.0: azd extension install azure.ai.agents --version 1.2.0.'
-            }
+            Test-LabTools
             if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'azure.yaml') -PathType Leaf) {
                 Write-Output '  [ok] azure.yaml found'
-            } else { throw 'azure.yaml not found. Restore labs/04-deploy from the Student ZIP.' }
+            } else { throw 'azure.yaml not found. Restore labs/04-deploy from the repository.' }
             $account = Read-CliJson (Invoke-LabCli az account show --output json) 'Run az login --tenant <participant-tenant-id>, then az account set --subscription <participant-subscription-id>.'
             Select-LabEnvironment
             $found = Get-LabEnvironmentValues
             foreach ($name in 'AZURE_TENANT_ID', 'AZURE_SUBSCRIPTION_ID', 'FOUNDRY_PROJECT_ENDPOINT',
-                'AZURE_AI_MODEL_DEPLOYMENT_NAME', 'FOUNDRY_AGENT_NAME', 'DEMO_RELEASE_MARKER',
-                'AGENT_DEMO_AGENT_NAME', 'AGENT_DEMO_AGENT_VERSION') {
+                'AZURE_AI_MODEL_DEPLOYMENT_NAME', 'FOUNDRY_AGENT_NAME',
+                "AGENT_${serviceKey}_NAME", "AGENT_${serviceKey}_VERSION") {
                 if ($found[$name]) { Write-Output "  [ok] azd env has $name" }
                 else { Write-Output "  [!!] Missing $name. Rerun Configure for this environment."; $failures++ }
             }
@@ -263,11 +365,11 @@ try {
             $auth = Read-CliJson (Invoke-Azd auth login --check-status --tenant-id $found.AZURE_TENANT_ID --output json) "Run azd auth login --tenant-id $($found.AZURE_TENANT_ID)."
             if ($auth.status -ne 'success') { throw "azd is not signed in to the participant tenant. Run azd auth login --tenant-id $($found.AZURE_TENANT_ID)." }
             & (Join-Path $PSScriptRoot 'check-deploy.ps1') -AgentName $found.FOUNDRY_AGENT_NAME
-            if ($found.AGENT_DEMO_AGENT_NAME -cne $found.FOUNDRY_AGENT_NAME -or
-                $found.AGENT_DEMO_AGENT_VERSION -notmatch '^[1-9][0-9]*$') {
+            if ($found["AGENT_${serviceKey}_NAME"] -cne $found.FOUNDRY_AGENT_NAME -or
+                $found["AGENT_${serviceKey}_VERSION"] -notmatch '^[1-9][0-9]*$') {
                 throw 'azd agent metadata does not match this environment. Rerun Configure before deploying.'
             }
-            $show = Read-CliJson (Invoke-Azd ai agent show --output json) 'Cannot resolve the baseline. Rerun Configure; if it persists, ask the organizer to verify the hosted agent.'
+            $show = Read-CliJson (Invoke-Azd ai agent show --output json) 'Cannot resolve the agent. Rerun Configure; if it persists, ask the organizer to verify the hosted agent.'
             if ($show.status -notin @('active', 'idle')) {
                 throw "Agent version $($show.version) is '$($show.status)'. Inspect it in Foundry and ask the organizer before deploying."
             }
@@ -282,45 +384,86 @@ try {
             }
             Write-Output 'Preflight passed.'
         }
-        'Evals' {
-            $cases = Read-EvalCases $EvalPath
-            Select-LabEnvironment
-            $target = if ($Version) { "version $Version" } else { 'routed endpoint' }
-            Write-Output "Running $($cases.Count) simple evals against the $target."
-            $failed = 0
-            foreach ($case in $cases) {
-                $invokeArgs = @('ai', 'agent', 'invoke')
-                if ($Version) { $invokeArgs += @('--version', $Version, '--protocol', 'responses') }
-                $invokeArgs += @('--new-session', '--new-conversation', $case.Prompt)
-                $result = Invoke-Azd @invokeArgs
-                if ($result.ExitCode -ne 0) {
-                    $failed++; Write-Output "  FAIL [$($case.Id)] invoke failed: $($result.Text) $($result.ErrorText)"
-                } else {
-                    # azd prefixes each message once; continuation lines belong to it until the CLI footer.
-                    $answerLines = [System.Collections.Generic.List[string]]::new()
-                    $inAnswer = $false
-                    foreach ($line in ($result.Text -split '\r?\n')) {
-                        if ($inAnswer -and $line -cmatch '^(?:Client elapsed:|Platform latency\b|Next:)') { break }
-                        if ($line -cmatch '^\[[a-z0-9-]+\][ \t]+(.*)$') {
-                            $inAnswer = $true
-                            $answerLines.Add($Matches[1])
-                        } elseif ($inAnswer) {
-                            $answerLines.Add($line)
-                        }
-                    }
-                    $answer = $answerLines -join "`n"
-                    $answer = $answer.Replace([char]0x2019, [char]0x27).Replace([char]0x2018, [char]0x27)
-                    if (-not $answer) {
-                        $failed++; Write-Output "  FAIL [$($case.Id)] no agent answer line in: $($result.Text)"
-                    } elseif ($answer -imatch $case.Pattern) {
-                        Write-Output "  PASS [$($case.Id)]"
-                    } else {
-                        $failed++; Write-Output "  FAIL [$($case.Id)] expected /$($case.Pattern)/ in: $answer"
-                    }
-                }
+        'InjectChange' {
+            if (-not $Change) { throw 'Choose -Change server-clock, created-at-day or skip-lookup.' }
+            $folder = Join-Path $changesRoot $Change
+            $description = Join-Path $folder 'CHANGE.md'
+            if (Test-Path -LiteralPath $description) {
+                (Get-Content -LiteralPath $description -Encoding utf8 | Select-Object -First 1) -replace '^#\s*', '' | ForEach-Object { Write-Output $_ }
             }
-            Write-Output "Passed $($cases.Count - $failed) of $($cases.Count)."
-            if ($failed) { throw "$failed eval(s) failed; do not promote this version." }
+            Copy-AgentFiles $folder "Applied change '$Change' to src/support_agent. Deploy it with: azd deploy support-agent --no-prompt"
+        }
+        'Restore' {
+            Copy-AgentFiles (Join-Path $changesRoot 'baseline') 'Restored the version 1 agent files in src/support_agent.'
+        }
+        'Activate' {
+            # Pins 100% of this environment's traffic to one version: the same as
+            # Foundry > agent > Details > Active version > Edit. Activating an earlier
+            # version is a rollback; nothing is rebuilt.
+            if (-not $Environment) { throw 'Choose -Environment dev or prod.' }
+            if (-not $Version) { throw 'Choose the version to activate, for example -Version 2.' }
+            Select-LabEnvironment
+            $found = Get-LabEnvironmentValues
+            $agent = $found.FOUNDRY_AGENT_NAME
+            $body = @{ agent_endpoint = @{
+                    version_selector = @{ version_selection_rules = @(@{ agent_version = $Version; traffic_percentage = 100; type = 'FixedRatio' }) }
+                    protocol_configuration = @{ responses = @{} } } } | ConvertTo-Json -Depth 10 -Compress
+            $bodyPath = [IO.Path]::GetTempFileName()
+            try {
+                Set-Content -LiteralPath $bodyPath -Value $body -NoNewline -Encoding utf8
+                $patched = Invoke-LabCli az rest --method patch --url "$($found.FOUNDRY_PROJECT_ENDPOINT)/agents/$agent`?api-version=v1" `
+                    --resource 'https://ai.azure.com' --headers 'Content-Type=application/merge-patch+json' --body "@$bodyPath" --output none
+            } finally { Remove-Item -LiteralPath $bodyPath -ErrorAction Ignore }
+            if ($patched.ExitCode -ne 0) {
+                throw "Could not activate version $Version. Use Foundry > $agent > Details > Active version > Edit instead. $($patched.ErrorText)"
+            }
+            $live = Get-LiveVersion
+            if ($live -ne $Version) { throw "Activation was sent, but traffic shows version '$live'. Check Details > Active version in Foundry." }
+            Write-Output "Receiving traffic: version $Version, 100% ($agent)."
+        }
+        'Evals' {
+            # The release gate: azd evaluates the live dev version in Foundry, then
+            # gate/gate.py applies the release policy to the exported verdicts.
+            if ($Environment -ne 'dev') { throw 'Evaluations run in dev: use -Environment dev. Prod only receives versions that passed there.' }
+            if (-not $Version) { throw 'Choose the agent version to evaluate, for example -Version 2 (from Preflight).' }
+            Select-LabEnvironment
+            $found = Get-LabEnvironmentValues
+            $agent = $found.FOUNDRY_AGENT_NAME
+            $live = Get-LiveVersion
+            if ($live -ne $Version) {
+                throw "azd evaluates the version that receives traffic, and that is '$live', not $Version. Run ./lab.ps1 -Action Activate -Environment dev -Version $Version first."
+            }
+            Write-Output "Evaluating $agent version $Version (live) with 12 cases and 3 evaluators. This takes a few minutes."
+            $created = Invoke-Azd ai eval create support-triage --path evals -e deploy-it-dev
+            if ($created.ExitCode -ne 0 -and "$($created.Text) $($created.ErrorText)" -notmatch '(?i)already exists') {
+                throw "Could not create the evaluation. $($created.Text) $($created.ErrorText)"
+            }
+            $runName = "v$Version-$(Get-Date -Format 'HHmmss')"
+            $started = Invoke-Azd ai eval run start --path evals --eval support-triage --name $runName --output json -e deploy-it-dev
+            if ($started.ExitCode -ne 0) { throw "The evaluation run failed to complete. $($started.Text) $($started.ErrorText)" }
+            $runId = Get-RunId $started.Text
+            if (-not $runId) { throw "Could not find the run ID in the output. Open the run in Foundry and export it by hand (README step 7). Output: $($started.Text)" }
+            Write-Output "Run $runId ($runName) completed. Exporting its rows."
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot 'evals/results')
+            $results = Join-Path $PSScriptRoot "evals/results/v$Version.json"
+            $rows = Invoke-Azd ai eval run output list --path evals --eval support-triage --run $runId --output-file $results -e deploy-it-dev
+            if ($rows.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $results)) { throw "Could not export the run rows. $($rows.Text) $($rows.ErrorText)" }
+            Invoke-ReleaseGate $results
+        }
+        'GrantTelemetry' {
+            # The same grant step 4 of the guide types by hand, for the second agent or as a fallback.
+            if (-not $Environment) { throw 'Choose -Environment dev or prod.' }
+            Select-LabEnvironment
+            $show = Read-CliJson (Invoke-Azd ai agent show --output json) 'Cannot read the agent. Rerun Preflight.'
+            $agentId = $show.instance_identity.principal_id
+            if (-not $agentId) { throw 'Could not resolve the agent instance identity. Rerun Preflight.' }
+            $found = Get-LabEnvironmentValues
+            $insights = Invoke-LabCli az resource list -g $found.AZURE_RESOURCE_GROUP --resource-type Microsoft.Insights/components --query '[0].id' -o tsv
+            if ($insights.ExitCode -ne 0 -or -not $insights.Text) { throw 'No Application Insights component found. Ask the organizer.' }
+            $grant = Invoke-LabCli az role assignment create --assignee-object-id $agentId --assignee-principal-type ServicePrincipal `
+                --role 'Monitoring Metrics Publisher' --scope $insights.Text --output none
+            if ($grant.ExitCode -ne 0) { throw "Telemetry role assignment failed. Check participant Owner access with the organizer. $($grant.ErrorText)" }
+            Write-Output "Granted Monitoring Metrics Publisher to $($found.FOUNDRY_AGENT_NAME)'s instance identity on $($insights.Text)."
         }
     }
 } finally {

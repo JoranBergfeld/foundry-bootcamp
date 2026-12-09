@@ -1,0 +1,10 @@
+{
+  "comment": "Tool versions this lab is rehearsed with. The dev container installs exactly these; ./lab.ps1 -Action Tools checks them.",
+  "powershell": { "minimum": "7.2.0" },
+  "python": { "minimum": "3.11.0" },
+  "azd": { "minimum": "1.39.1", "rehearsed": "1.40.0" },
+  "extensions": [
+    { "id": "azure.ai.agents", "minimum": "1.2.0", "rehearsed": "1.2.0", "stableOnly": true },
+    { "id": "azure.ai.evaluations", "minimum": "1.0.0-beta.2", "rehearsed": "1.0.0-beta.2", "stableOnly": false }
+  ]
+}

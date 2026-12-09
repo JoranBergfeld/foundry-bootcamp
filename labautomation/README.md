@@ -229,12 +229,12 @@ Lab4 is also included by default. Provisioning prepares only the starting
 state of the release loop; participants deploy, activate and roll back
 themselves:
 
-| Provisioned by the hook | Deployed by participants during the lab |
+| Provisioned by the hook | Deployed or configured by participants during the lab |
 |---|---|
-| Projects `lab4-dev` and `lab4-prod` on the shared account, both using `bootcamp-chat` (no extra model deployment) | azd environments `deploy-it-dev` and `deploy-it-prod` in their workstation copy |
-| Connections `lab4-<env>-telemetry` (AppInsights, project managed identity) | Candidate hosted-agent versions (`candidate-release`) |
-| Project identities: Azure AI User on the account, Monitoring Metrics Publisher and Monitoring Reader on Application Insights | Portal activation, rollback and log monitoring |
-| Hosted agents `demo-agent-dev` and `demo-agent-prod`, baseline version (`baseline-release`) active | |
+| Projects `lab4-dev` and `lab4-prod` on the shared account, sharing `bootcamp-chat` and `bootcamp-judge` (no extra model deployment) | azd environments `deploy-it-dev` and `deploy-it-prod` in their workstation copy |
+| Connection `lab4-prod-telemetry` on `lab4-prod` only (AppInsights, project managed identity) | Telemetry connection `lab4-dev-telemetry` on `lab4-dev` (Step 4) and Monitoring Metrics Publisher for each agent instance identity |
+| Project identities: Azure AI User on the account, Monitoring Metrics Publisher and Monitoring Reader on Application Insights | Candidate hosted-agent versions (`server-clock` #57, `created-at-day` #58), 3-judge dev evaluation gate, activation, rollback and promotion |
+| Hosted agents `support-agent-dev` and `support-agent-prod`, baseline version 1 active and best-effort pinned at 100% traffic | |
 
 `lab4/agent` is the provisioning copy of the participant agent in
 `labs/04-deploy` (MicroHack stages only `labautomation`); a test keeps them
@@ -243,9 +243,12 @@ exists, it reports the lowest as the baseline and changes nothing, so
 participant versions and routing survive reruns. Otherwise it copies the
 agent to a temp directory, writes the literal agent name into the copy's
 `azure.yaml` (the `azure.ai.agents` extension validates the name before it
-expands `${FOUNDRY_AGENT_NAME}`), runs `azd deploy` there and waits until the new
-version is active. Each deploy runs a remote container build. Set
-`BOOTCAMP_SKIP_LAB4=true` to skip this; existing lab4 resources are kept.
+expands `${FOUNDRY_AGENT_NAME}`), runs `azd deploy support-agent` there, waits
+until the new version is active, and performs a best-effort PATCH to pin 100%
+of traffic to version 1 (if the endpoint API rejects the PATCH, provisioning
+warns and participants pin version 1 in the portal). Each deploy runs a remote
+container build. Set `BOOTCAMP_SKIP_LAB4=true` to skip this; existing lab4
+resources are kept.
 
 The core deployment assigns two built-in **Azure Policies at resource-group
 scope**, using the following settings:
@@ -560,7 +563,7 @@ no-auth service; no header or token is needed.
 | Lab 3 evaluation container | `lab3-evaluation` (private); Lab 03 golden evaluation dataset |
 | Log Analytics | `log-<uniqueString>`, PerGB2018, 30-day retention, local auth disabled |
 | Application Insights | `appi-<uniqueString>`, workspace-based, local auth enabled for portal trace annotations |
-| Project connections | Tracing (AppInsights) on every project: `<lab>-tracing` on `lab1`, `lab2`, `lab3`, `lab6`; `lab4-<env>-telemetry`; `lab5-telemetry`. `lab1-search` and `lab2-search` (CognitiveSearch); `bootcamp-evals-storage` on `lab3`; `bootcamp-date-time` on `lab1`. Tracing and Search use `ProjectManagedIdentity`; none stores credentials. Connection names are unique per account, not per project, so each carries its lab name |
+| Project connections | Tracing (AppInsights) on `lab1`, `lab2`, `lab3`, `lab6` (`<lab>-tracing`), `lab4-prod` (`lab4-prod-telemetry`), and `lab5` (`lab5-telemetry`); `lab4-dev` omits the connection (`createTelemetryConnection: false`) so participants create `lab4-dev-telemetry` hands-on in Step 4. `lab1-search` and `lab2-search` (CognitiveSearch); `bootcamp-evals-storage` on `lab3`; `bootcamp-date-time` on `lab1`. Tracing and Search use `ProjectManagedIdentity`; none stores credentials. Connection names are unique per account, not per project, so each carries its lab name |
 
 Search uses management API `2026-11-01` and baseline data-plane API `2026-10-01`,
 which supports Serverless blob indexers. Serverless bills compute consumption and
@@ -910,7 +913,7 @@ asset verification, the hook emits twenty-two separate
 | `EvalsAgentVersion` | Prepared baseline version, not necessarily the latest participant version |
 | `Lab4DevProjectEndpoint`, `Lab4ProdProjectEndpoint` | `lab4-dev` and `lab4-prod` Foundry API project URLs |
 | `Lab4DevProjectResourceId`, `Lab4ProdProjectResourceId` | ARM IDs of those projects, used to configure azd |
-| `Lab4DevAgentName`, `Lab4ProdAgentName` | `demo-agent-dev`, `demo-agent-prod` |
+| `Lab4DevAgentName`, `Lab4ProdAgentName` | `support-agent-dev`, `support-agent-prod` |
 | `Lab4DevBaselineVersion`, `Lab4ProdBaselineVersion` | Provisioned baseline version, the participants' rollback target |
 
 When lab4 is enabled, the eight lab4 values are added (lab5 adds its own

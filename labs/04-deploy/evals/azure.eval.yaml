@@ -1,0 +1,56 @@
+# The release-gate evaluation, run by `./lab.ps1 -Action Evals -Environment dev`.
+# azd evaluates the version the agent currently serves: activate the version you
+# want to test first. Evaluations run in dev only; prod receives versions that passed.
+datasets:
+  - name: support-cases
+    file: support-cases.jsonl
+
+# Custom evaluators, published to the project's evaluator catalog by `azd ai eval create`.
+evaluators:
+  - name: support-tool-called        # judge: exact check of the recorded tool call
+    source: tool-called.json
+  - name: support-route-correct      # judge: exact comparison with the expected route
+    source: route-correct.json
+  - name: support-answer-quality     # judge: quality of the customer reply
+    source: answer-quality.json
+
+evals:
+  - name: support-triage
+    description: Release-gate evaluation for the support agent. gate/gate.py applies the release policy to these results.
+    dataset: support-cases
+    evaluationLevel: turn
+    target:
+      type: agent
+      name: support-agent-dev
+    evaluators:
+      # Did the agent look up this customer, and answer with the route the tool returned?
+      - evaluator: support-tool-called
+        name: tool-called
+        initializationParameters:
+          deployment_name: bootcamp-judge
+          threshold: 1
+        dataMapping:
+          response: "{{sample.output_text}}"
+          tool_calls: "{{sample.tool_calls}}"
+          customer_id: "{{item.customer_id}}"
+
+      # Is the final route the one this case expects?
+      - evaluator: support-route-correct
+        name: route-correct
+        initializationParameters:
+          deployment_name: bootcamp-judge
+          threshold: 1
+        dataMapping:
+          response: "{{sample.output_text}}"
+          expected_route: "{{item.expected_route}}"
+
+      # Is the customer reply accurate, safe and consistent with the route?
+      - evaluator: support-answer-quality
+        name: answer-quality
+        initializationParameters:
+          deployment_name: bootcamp-judge
+          threshold: 1
+        dataMapping:
+          query: "{{item.query}}"
+          response: "{{sample.output_text}}"
+          tool_calls: "{{sample.tool_calls}}"

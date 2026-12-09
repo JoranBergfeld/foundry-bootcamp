@@ -1,0 +1,17 @@
+.azure/
+.foundry/
+.agentserver/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.env
+.env.*
+*.values.env
+*.log
+*.zip
+build/
+dist/
+artifacts/
+!.env.example
