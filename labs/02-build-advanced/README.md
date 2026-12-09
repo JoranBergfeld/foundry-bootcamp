@@ -135,6 +135,9 @@ Create an IT desk agent that uses your knowledge base to answer support question
 
 6. Select **Knowledge** > **Add**, then select `kb-it-desk-lab2`.
 7. Save the agent and ask it questions related to the IT help desk articles.
+   For example:
+
+   > API auth errors, help!
 
 ## Checkpoints
 
