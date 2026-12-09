@@ -4,14 +4,13 @@ param(
     [Parameter(Mandatory = $true)][string]$ResourceGroupName
 )
 
-# Prepares the Lab 4 baseline: hosted agent version 1 in the lab4-dev and lab4-prod projects.
-# Participants deploy, activate and roll back later versions themselves; existing agents are never redeployed.
+# Prepares the Lab 4 baseline: support-agent version 1 in the lab4-dev and lab4-prod projects,
+# with traffic pinned to it. Participants deploy, evaluate and activate later versions themselves;
+# existing agents are never redeployed and an existing traffic selector is never changed.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '..\provisioning-http.ps1')
 
-$script:BaselineMarker = 'baseline-release'
-$script:ScenarioName = 'IT support policy assistant'
 
 function Invoke-Lab4Cli([string]$Command, [string[]]$Arguments) {
     $errorPath = [IO.Path]::GetTempFileName()
@@ -68,6 +67,27 @@ function Wait-Lab4Version([string]$Endpoint, [string]$AgentName, [string]$Versio
     } while ($true)
 }
 
+# Pins 100% of traffic to the baseline so a participant's first deploy does not go live.
+# Best effort: if the endpoint API rejects it, participants pin in the portal (the lab's Preflight warns).
+function Set-Lab4TrafficPin([string]$Endpoint, [string]$AgentName, [string]$Version) {
+    $body = @{
+        agent_endpoint = @{
+            version_selector = @{
+                version_selection_rules = @(@{ agent_version = $Version; traffic_percentage = 100; type = 'FixedRatio' })
+            }
+            protocol_configuration = @{ responses = @{} }
+        }
+    } | ConvertTo-Json -Depth 10 -Compress
+    try {
+        $null = Invoke-ProvisioningRequest -Uri "$Endpoint/agents/$AgentName`?api-version=v1" -Method Patch `
+            -ResourceUrl 'https://ai.azure.com/' -Body ([Text.Encoding]::UTF8.GetBytes($body)) `
+            -ContentType 'application/merge-patch+json'
+        Write-Host "Lab4: pinned '$AgentName' traffic to version $Version."
+    } catch {
+        Write-Warning "Lab4: could not pin '$AgentName' to version $Version; participants pin it in the portal. $($_.Exception.Message)"
+    }
+}
+
 function Deploy-Lab4Baseline([hashtable]$Environment) {
     $existing = Get-Lab4Baseline $Environment.Endpoint $Environment.AgentName
     if ($existing) {
@@ -106,15 +126,14 @@ function Deploy-Lab4Baseline([hashtable]$Environment) {
             FOUNDRY_PROJECT_ENDPOINT = $Environment.Endpoint
             AZURE_AI_MODEL_DEPLOYMENT_NAME = $Outputs.ChatDeploymentName
             FOUNDRY_AGENT_NAME = $Environment.AgentName
-            FOUNDRY_SCENARIO_NAME = $script:ScenarioName
-            DEMO_RELEASE_MARKER = $script:BaselineMarker
         }).GetEnumerator()) {
             $null = Invoke-Lab4Cli azd @('env', 'set', $entry.Key, [string]$entry.Value, '-e', $azdEnvironment)
         }
-        $null = Invoke-Lab4Cli azd @('deploy', 'demo-agent', '--no-prompt', '-e', $azdEnvironment)
+        $null = Invoke-Lab4Cli azd @('deploy', 'support-agent', '--no-prompt', '-e', $azdEnvironment)
         $baseline = Get-Lab4Baseline $Environment.Endpoint $Environment.AgentName
         if (-not $baseline) { throw "azd deploy did not create hosted agent '$($Environment.AgentName)'." }
         $null = Wait-Lab4Version $Environment.Endpoint $Environment.AgentName ([string]$baseline.version)
+        Set-Lab4TrafficPin $Environment.Endpoint $Environment.AgentName ([string]$baseline.version)
         Write-Host "Lab4 $($Environment.Name): deployed '$($Environment.AgentName)' baseline version $($baseline.version)."
         return [string]$baseline.version
     } finally {
@@ -143,7 +162,7 @@ foreach ($name in 'dev', 'prod') {
         TenantId = $context.Tenant.Id
         Endpoint = ([string]$Outputs["${prefix}ProjectEndpoint"]).TrimEnd('/')
         ResourceId = [string]$Outputs["${prefix}ProjectResourceId"]
-        AgentName = "demo-agent-$name"
+        AgentName = "support-agent-$name"
     }
     if (-not $environment.ResourceId.StartsWith($scope, [StringComparison]::OrdinalIgnoreCase) -or
         -not $environment.ResourceId.EndsWith("/projects/lab4-$name", [StringComparison]::OrdinalIgnoreCase)) {
