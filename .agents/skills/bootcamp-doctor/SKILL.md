@@ -1,6 +1,6 @@
 ---
 name: bootcamp-doctor
-description: Find and fix what the MicroHack platform failed to deploy for a running Foundry bootcamp event, across all participant labs at once. Use when labs are broken, partially provisioned, or missing resources, connections or RBAC; when asked to "fix", "repair", "heal" or "doctor" the bootcamp or a lab; or when Lab 6's AI Gateway / AI platform (rg-ai-platform, ai-platform-models connection) is missing.
+description: Find and fix what the MicroHack platform failed to deploy for a running Foundry bootcamp event, across all participant labs at once. Use when labs are broken, partially provisioned, or missing resources, connections or RBAC; when asked to "fix", "repair", "heal" or "doctor" the bootcamp or a lab; or when Lab 6's AI Gateway / AI platform (rg-ai-platform, ai-platform-models connection) is missing. Proposes an in-place fix for the running event and files a GitHub issue for the structural fix.
 ---
 
 # Bootcamp doctor
@@ -23,6 +23,38 @@ Later capabilities (lab3 evals toolbox, lab5 knowledge base, ...) are added as f
 - **Never delete** participant or platform resources. The doctor only adds resources and roles. Two exceptions: it removes direct access grants that the design forbids (see Subscription Reader), and, with the user's OK, role assignments that a broader one already covers when a limit forces it (see Learnings).
 - **Foundry bootcamp only.** The `traininglab-*` subscriptions also host the data bootcamp. Labs are identified as `rg-labuser-*` groups containing a `foundry-bootcamp-*` account.
 - Code changes to this skill or the templates go through a PR with one reviewer (see `AGENTS.md`).
+- **Every fault gets two tracks:** an in-place fix now, and a GitHub issue for the structural fix. See below.
+
+## Two tracks per fault: save the event, then fix the cause
+
+A doctor run rescues the session in progress; it doesn't stop the next event from breaking the same way. For every fault found, do both:
+
+1. **In place (now, saves the workshop).** Propose the concrete repair for the running event: the `fix-*.ps1` command, its scope (labs, participants), what it changes, and whether it's billable. If no `fix-*` script covers the fault yet, propose a new one with the same shape (detect, then `-Fix`, then tag `DoctorFixed`). Run `-Fix` only after the user confirms.
+2. **Structural (next event).** Make sure a GitHub issue exists for fixing the cause in the provisioning code (`labautomation/`: `foundry-core.bicep`, `deploy-lab.ps1`, the hooks, the AI platform), so a fresh deployment never needs the doctor for it.
+   - **Search first:** `gh issue list --state all --search "<symptom keywords>"`, then `gh pr list --state all --search "<symptom keywords>"`, and `git log origin/main` for the area.
+   - **Already fixed on `main`** (the event was deployed from an older commit): don't file anything. Tell the user which PR or commit fixed it.
+   - **Open issue exists:** add a comment with this event's evidence instead of a duplicate.
+   - **Otherwise:** create one (see `docs/agents/issue-tracker.md`) with label `needs-triage` and this body:
+
+     ```markdown
+     ## Symptom
+     What participants saw (error text, portal step, lab).
+     ## Impact
+     Event, date, labs affected (n of N), found by `<script>`.
+     ## Root cause
+     Which provisioning step doesn't create or grant what, with file and line.
+     ## In-place fix (applied / proposed)
+     `<fix-*.ps1 command>`; tag `DoctorFixed=<value>`.
+     ## Structural fix
+     The change to `labautomation/` so deployments are correct from the start.
+     ## Done when
+     A fresh `deploy-lab.ps1` deployment has it, `check-labs.ps1` reports no finding, and a Pester test covers it.
+     ```
+
+   - **Cross-link:** name the issue in the `fix-*.ps1` header and in the capability table above. Where a tag value is specific to the fault, include the issue number, for example `annotations-81`.
+   - **Closing:** the issue closes when the structural PR merges, not when the doctor has run.
+
+End every doctor run with both tracks per fault, for example "fixed in place: 312 labs, `DoctorFixed=lab6`; structural: #NN (new) / #81 (existing) / already on `main` via #82".
 
 ## Prerequisites
 
@@ -147,18 +179,22 @@ Per lab: `ResourceGroup`, `SubscriptionId`, `Account`, `Participants`, `ProjectP
 
 ```powershell
 .\.agents\skills\bootcamp-doctor\scripts\fix-participant-telemetry.ps1        # detect
-.\.agents\skills\bootcamp-doctor\scripts\fix-participant-telemetry.ps1 -Fix   # grant, tag DoctorFixed=annotations-81
+.\.agents\skills\bootcamp-doctor\scripts\fix-participant-telemetry.ps1 -Fix   # grant role + enable local auth, tag DoctorFixed=annotations-81
 ```
 
 **Symptom:** Tracing → trace → **Annotate** → save fails with 401 or 403.
 
-**Why:** a portal annotation is a telemetry write (`gen_ai.evaluation.result`) into the project's Application Insights. Lab Application Insights has `DisableLocalAuth: true`, so a write needs an Entra token with `Microsoft.Insights/Telemetry/Write`.
+**Why:** a portal annotation is a telemetry write (`gen_ai.evaluation.result`) into the project's Application Insights. It needs **both**, and the script checks and repairs both:
+1. the participant's Entra token carries `Microsoft.Insights/Telemetry/Write` (Monitoring Metrics Publisher);
+2. local auth is enabled on the component (`DisableLocalAuth: false`).
+
+Since #82, `foundry-core.bicep` does both, so only events deployed from an older commit need this fix. Enabling local auth changes a security setting on every lab's Application Insights: get the user's explicit OK for it, as for the role rollout.
 - Without a token: 401 "Authentication required".
 - With a token but without the role: 403.
 
 Participants' resource-group Owner role has no data actions. PR #82 adds the grant to `foundry-core.bicep`.
 
-**How:** the participant is the User with Owner directly on `rg-labuser-*`. The script grants that user the role on `appi-<suffix>` and names the assignment like bicep's `guid(insights.id, participantId, roleDefinitionId)`, so PR #82's template finds it on a later run.
+**How:** the participant is the User with Owner directly on `rg-labuser-*`. The script grants that user the role on `appi-<suffix>` and names the assignment like bicep's `guid(insights.id, participantId, roleDefinitionId)`, so PR #82's template finds it on a later run. Where `DisableLocalAuth` is `true`, it PUTs the component back with only its writable properties and `DisableLocalAuth: false`, keeping retention, ingestion and network settings.
 
 **Status, 4 December 2026:**
 - Only `rg-labuser-0115` is fixed (a hotfix); 359 labs are still missing the grant.

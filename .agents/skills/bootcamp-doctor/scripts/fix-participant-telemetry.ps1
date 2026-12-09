@@ -1,7 +1,8 @@
-# Bootcamp doctor, participant telemetry (#81): grants each participant Monitoring Metrics Publisher on their lab's
-# Application Insights. Saving a trace annotation in the Foundry portal is a telemetry write made with the participant's
-# token. Lab Application Insights has local auth disabled, and resource-group Owner carries no data actions, so the
-# save fails without this role. Participants are the User principals with Owner directly on rg-labuser-*.
+# Bootcamp doctor, participant telemetry (#81): makes portal trace annotations work on labs deployed before PR #82.
+# Saving a trace annotation in the Foundry portal is a telemetry write into the lab's Application Insights. It needs both:
+# - Monitoring Metrics Publisher for the participant (resource-group Owner carries no data actions);
+# - local auth enabled on the component (DisableLocalAuth: false), as foundry-core.bicep sets since PR #82.
+# Participants are the User principals with Owner directly on rg-labuser-*.
 # Assignment names reproduce bicep's guid(insights.id, participantId, roleDefinitionId), as in PR #82.
 # Without -Fix it only reports.
 param(
@@ -76,7 +77,24 @@ $results = @($labs | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
     $rg = "/subscriptions/$($_.subscriptionId)/resourceGroups/$($_.resourceGroup)"
     $insightsId = "$rg/providers/Microsoft.Insights/components/appi-$($_.suffix)"
     $roleDef = "/subscriptions/$($_.subscriptionId)/providers/Microsoft.Authorization/roleDefinitions/$($using:roleId)"
-    $result = [pscustomobject]@{ Lab = $_.resourceGroup; Rg = $rg; Missing = @(); Granted = 0; Errors = @() }
+    $result = [pscustomobject]@{ Lab = $_.resourceGroup; Rg = $rg; Missing = @(); Granted = 0; LocalAuthDisabled = $false; LocalAuthEnabled = $false; Errors = @() }
+
+    # Local auth: a PUT writes back only the writable properties, so retention, ingestion and network settings are kept.
+    $c = Invoke-Arm -Method GET -Path "$($insightsId)?api-version=2020-02-02" -Token $using:token
+    if ($c.Status -ne 200) { $result.Errors = @("appi-$($_.suffix): HTTP $($c.Status)"); return $result }
+    $component = $c.Content | ConvertFrom-Json -AsHashtable
+    $result.LocalAuthDisabled = [bool]$component['properties']['DisableLocalAuth']
+    if ($using:Fix -and $result.LocalAuthDisabled) {
+        $writable = @('Application_Type', 'Flow_Type', 'Request_Source', 'WorkspaceResourceId', 'RetentionInDays', 'SamplingPercentage',
+            'DisableIpMasking', 'IngestionMode', 'publicNetworkAccessForIngestion', 'publicNetworkAccessForQuery', 'ForceCustomerStorageForProfiler')
+        $properties = @{}
+        foreach ($k in $writable) { if ($component['properties'].ContainsKey($k) -and $null -ne $component['properties'][$k]) { $properties[$k] = $component['properties'][$k] } }
+        $properties['DisableLocalAuth'] = $false
+        $update = @{ location = $component['location']; kind = $component['kind']; properties = $properties }
+        if ($component['tags']) { $update['tags'] = $component['tags'] }
+        $u = Invoke-Arm -Method PUT -Path "$($insightsId)?api-version=2020-02-02" -Body ($update | ConvertTo-Json -Depth 6 -Compress) -Token $using:token
+        if ($u.Status -in @(200, 201)) { $result.LocalAuthEnabled = $true } else { $result.Errors += "local auth: HTTP $($u.Status) $($u.Content)" }
+    }
 
     $r = Invoke-Arm -Method GET -Path "$rg/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01&`$filter=atScope()" -Token $using:token
     if ($r.Status -ne 200) { $result.Errors = @("resource group roles: HTTP $($r.Status)"); return $result }
@@ -104,10 +122,11 @@ $results = @($labs | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
 
 $broken = @($results | Where-Object { $_.Missing.Count -gt 0 })
 Write-Step "Participants missing Monitoring Metrics Publisher on their lab's Application Insights: $($broken.Count) of $($results.Count) labs."
+Write-Step "Application Insights with local auth disabled: $(@($results | Where-Object LocalAuthDisabled).Count) of $($results.Count) labs."
 foreach ($e in $results | Where-Object { $_.Errors.Count -gt 0 }) { $e.Errors | ForEach-Object { Write-Warning "$($e.Lab): $_" } }
-if (-not $Fix) { Write-Step 'Report only. Rerun with -Fix to grant them.'; return }
+if (-not $Fix) { Write-Step 'Report only. Rerun with -Fix to grant the roles and enable local auth.'; return }
 
-$fixed = @($results | Where-Object { $_.Granted -gt 0 } | ForEach-Object Rg | Sort-Object -Unique)
+$fixed = @($results | Where-Object { $_.Granted -gt 0 -or $_.LocalAuthEnabled } | ForEach-Object Rg | Sort-Object -Unique)
 $tagged = @($fixed | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
     ${function:Invoke-Arm} = [scriptblock]::Create($using:invokeArmText)
     $path = "$_/providers/Microsoft.Resources/tags/default?api-version=2021-04-01"
@@ -118,4 +137,4 @@ $tagged = @($fixed | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
     $body = @{ operation = 'Merge'; properties = @{ tags = @{ DoctorFixed = $value } } } | ConvertTo-Json -Depth 4 -Compress
     (Invoke-Arm -Method PATCH -Path $path -Body $body -Token $using:token).Status
 })
-Write-Step "Granted $(($results | Measure-Object Granted -Sum).Sum) assignments; tagged $(@($tagged | Where-Object { $_ -eq 200 }).Count) resource groups DoctorFixed=$tagValue. Rerun without -Fix to verify."
+Write-Step "Granted $(($results | Measure-Object Granted -Sum).Sum) assignments; enabled local auth on $(@($results | Where-Object LocalAuthEnabled).Count) components; tagged $(@($tagged | Where-Object { $_ -eq 200 }).Count) resource groups DoctorFixed=$tagValue. Rerun without -Fix to verify."
