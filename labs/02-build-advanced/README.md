@@ -35,101 +35,110 @@ The Search and MCP APIs used here may change; the MCP connection is a preview
 capability. This lab has not yet been verified end to end in the event
 environment.
 
-## Follow-along (40-45 minutes)
+## Follow-along
 
-### 1. Inspect the baseline (5 minutes)
+### 1. Inspect the baseline
 
-The baseline contains synthetic support tickets, not a knowledge article
-library. Each ticket has an ID, customer message, first reply and resolution.
-In the Azure portal, open your Search service, select the baseline index and
-use Search explorer to find `password`. Inspect the fields and one ticket's
-resolution. A ticket is evidence of a past case, not a current support policy.
+In the Azure portal, open your environment's resource group and review the
+resources provided for this lab:
 
-The shared index is full-text only: it has no vectors or semantic
-configuration. Foundry IQ can use a text-only index, but needs a semantic
-configuration for reranking. Vectors and a vectorizer are optional for this
-path. The lab adds a **named** semantic configuration without changing the
-default or any documents. It does not create embeddings, run an indexer or
-change the shared provisioning.
+- **Storage account:** open the `shared-articles` folder and review the IT
+  support documents it contains.
+- **Azure AI Search service:** locate the Search service used by Foundry IQ.
+- **Foundry project:** confirm that the project is named `lab2`.
 
-### 2. Create a knowledge source and base (10 minutes)
+Before continuing, verify that you can locate all three resources and view the
+support documents in `shared-articles`.
 
-Choose a short unique lowercase suffix containing only letters and numbers.
-Keep the same suffix for reruns, and use your actual dashboard values:
+### 2. Create a knowledge source
 
-```powershell
-$search = '<SearchEndpoint>'
-$index = '<BaselineIndexName>'
-$suffix = '<your-unique-suffix>'
-.\lab.ps1 -Action Setup -SearchEndpoint $search -IndexName $index -Suffix $suffix
-```
+Use the Foundry portal to create a knowledge source for the IT support articles.
 
-The script authenticates through your Azure CLI sign-in. It adds
-`lab02-<suffix>-semantic` to the existing index, and creates
-`lab02-<suffix>-source` and `lab02-<suffix>-kb`. It uses conditional writes:
-an index changed concurrently causes an explicit failure, and existing sources
-or bases are never overwritten. A rerun reuses compatible objects; sources with
-restricted search fields or other conflicting settings stop the script. Pick a
-new suffix rather than deleting existing work.
+1. In the [Foundry portal](https://ai.azure.com/), select **Knowledge** in the
+   left navigation, then **Knowledge source** > **Create a knowledge source**.
+2. Leave **Foundry IQ resource** set to its default value.
+3. Enter `ks-it-desk-lab2` as the knowledge source name.
+4. Enter the following description:
 
-In the Search service, inspect the index's semantic configuration and the
-knowledge source's index and fields. The knowledge base references that source.
-Unlike the original blob-source workshop, the shared index was populated by
-organizer provisioning: this step does not create a blob source, skillset,
-generated index or ingestion pipeline.
+   > This knowledge source contains support articles covering sign-in,
+   > billing, data export, dashboards, API integration, the mobile app, notifications,
+   > security and support policy, with step-by-step fixes, error codes and
+   > platform-specific guidance.
 
-### 3. Retrieve evidence (10 minutes)
+5. For **Storage account**, select the storage account you found in Step 1.
+   For **Container**, select `shared-articles`.
+6. Set **Content extraction mode** to **Minimal**.
+7. For **Embedding model**, select `bootcamp-embedding`.
+8. Select **Create**.
 
-```powershell
-.\lab.ps1 -Action Retrieve -SearchEndpoint $search -IndexName $index -Suffix $suffix `
-  -Question 'How were incorrect password login issues resolved?'
-```
+Confirm that the knowledge source `ks-it-desk-lab2` has been created.
 
-Inspect the JSON `response`, `references` and `activity`. Compare a returned
-ticket ID and its `initial_message` and `resolution_summary` against Search
-explorer. Try a second, more specific question and compare the results.
-`extractiveData` returns source material, not a generated answer; references
-should be checked before using them as evidence.
+### 3. Inspect the underlying Search components
 
-This base uses **minimal** reasoning: one supplied semantic intent, no
-model-driven query decomposition and no answer synthesis in Search. It applies
-semantic ranking to the existing text, not vector or hybrid retrieval. More
-complex planning and Search-side synthesis require a compatible model and
-Search managed-identity model access, which this lab does not provision.
+In the Azure portal, open the Azure AI Search service you identified in Step 1.
+Review the components created by Foundry IQ for the `ks-it-desk-lab2` knowledge
+source:
 
-### 4. Ground an agent (15-20 minutes)
+| Component | What it is | What to view in the portal |
+| --- | --- | --- |
+| **Indexers** | Read documents from storage and load them into the search index. | How the support documents are read and loaded. |
+| **Skillsets** | Define the processing steps applied to documents. | The document processing steps. |
+| **Indexes** | Store the searchable document data. | The index structure and fields. |
 
-1. In the [Foundry portal](https://ai.azure.com/), open the project identified
-   by `Lab2ProjectEndpoint`. Create a **new** prompt agent with a unique
-   name and select the `ChatDeploymentName` deployment. Do not edit an
-   existing agent.
-2. Add the existing Foundry IQ knowledge base
-   `lab02-<suffix>-kb` as a knowledge/tool connection. The connection must use
-   the **project managed identity**, not a Search key. The MCP endpoint is:
+Before continuing, confirm that you can locate the indexer, skillset and index
+associated with your knowledge source.
+
+### 4. Create a knowledge base
+
+Use the Foundry portal to create a knowledge base for IT service desk questions.
+
+1. In the [Foundry portal](https://ai.azure.com/), select **Knowledge** >
+   **Knowledge base** > **Create knowledge base**.
+2. Leave **Foundry IQ** set to its default value.
+3. Enter `kb-it-desk-lab2` as the knowledge base name.
+4. Enter the following description:
+
+   > This knowledge base handles questions directed at IT service desk knowledge sources.
+
+5. Under **Improve retrieval**, configure the following:
+   - **Chat completions model:** `bootcamp-chat`
+   - **Retrieval reasoning effort:** **Minimal**
+   - **Retrieval instructions:**
+
+     > Use the ks-it-desk-lab2 knowledge source for queries related to the IT service desk.
+
+6. Under **Knowledge source**, select **Add sources** > **Use existing sources**,
+   then select `ks-it-desk-lab2`.
+7. Select **Save knowledge base**.
+
+### 5. Create a Foundry agent
+
+Create an IT desk agent that uses your knowledge base to answer support questions.
+
+1. In your Foundry project, select **Agent** > **New Agent** > **Build an agent**.
+2. Enter the following details:
+   - **Name:** `it-desk-agent-lab2`
+   - **Interaction mode:** **Text**
+3. Create the agent and open it in the playground.
+4. In the playground, set **Model** to `bootcamp-chat`.
+5. Enter the following **Instructions**:
 
    ```text
-   <SearchEndpoint>/knowledgebases/lab02-<suffix>-kb/mcp?api-version=2026-11-01-preview
+   You are a helpful IT desk assistant. You must use the knowledge base to answer
+   every user question. Never answer from your own knowledge under any circumstances.
+
+   Every answer must include annotations from the MCP knowledge base tool, rendered
+   in this format: 【message_idx:search_idx†source_name】
+
+   If you cannot find the answer in the provided knowledge base, respond with
+   "I don't know".
    ```
 
-   If the portal cannot create/select the connection, ask the organizer to
-   configure a unique `RemoteTool` project connection as described in
-   [Connect agents to Foundry IQ](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/foundry-iq-connect).
-   It needs audience `https://search.azure.com/`, project-managed-identity
-   authentication, and the `knowledge_base_retrieve` MCP tool. Do not replace
-   an existing connection. Portal labels and support vary.
-3. Give the agent instructions such as:
+6. Select **Knowledge** > **Add**, then select `kb-it-desk-lab2`.
+7. Save the agent and ask it questions related to the IT help desk articles.
+   For example:
 
-   ```text
-   Use the knowledge base tool for each support question. Base your answer only
-   on retrieved tickets and cite their ticket IDs. If the evidence does not
-   answer the question, say you do not know. Tickets are historical examples,
-   not authoritative support policy.
-   ```
-
-4. Save the new version and ask the password question in the playground. Check
-   the tool trace, the cited ticket IDs and the original ticket content. Ask a
-   question not answered by the dataset and check that the agent does not
-   invent a policy. Citations alone do not prove an answer is correct.
+   > API auth errors, help!
 
 ## Checkpoints
 
@@ -160,7 +169,7 @@ Search managed-identity model access, which this lab does not provision.
 ## Source and adaptation
 
 Adapted from the [FoundryIQ RAG workshop](https://github.com/syash-git/foundryIQ-rag-workshop)
-at commit `973494c76e780199c5075b010a58fd1931cd480b`: its knowledge source,
+at commit `50faa30785b5ef8644775f1fb2d5b22563865272`: its knowledge source,
 knowledge base, grounded agent and evidence-checking exercises are retained.
 The blob-ingestion/vector pipeline and local web app are replaced by the shared
 pre-indexed ticket dataset, text-only semantic retrieval and Foundry
