@@ -79,10 +79,11 @@ In the Azure portal, open the Azure AI Search service you identified in Step 1.
 Review the components created by Foundry IQ for the `ks-it-desk-lab2` knowledge
 source:
 
-- **Indexers:** inspect how the support documents are read from storage and
-  loaded into the search index.
-- **Skillsets:** review the processing steps applied to the documents.
-- **Indexes:** inspect the structure and fields of the resulting search index.
+| Component | What it is | What to view in the portal |
+| --- | --- | --- |
+| **Indexers** | Read documents from storage and load them into the search index. | How the support documents are read and loaded. |
+| **Skillsets** | Define the processing steps applied to documents. | The document processing steps. |
+| **Indexes** | Store the searchable document data. | The index structure and fields. |
 
 Before continuing, confirm that you can locate the indexer, skillset and index
 associated with your knowledge source.
