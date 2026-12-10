@@ -16,6 +16,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 . (Join-Path $PSScriptRoot 'ai-platform-names.ps1')
+. (Join-Path $PSScriptRoot '..\resource-providers.ps1')
 
 $catalog = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'ai-platform-catalog.json') -Raw | ConvertFrom-Json -AsHashtable
 $cognitiveApi = '2025-06-01'
@@ -65,22 +66,6 @@ function Get-AiPlatformArmList([string]$Path) {
         $page = $response.Content | ConvertFrom-Json -AsHashtable
         foreach ($item in @($page['value'])) { if ($null -ne $item) { $item } }
         $next = if ($page['nextLink']) { ([uri]$page['nextLink']).PathAndQuery } else { $null }
-    }
-}
-
-function Register-AiPlatformProvider {
-    $namespaces = @('Microsoft.ApiManagement', 'Microsoft.CognitiveServices', 'Microsoft.OperationalInsights', 'Microsoft.Insights')
-    foreach ($namespace in $namespaces) {
-        $state = @(Get-AzResourceProvider -ProviderNamespace $namespace)[0].RegistrationState
-        if ($state -ne 'Registered') { $null = Register-AzResourceProvider -ProviderNamespace $namespace }
-    }
-    $deadline = [DateTime]::UtcNow.AddMinutes(15)
-    while ($true) {
-        $pending = @($namespaces | Where-Object { @(Get-AzResourceProvider -ProviderNamespace $_)[0].RegistrationState -ne 'Registered' })
-        if ($pending.Count -eq 0) { return }
-        if ([DateTime]::UtcNow -ge $deadline) { throw "Resource providers are still registering after 15 minutes: $($pending -join ', ')." }
-        Start-Sleep -Seconds 20
-        Update-MhhToken | Out-Null
     }
 }
 
@@ -329,10 +314,10 @@ Write-AiPlatformProgress "Preparing the AI platform of event '$eventName' for $(
 # and never connect to a platform that has not deployed once.
 $group = Get-AzResourceGroup | Where-Object { $_.ResourceGroupName -eq $names.ResourceGroupName }
 Assert-AiPlatformParticipantsCannotWrite $group
+Assert-BootcampResourceProvider -SubscriptionId $SubscriptionId -Namespace (Get-BootcampRequiredResourceProvider -Deployment aiPlatform)
 if ($group) {
     $null = Update-AzTag -ResourceId $group.ResourceId -Tag @{ $script:AiPlatformEventTag = $eventName; $script:AiPlatformStateTag = 'deploying' } -Operation Merge
 }
-Register-AiPlatformProvider
 $gatewayRegions = @(Get-AiPlatformGatewayRegion)
 
 # Platform resources never move: the gateway URL is in every participant connection.

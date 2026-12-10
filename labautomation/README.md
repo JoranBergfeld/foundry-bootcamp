@@ -27,7 +27,7 @@ existing Storage, Search and monitoring. All three support agents use the
 existing `bootcamp-chat` deployment (`gpt-5.4-mini`); no extra account is created.
 The upstream `bootcamp-chat-test` deployment is retained for compatibility but
 is no longer used by these agents; its configured capacity is still reserved.
-Register `Microsoft.Web`, provide authenticated Azure CLI, and check
+The hook registers `Microsoft.Web` with its other providers; provide authenticated Azure CLI, and check
 regional Flex quota before allocation. The MicroHack runner image has no azd, so
 `azd-bootstrap.ps1` installs pinned azd 1.40.0 (SHA-256 verified from its GitHub
 release) and the `azure.ai.agents`, `azure.ai.projects`, `azure.ai.skills` and
@@ -398,10 +398,15 @@ never fails the event, and the labs never depend on it. Set
   Reader grant for each participant, while preserving their resource-group
   Owner grant. The template grants the provisioner the resource-scoped
   data-plane roles required below.
-- Register `Microsoft.CognitiveServices`, `Microsoft.Search`,
-  `Microsoft.Storage`, `Microsoft.OperationalInsights`, `Microsoft.Insights`
-  and `Microsoft.App`
-  for each event subscription before fan-out. Check the AI Search Serverless service
+- The hook registers the resource providers listed under `lab` in
+  [`resource-providers.json`](resource-providers.json) on the event
+  subscription before it changes any access or resource, and waits up to 15
+  minutes for them. Besides the namespaces `foundry-core.bicep` deploys, the list
+  holds `Microsoft.AlertsManagement` and `Microsoft.Monitor`, which Application
+  Insights needs implicitly. If the provisioner may not register a provider
+  (`AuthorizationFailed`), the hook fails naming the namespaces an organizer
+  must register on that subscription; no resources are changed. A test keeps the
+  list in step with the compiled template. Check the AI Search Serverless service
   limit per subscription/region for N participants (Basic for retained existing environments).
   Provide Az.Accounts (including `Invoke-AzRestMethod`), Az.Resources (including
   `New-AzResourceGroup` and `New-AzRoleAssignment`), an installed Bicep compiler and the

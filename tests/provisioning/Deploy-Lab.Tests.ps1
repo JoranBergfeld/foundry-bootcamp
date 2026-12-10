@@ -18,6 +18,8 @@ BeforeAll {
     function Get-AzResourceGroupDeployment { param($ResourceGroupName) }
     function Get-AzRoleAssignment { param($Scope) }
     function Remove-AzRoleAssignment { param($ObjectId, $RoleDefinitionId, $Scope) }
+    function Get-AzResourceProvider { param($ProviderNamespace) }
+    function Register-AzResourceProvider { param($ProviderNamespace) }
     function New-AzResourceGroup { param($Name, $Location) }
     function New-AzRoleAssignment { param($ObjectId, $RoleDefinitionId, $Scope) }
     function New-AzResourceGroupDeployment {
@@ -319,6 +321,8 @@ Describe 'MicroHack Foundry provisioning hook' {
             AllowedEntraUserIds = @('00000000-0000-0000-0000-000000000002')
         }
         Mock Get-AzContext { @{ Subscription = @{ Id = '00000000-0000-0000-0000-000000000001' } } }
+        Mock Get-AzResourceProvider { [pscustomobject]@{ ProviderNamespace = $ProviderNamespace; RegistrationState = 'Registered' } }
+        Mock Register-AzResourceProvider {}
         Mock Get-AzAccessToken {
             $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(
                 '{"oid":"00000000-0000-0000-0000-000000000003"}')).TrimEnd('=').Replace('+', '-').Replace('/', '_')
@@ -964,6 +968,26 @@ $global:Lab4ProvisionInputs += $Outputs
         { & $script:Hook @script:Inputs } | Should -Throw '*not disposable*'
         Should -Invoke Invoke-MhhDeploymentWithRegionFallback -Times 0
         Should -Invoke Remove-MhhResourceGroup -Times 0
+    }
+
+    It 'registers every required resource provider before it changes any access or resource' {
+        $env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING = $null
+        Mock Get-AzResourceProvider {
+            $state = if ($ProviderNamespace -in @('Microsoft.Monitor', 'Microsoft.AlertsManagement')) { 'NotRegistered' } else { 'Registered' }
+            [pscustomobject]@{ ProviderNamespace = $ProviderNamespace; RegistrationState = $state }
+        }
+        Mock Register-AzResourceProvider {
+            throw "The client 'provisioner' does not have authorization to perform action '$ProviderNamespace/register/action' (AuthorizationFailed)."
+        }
+
+        { & $script:Hook @script:Inputs } |
+            Should -Throw '*register Microsoft.AlertsManagement, Microsoft.Monitor on that subscription*No resources were changed*'
+
+        foreach ($command in @('Get-AzRoleAssignment', 'Remove-AzRoleAssignment', 'Get-AzResourceGroup', 'New-AzResourceGroup',
+                'New-AzRoleAssignment', 'New-AzResourceGroupDeployment', 'Invoke-MhhDeploymentWithRegionFallback', 'Remove-MhhResourceGroup')) {
+            Should -Invoke $command -Times 0 -Exactly
+        }
+        Should -Invoke Get-AzResourceProvider -ParameterFilter { $ProviderNamespace -eq 'Microsoft.CognitiveServices' }
     }
 
     It 'rejects a wrong authenticated subscription without switching context' {

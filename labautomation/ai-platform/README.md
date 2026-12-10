@@ -95,7 +95,10 @@ granted through groups, or granted after the global hook ran, go unnoticed.
    because a failing global hook stops the whole event. It publishes
    `AiPlatformStatus` (`Ready`, `Unavailable` with the reason, or `Disabled`)
    and, when ready, the platform's names and URLs as credentials for everyone.
-2. `deploy-ai-platform.ps1`: registers providers; picks the first supplied region
+2. `deploy-ai-platform.ps1`: registers the `aiPlatform` providers of
+   [`../resource-providers.json`](../resource-providers.json) (including
+   `Microsoft.Monitor` and `Microsoft.AlertsManagement`, which Application
+   Insights needs implicitly) before it tags or deploys anything; picks the first supplied region
    that hosts AI Gateway, offers the models and has quota; deploys the viewer role,
    then `ai-platform.bicep` as deployment `ai-platform` (participants' read-only
    roles go through `ai-platform-viewers.bicep` in batches of 100, because four

@@ -81,6 +81,9 @@ if (-not $context -or $context.Subscription.Id -ne $SubscriptionId) {
     throw 'The authenticated subscription must match SubscriptionId. MicroHack must supply the authenticated context.'
 }
 
+. (Join-Path $PSScriptRoot 'resource-providers.ps1')
+Assert-BootcampResourceProvider -SubscriptionId $SubscriptionId -Namespace (Get-BootcampRequiredResourceProvider -Deployment lab)
+
 if ($DeploymentType -eq 'resourcegroup') {
     $subscriptionScope = "/subscriptions/$SubscriptionId"
     $readerRoleId = 'acdd72a7-3385-48ef-bd42-f606fba81ae7'

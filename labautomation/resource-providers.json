@@ -1,0 +1,25 @@
+{
+  "lab": [
+    { "namespace": "Microsoft.CognitiveServices", "reason": "Foundry account, projects, model deployments, connections and guardrail (foundry-core.bicep); Lab 4/5 hosted agents, toolboxes, skills and cost controls (azd, lab5); AI platform connections (ai-platform/connect-ai-platform.ps1)." },
+    { "namespace": "Microsoft.Search", "reason": "AI Search service (foundry-core.bicep)." },
+    { "namespace": "Microsoft.Storage", "reason": "Storage account, blob containers and the Lab 5 calls table (foundry-core.bicep)." },
+    { "namespace": "Microsoft.OperationalInsights", "reason": "Log Analytics workspace (foundry-core.bicep)." },
+    { "namespace": "Microsoft.Insights", "reason": "Application Insights and diagnostic settings (foundry-core.bicep)." },
+    { "namespace": "Microsoft.AlertsManagement", "reason": "Implicit: Azure creates smart detector alert rules with every Application Insights component; lab deployments failed with MissingSubscriptionRegistration on 3 Dec 2026 (#75)." },
+    { "namespace": "Microsoft.Monitor", "reason": "Implicit: Azure registers Microsoft.Monitor while creating Application Insights components; the AI platform failed with 'Failed to register resource provider Microsoft.Monitor' on 10 Dec 2026." },
+    { "namespace": "Microsoft.App", "reason": "Container Apps environment and app of the MCP time server (foundry-core.bicep)." },
+    { "namespace": "Microsoft.Web", "reason": "Lab 5 Flex Consumption plan and support-calls function app (foundry-core.bicep)." }
+  ],
+  "aiPlatform": [
+    { "namespace": "Microsoft.ApiManagement", "reason": "Azure AI Gateway, its workspace, model providers, aliases, tool servers and telemetry exporter (ai-platform.bicep, ai-platform-telemetry.bicep)." },
+    { "namespace": "Microsoft.CognitiveServices", "reason": "Central Foundry account, project, model deployments and connections (ai-platform.bicep)." },
+    { "namespace": "Microsoft.OperationalInsights", "reason": "Log Analytics workspace (ai-platform.bicep)." },
+    { "namespace": "Microsoft.Insights", "reason": "Application Insights and diagnostic settings (ai-platform.bicep)." },
+    { "namespace": "Microsoft.AlertsManagement", "reason": "Implicit: Azure creates smart detector alert rules with every Application Insights component (#75)." },
+    { "namespace": "Microsoft.Monitor", "reason": "Implicit: Azure registers Microsoft.Monitor while creating Application Insights components; the AI platform failed without it on 10 Dec 2026." }
+  ],
+  "alwaysRegistered": [
+    { "namespace": "Microsoft.Authorization", "reason": "Registered on every subscription by default: role definitions, role and policy assignments." },
+    { "namespace": "Microsoft.Resources", "reason": "Registered on every subscription by default: resource groups and nested deployments." }
+  ]
+}
