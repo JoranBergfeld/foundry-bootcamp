@@ -17,6 +17,7 @@ Set-StrictMode -Version Latest
 # The platform can replace the shared content folder while participant jobs still run, so each job runs from a
 # private, verified copy instead of reading lab files from that folder for its whole duration.
 if (-not $env:BOOTCAMP_CONTENT_SNAPSHOT) {
+    $script:ProvisioningSessions = @{}
     function Get-BootcampContentManifest([string]$Root) {
         $prefix = $Root.TrimEnd('\', '/').Length + 1
         @(Get-ChildItem -LiteralPath $Root -Recurse -File -Force | ForEach-Object {
@@ -43,6 +44,7 @@ if (-not $env:BOOTCAMP_CONTENT_SNAPSHOT) {
     try {
         & (Join-Path $snapshot 'deploy-lab.ps1') @PSBoundParameters
     } finally {
+        foreach ($session in $script:ProvisioningSessions.Values) { $session.Dispose() }
         $env:BOOTCAMP_CONTENT_SNAPSHOT = $null
         Remove-Item -LiteralPath $snapshot -Recurse -Force -ErrorAction SilentlyContinue
     }
