@@ -78,6 +78,7 @@ Describe 'Foundry endpoint routing propagation' {
     }
 
     It 'does not retry or wait on best-effort HTTP <Status> responses' -ForEach @(
+        @{ Status = 404 }
         @{ Status = 403 }
         @{ Status = 429 }
         @{ Status = 500 }
@@ -93,5 +94,172 @@ Describe 'Foundry endpoint routing propagation' {
         { Invoke-ProvisioningRequest @script:Request -Method Get -NoRetry } | Should -Throw '*Connection failed*'
         Should -Invoke Invoke-WebRequest -Times 1 -Exactly
         Should -Invoke Start-Sleep -Times 0
+    }
+}
+
+Describe 'Provisioning HTTP pooling and bounded retries' {
+    BeforeEach {
+        Mock Get-AzAccessToken { @{ Token = 'test-token' } }
+        Mock Start-Sleep { $script:LastWait = $Milliseconds; $script:Elapsed += $Milliseconds / 1000 }
+        Mock Get-ProvisioningElapsedSeconds { $script:Elapsed }
+        Mock Get-Random { 1000 }
+        Mock Write-Warning {}
+        $script:Elapsed = 0
+        $script:Sessions = [Collections.Generic.List[object]]::new()
+        $script:Calls = 0
+        $script:Pending = @{
+            StatusCode = 503; Content = 'temporary failure'
+            Headers = @{ 'apim-request-id' = 'request-123' }
+        }
+        $script:Request = @{ Uri = 'https://foundry.example/api/projects/lab3/files'; ResourceUrl = 'https://ai.azure.com/' }
+        Mock Invoke-WebRequest {
+            $script:Sessions.Add($WebSession)
+            $script:Calls++
+            if ($script:Calls -eq 1) { return $script:Pending }
+            @{ StatusCode = 200; Content = 'ok'; Headers = @{} }
+        }
+    }
+
+    It 'reuses a session across requests, retries and repeated helper loads' {
+        $null = Invoke-ProvisioningRequest @script:Request -Method Get
+        . (Join-Path $PSScriptRoot '..\..\labautomation\provisioning-http.ps1')
+        $null = Invoke-ProvisioningRequest @script:Request -Method Head
+        $script:Sessions | Should -HaveCount 3
+        [object]::ReferenceEquals($script:Sessions[0], $script:Sessions[1]) | Should -BeTrue
+        [object]::ReferenceEquals($script:Sessions[0], $script:Sessions[2]) | Should -BeTrue
+    }
+
+    It 'isolates pools by scheme, host, port and token audience, not URL path' {
+        $first = Get-ProvisioningSession $script:Request.Uri $script:Request.ResourceUrl
+        [object]::ReferenceEquals($first, (Get-ProvisioningSession 'https://foundry.example/another' $script:Request.ResourceUrl)) |
+            Should -BeTrue
+        foreach ($uri in @('http://foundry.example/files', 'https://other.example/files', 'https://foundry.example:444/files')) {
+            [object]::ReferenceEquals($first, (Get-ProvisioningSession $uri $script:Request.ResourceUrl)) | Should -BeFalse
+        }
+        [object]::ReferenceEquals($first, (Get-ProvisioningSession $script:Request.Uri 'https://storage.azure.com/')) |
+            Should -BeFalse
+    }
+
+    It 'backs off exponentially with bounded jitter and a 60-second client cap' {
+        $upper = @(1..8 | ForEach-Object { Get-ProvisioningRetryDelay $_ $null })
+        $upper -join ',' | Should -Be '2,4,8,16,32,60,60,60'
+        Mock Get-Random { 500 }
+        $lower = @(1..8 | ForEach-Object { Get-ProvisioningRetryDelay $_ $null })
+        $lower -join ',' | Should -Be '1,2,4,8,16,30,30,30'
+    }
+
+    It 'honors server minimum delays for <Header>' -ForEach @(
+        @{ Header = 'Retry-After'; Value = '90'; ExpectedMilliseconds = 90000 }
+        @{ Header = 'retry-after-ms'; Value = '4500'; ExpectedMilliseconds = 4500 }
+        @{ Header = 'x-ms-retry-after-ms'; Value = '6500'; ExpectedMilliseconds = 6500 }
+    ) {
+        $script:Pending.Headers[$Header] = @($Value)
+        (Get-ProvisioningRetryDelay 1 $script:Pending) | Should -Be ($ExpectedMilliseconds / 1000)
+        $null = Invoke-ProvisioningRequest @script:Request -Method Get
+        Should -Invoke Start-Sleep -Times 1 -Exactly
+        $script:LastWait | Should -Be $ExpectedMilliseconds
+    }
+
+    It 'honors HTTP-date guidance and selects the longest valid server delay' {
+        $script:Pending.Headers['Retry-After'] = [DateTimeOffset]::UtcNow.AddSeconds(90).ToString('R')
+        $delay = Get-ProvisioningRetryDelay 1 $script:Pending
+        $delay | Should -BeGreaterThan 88
+        $delay | Should -BeLessOrEqual 90
+        $script:Pending.Headers['x-ms-retry-after-ms'] = '95000'
+        Get-ProvisioningRetryDelay 1 $script:Pending | Should -Be 95
+    }
+
+    It 'ignores malformed, negative or nonfinite retry guidance' {
+        $script:Pending.Headers['Retry-After'] = 'invalid'
+        $script:Pending.Headers['retry-after-ms'] = '-10'
+        $script:Pending.Headers['x-ms-retry-after-ms'] = 'Infinity'
+        Get-ProvisioningRetryDelay 1 $script:Pending | Should -Be 2
+    }
+
+    It 'stops retries by elapsed time instead of spending 61 request timeouts' {
+        Mock Invoke-WebRequest { $script:Calls++; $script:Pending }
+        { Invoke-ProvisioningRequest @script:Request -Method Get -RetryTimeoutSec 10 } |
+            Should -Throw '*10s deadline*HTTP 503*'
+        $script:Calls | Should -Be 3
+        $script:Elapsed | Should -Be 6
+        Should -Invoke Invoke-WebRequest -Times 1 -Exactly -ParameterFilter {
+            $TimeoutSec -eq 4 -and $OperationTimeoutSeconds -eq 4 -and $MaximumRetryCount -eq 0
+        }
+    }
+
+    It 'does not truncate server guidance or send another request past the deadline' {
+        $script:Pending.Headers['Retry-After'] = '120'
+        { Invoke-ProvisioningRequest @script:Request -Method Get -RetryTimeoutSec 60 } |
+            Should -Throw '*60s deadline*HTTP 503*'
+        Should -Invoke Invoke-WebRequest -Times 1 -Exactly
+        Should -Invoke Start-Sleep -Times 0
+    }
+
+    It 'checks the deadline again after a delayed wakeup' {
+        Mock Start-Sleep { $script:Elapsed = 601 }
+        { Invoke-ProvisioningRequest @script:Request -Method Get } | Should -Throw '*exceeded*600s*HTTP 503*'
+        Should -Invoke Invoke-WebRequest -Times 1 -Exactly
+    }
+
+    It 'does not send a request if authentication consumed the remaining budget' {
+        Mock Get-AzAccessToken { $script:Elapsed = 600; @{ Token = 'test-token' } }
+        { Invoke-ProvisioningRequest @script:Request -Method Get } | Should -Throw '*deadline during authentication*'
+        Should -Invoke Invoke-WebRequest -Times 0
+    }
+
+    It 'logs the first and every fifth failure without query credentials, bearer tokens or response bodies' {
+        $script:Request.Uri += '?sig=secret-query'
+        Mock Invoke-WebRequest { $script:Pending }
+        { Invoke-ProvisioningRequest @script:Request -Method Get -RetryTimeoutSec 100 } | Should -Throw
+        Should -Invoke Write-Warning -Times 2 -Exactly
+        Should -Invoke Write-Warning -Times 1 -Exactly -ParameterFilter {
+            $Message -like '*attempt 1*HTTP 503*apim-request-id=request-123*elapsed=*retry in*deadline=100s*'
+        }
+        Should -Invoke Write-Warning -Times 0 -ParameterFilter {
+            $Message -match 'secret-query|test-token|temporary failure'
+        }
+    }
+
+    It 'does not replay ambiguous HTTP <Status> for <Method>' -ForEach @(
+        @{ Method = 'Post'; Status = 500 }
+        @{ Method = 'Post'; Status = 503 }
+        @{ Method = 'Patch'; Status = 500 }
+        @{ Method = 'Patch'; Status = 503 }
+    ) {
+        $script:Pending.StatusCode = $Status
+        { Invoke-ProvisioningRequest @script:Request -Method $Method } | Should -Throw "*HTTP $Status*"
+        Should -Invoke Invoke-WebRequest -Times 1 -Exactly
+        Should -Invoke Start-Sleep -Times 0
+    }
+
+    It 'does not replay ambiguous transport errors for <Method>' -ForEach @(
+        @{ Method = 'Post' }
+        @{ Method = 'Patch' }
+    ) {
+        Mock Invoke-WebRequest { throw [Net.Http.HttpRequestException]::new('Connection failed') }
+        { Invoke-ProvisioningRequest @script:Request -Method $Method } | Should -Throw '*Connection failed*'
+        Should -Invoke Invoke-WebRequest -Times 1 -Exactly
+    }
+
+    It 'retries rejected HTTP <Status> for <Method>' -ForEach @(
+        @{ Method = 'Post'; Status = 429 }
+        @{ Method = 'Patch'; Status = 429 }
+        @{ Method = 'Post'; Status = 403 }
+        @{ Method = 'Patch'; Status = 403 }
+    ) {
+        $script:Pending.StatusCode = $Status
+        (Invoke-ProvisioningRequest @script:Request -Method $Method).StatusCode | Should -Be 200
+        Should -Invoke Invoke-WebRequest -Times 2 -Exactly
+    }
+
+    It 'retries safe transport failures using the same pool' {
+        Mock Invoke-WebRequest {
+            $script:Sessions.Add($WebSession)
+            $script:Calls++
+            if ($script:Calls -eq 1) { throw [Net.Http.HttpRequestException]::new('Connection reset') }
+            @{ StatusCode = 200; Content = 'ok' }
+        }
+        (Invoke-ProvisioningRequest @script:Request -Method Get).StatusCode | Should -Be 200
+        [object]::ReferenceEquals($script:Sessions[0], $script:Sessions[1]) | Should -BeTrue
     }
 }

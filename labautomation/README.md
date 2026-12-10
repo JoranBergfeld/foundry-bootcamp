@@ -807,6 +807,56 @@ but is not yet in the published `2025-06-01` Bicep types, so the template
 suppresses BCP036 for those two connections. Both connections were accepted in
 the MicroHack validation deployment; trace ingestion remains unverified.
 
+## Provisioning HTTP connections and retries
+
+The shared `provisioning-http.ps1` helper requires **PowerShell 7.4+** for
+persistent `WebRequestSession` connections. Pools are private to the participant
+job and keyed by scheme, host, port and token audience, not URL path. Child
+provisioning scripts inherit the deployment's pool registry, which is disposed
+when the snapshot job finishes, including on failure. Standalone scripts and
+separate PowerShell module scopes keep their own pools; no connections or
+credentials are shared between participant jobs. Each attempt obtains the
+current Entra token and clears retained request headers, so conditional blob
+headers and MCP session headers cannot leak into subsequent requests.
+
+Retries use exponential backoff with equal jitter (1-2 seconds initially,
+30-60 seconds at the client cap). `Retry-After` seconds/HTTP dates,
+`retry-after-ms` and `x-ms-retry-after-ms` are minimum delays, even above that
+cap. The default **600-second elapsed retry budget** includes requests and
+sleeps, with 61 attempts as a secondary limit. `-RetryTimeoutSec` can override
+the budget (1-3600 seconds); a server delay that cannot fit fails rather than
+retrying prematurely. Connection and read timeouts are reduced to the remaining
+budget. This is a retry deadline, not hard cancellation of an in-flight
+request: DNS, authentication and repeated response reads can exceed it.
+`-NoRetry` means one attempt, no sleeps and at most 15-second connection/read
+timeouts, including Foundry routing-pending responses.
+
+Only GET/HEAD/PUT transport failures and server errors are replayed. POST/PATCH
+creates still fail on ambiguous transport/5xx errors and must be reconciled on
+rerun; known Foundry routing-pending 404s and rejected 403/429 requests remain
+retryable. Retry warnings report the first and every fifth failed attempt,
+elapsed time, next delay and selected Azure request IDs. Warnings omit query
+strings, bearer tokens and response bodies; terminal errors retain the response
+body for diagnosis.
+
+Run the focused safety tests and a real, local TCP keep-alive comparison:
+
+```powershell
+Invoke-Pester -Path .\tests\provisioning\Provisioning-Http.Tests.ps1,
+    .\tests\provisioning\Provisioning-Http.Connection.Tests.ps1 -Output Detailed
+```
+
+The connection tests count actual client source ports seen by a loopback
+HTTP/1.1 server, without Azure credentials or deployments. On PowerShell 7.7.1,
+40 requests used **40 ports without a session versus 1 pooled port (97.5%
+fewer)**. Twenty parallel workers making ten requests each used **200 versus
+20 ports (90% fewer)**. Reuse across ten child script stages also uses one
+connection. This measures connection churn, not peak concurrent sockets or AKS
+SNAT allocation; real savings depend on endpoint count, server keep-alive,
+idle timeouts, proxies and network failures. Reusing established HTTPS
+connections also avoids repeated TCP/TLS setup; the loopback benchmark does
+not measure TLS latency or prove that Foundry HTTP 500s are resolved.
+
 ## Initial provisioning versus retries
 
 **Default: non-destructive incremental deployment only.** A standard first run
