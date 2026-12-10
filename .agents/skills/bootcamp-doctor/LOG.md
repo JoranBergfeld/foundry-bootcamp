@@ -2,6 +2,29 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-10 23:45 +01:00: AI Search replaced in rg-labuser-0383 (trial)
+
+- **By:** @jochenvw (asked: fix one lab; if it works, do the rest)
+- **Resource groups:** `rg-labuser-0383`
+- **Run:**
+  1. Canceled `bootcamp-core` (Running since 21:38). Deleted `srch-up3b5amk26joy` (failed/error).
+  2. `fix-lab-rerun.ps1 -Fix` failed at preflight. A direct PUT showed `ServiceNameUnavailable`: the deleted name stayed locked for 10+ minutes.
+  3. Probe `srch-doctorprobe0383` in uksouth succeeded in 20 s, so capacity is back. Deleted the probe.
+  4. Created `srch-up3b5amk26joyr1`. Branch `fix/search-name-reuse`: `deploy-lab.ps1` passes the group's single Search service as `searchServiceName`.
+  5. Reran `fix-lab-rerun.ps1 -Fix` → Succeeded in 18 min (`%TEMP%\doctor-rerun-0383b`).
+- **Outcome:** `check-labs.ps1 -Only rg-labuser-0383` shows the same result as `0509`; the only remaining items are the lab4 demo agents, which reruns don't create.
+- **Meanwhile:** 31 labs still failed. `0384`–`0386`, `0398`, `0408`, `0416`, `0620`, `0625` had their search deleted by someone else (Joran?). Their rerun will hit the name lock unless they get an `r1` service.
+- **Follow-up:** `fix-search-replace.ps1 -Fix` on the rest, then `fix-lab-rerun.ps1`; PR for the template change.
+
+## 2026-12-10 23:05 +01:00: count of failed AI Search services (read-only)
+
+- **By:** @jochenvw
+- **Resource groups:** 40 labs: `0383`–`0386`, `0398`, `0408`–`0419`, `0423`–`0425`, `0433`–`0438`, `0440`, `0620`–`0632`
+- **Run:** Resource Graph query for `microsoft.search/searchservices` in `rg-labuser-*` with `provisioningState=failed` or `status=error`
+- **Outcome:** 40 `srch-*` services (uksouth) are failed, against the 33 the 23:00 entry counted from stuck core deployments. None are in 0500–0610.
+- **Changed:** nothing. The user cancelled the approval prompt for cancel, delete and rerun.
+- **Follow-up:** check with Joran, then get approval to cancel, delete and run `fix-lab-rerun.ps1`. Open a GitHub issue for the structural fix.
+
 ## 2026-12-10 23:00 +01:00: outcome of the full sweep; partial labs in 0500–0610 rerun
 
 - **By:** @jochenvw (asked: focus on 0500–0610 now; Joran may be fixing the AI Search labs)

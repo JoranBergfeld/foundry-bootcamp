@@ -81,7 +81,13 @@ function global:Update-DoctorAz {
 function global:Get-DoctorAccessToken {
     param([string]$ResourceUrl = 'https://management.azure.com/', [string]$ResourceTypeName, [switch]$AsSecureString, [string]$TenantId)
     Update-DoctorAz
-    $t = az account get-access-token --resource $ResourceUrl -o json | ConvertFrom-Json
+    Set-StrictMode -Off
+    # Parallel labs share the az CLI's MSAL cache; its lock file can briefly refuse access.
+    $t = $null
+    for ($i = 1; -not $t.accessToken -and $i -le 6; $i++) {
+        $t = az account get-access-token --resource $ResourceUrl -o json 2>$null | ConvertFrom-Json
+        if (-not $t.accessToken) { Start-Sleep -Seconds (5 * $i) }
+    }
     if (-not $t.accessToken) { throw "az CLI returned no token for $ResourceUrl." }
     [pscustomobject]@{ Token = $t.accessToken; ExpiresOn = [DateTimeOffset]::FromUnixTimeSeconds([long]$t.expires_on); Type = 'Bearer' }
 }

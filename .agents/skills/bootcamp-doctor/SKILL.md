@@ -12,6 +12,7 @@ Repairs a **live event** after the MicroHack platform under-delivered. Principle
 | All labs, check | `scripts/check-labs.ps1` | Nothing; read-only. Finds every gap between each lab and what `deploy-lab.ps1` provisions, on the control and data plane, so you know which `fix-*` to run or write |
 | Lab 6, AI Gateway | `scripts/fix-lab6-ai-platform.ps1` | Missing platform (`rg-ai-platform`: central Foundry and its catalog models, AI Gateway, telemetry); missing lab6 connections `ai-platform-models` / `ai-platform-learn`; missing gateway roles of each lab6 project identity; missing read-only roles of participants on the platform |
 | Core redeploy | `scripts/fix-core-redeploy.ps1` | Labs whose `bootcamp-core` deployment `Failed` or was `Canceled` (transient ARM errors: "empty or invalid content" on a project, AI Search ending `Failed`, internal errors, Container Apps capacity). Resubmits the template and parameters ARM recorded for that lab, incrementally. Does not rerun lab3/lab4/lab5 provisioning |
+| AI Search replace | `scripts/fix-search-replace.ps1` | Labs whose `srch-*` ended in `provisioningState: failed` (a core resubmit hangs on it). Cancels core, deletes the service, creates `<name>r1`; then run `fix-lab-rerun.ps1`. **Deletes; needs approval** |
 | Partial labs | `scripts/fix-lab-rerun.ps1` | Labs where core succeeded but the hook stopped before lab3, lab4 or lab5 (no evals toolbox, knowledge base, cost control or cost telemetry, and no credentials). Reruns `deploy-lab.ps1` per lab, a few at a time, and saves the credentials |
 | Subscription Reader | `scripts/fix-subscription-reader.ps1` | Removes the direct subscription `Reader` that MicroHack grants participants on their lab subscription after `deploy-lab.ps1` has already removed it |
 | Project storage | `scripts/fix-project-storage.ps1` | Missing Storage Blob Data Contributor for project identities on the lab storage account; without it, portal File Search uploads fail |
@@ -135,7 +136,19 @@ Per lab: `ResourceGroup`, `SubscriptionId`, `Account`, `Participants`, `ProjectP
 
 **How:** for each lab whose `bootcamp-core` is `Failed` or `Canceled`, the script reads the parameters from ARM (there are no secure parameters), exports the deployed template, and resubmits both under the same deployment name in Incremental mode. Labs that are still `Running` are skipped. Afterwards, rerun `check-labs.ps1` on those labs: the lab3/lab5 assets that the hook would have created next are still missing; repair them with `fix-lab-rerun.ps1`.
 
-**AI Search stuck in `failed`:** a resubmit hangs on `Microsoft.Search/searchServices` for over an hour, with ARM retrying "An internal error has occurred". The service can't recover in place. With the user's OK: cancel the deployment, delete the failed (empty) search service, then run `fix-lab-rerun.ps1`.
+**AI Search stuck in `failed`:** a resubmit hangs on `Microsoft.Search/searchServices` for over an hour, with ARM retrying "An internal error has occurred". The service can't recover in place, and deleting it does not free its name: a new PUT returns `ServiceNameUnavailable` for at least 10 minutes. With the user's OK, run `fix-search-replace.ps1`, then `fix-lab-rerun.ps1` on the same labs (see below).
+
+## AI Search replace
+
+```powershell
+.\.agents\skills\bootcamp-doctor\scripts\fix-search-replace.ps1        # detect: failed srch-* in rg-labuser-*
+.\.agents\skills\bootcamp-doctor\scripts\fix-search-replace.ps1 -Fix   # cancel core, delete, create <name>r1 (12 at a time)
+.\.agents\skills\bootcamp-doctor\scripts\fix-lab-rerun.ps1 -Fix -ResourceGroup <the replaced labs>
+```
+
+For each lab, `-Fix` cancels a `Running` `bootcamp-core`, deletes the failed (empty) service, and creates a serverless replacement named `<old name>r1`. `deploy-lab.ps1` passes the single Search service in the group to the template as `searchServiceName`, so the rerun adopts the replacement.
+
+**Run on 10 December 2026:** uksouth had recovered by then: a probe service succeeded in 20 seconds. `0383`: replace plus rerun took 20 minutes and ended at parity with `0509`.
 
 ## Partial labs: rerun deploy-lab.ps1
 
