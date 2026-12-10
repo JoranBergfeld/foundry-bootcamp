@@ -23,6 +23,13 @@ Later capabilities (lab3 evals toolbox, lab5 knowledge base, ...) are added as f
 - **Never delete** participant or platform resources. The doctor only adds resources and roles. Two exceptions: it removes direct access grants that the design forbids (see Subscription Reader), and, with the user's OK, role assignments that a broader one already covers when a limit forces it (see Learnings).
 - **Foundry bootcamp only.** The `traininglab-*` subscriptions also host the data bootcamp. Labs are identified as `rg-labuser-*` groups containing a `foundry-bootcamp-*` account.
 - Code changes to this skill or the templates go through a PR with one reviewer (see `AGENTS.md`).
+- **Log every action in [`LOG.md`](LOG.md).** For each check, fix, or manual intervention, add an entry (newest first) as you go, not afterwards. Each entry has:
+  - the date and time (local, with the offset), and who ran it
+  - the resource groups involved (or `all labs`, with the count)
+  - what was run, with the exact command and switches
+  - the outcome: findings per resource group, what changed, the report path, and follow-ups such as a rerun or an issue
+  
+  Record read-only checks too. The log is a record, not code: commit and push it directly to `main` after each session.
 
 ## Prerequisites
 
