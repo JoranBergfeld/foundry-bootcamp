@@ -11,6 +11,8 @@ Repairs a **live event** after the MicroHack platform under-delivered. Principle
 |---|---|---|
 | All labs, check | `scripts/check-labs.ps1` | Nothing; read-only. Finds every gap between each lab and what `deploy-lab.ps1` provisions, on the control and data plane, so you know which `fix-*` to run or write |
 | Lab 6, AI Gateway | `scripts/fix-lab6-ai-platform.ps1` | Missing platform (`rg-ai-platform`: central Foundry and its catalog models, AI Gateway, telemetry); missing lab6 connections `ai-platform-models` / `ai-platform-learn`; missing gateway roles of each lab6 project identity; missing read-only roles of participants on the platform |
+| Core redeploy | `scripts/fix-core-redeploy.ps1` | Labs whose `bootcamp-core` deployment `Failed` or was `Canceled` (transient ARM errors: "empty or invalid content" on a project, AI Search ending `Failed`, internal errors, Container Apps capacity). Resubmits the template and parameters ARM recorded for that lab, incrementally. Does not rerun lab3/lab4/lab5 provisioning |
+| Partial labs | `scripts/fix-lab-rerun.ps1` | Labs where core succeeded but the hook stopped before lab3, lab4 or lab5 (no evals toolbox, knowledge base, cost control or cost telemetry, and no credentials). Reruns `deploy-lab.ps1` per lab, a few at a time, and saves the credentials |
 | Subscription Reader | `scripts/fix-subscription-reader.ps1` | Removes the direct subscription `Reader` that MicroHack grants participants on their lab subscription after `deploy-lab.ps1` has already removed it |
 | Project storage | `scripts/fix-project-storage.ps1` | Missing Storage Blob Data Contributor for project identities on the lab storage account; without it, portal File Search uploads fail |
 | Participant telemetry (#81) | `scripts/fix-participant-telemetry.ps1` | Missing Monitoring Metrics Publisher for the participant on the lab's Application Insights; without it, saving portal trace annotations fails (401/403). **The rollout needs approval** |
@@ -113,12 +115,45 @@ Rerunning is always safe and only fills gaps.
 ### Known causes
 
 - **The global hook ran but `rg-ai-platform` is empty, tagged `deploying`, and has several `ai-platform-viewer-role-*` subscription deployments.** `ai-platform.bicep` used to create six role assignments per participant in one template. Above about 130 participants this exceeded ARM's 800-resource limit, so preflight failed every time. Fixed by `ai-platform-viewers.bicep` (batched modules). The event needs this fix merged, or the doctor run from a branch that has it.
+- **`ai-platform` Failed with `Conflict` "Failed to register resource provider 'Microsoft.Monitor'"** on `appi-ai-platform-*`. Seen on 5 of 6 platforms on 10 December 2026. Register it (`az provider register -n Microsoft.Monitor --subscription <platform>`), then run `-Fix` for that platform.
+- **Several events, so which labs belong to which platform?** Lab resource groups carry no event tag. Use the `viewers` parameter of the platform's `ai-platform` deployment (the participant object IDs) and match it to each lab's participant (the `Participants` field in the detect report). Then run `-Fix -PlatformSubscriptionId <platform> -ResourceGroup <its labs>` once per platform.
 - **`rejected` tag:** participants can write to the platform subscription. Pick another subscription with `-PlatformSubscriptionId`.
 - **Different names after a MicroHack rerun:** MicroHack's real `Get-MhhStableHash` is not public, so a platform the doctor creates may use a different suffix than one the console creates. After the doctor has deployed the platform, don't rerun the global hook for that event.
 
 ### Report fields
 
 Per lab: `ResourceGroup`, `SubscriptionId`, `Account`, `Participants`, `ProjectPrincipalId`, `MissingConnections`, `ProjectRoles` (expected: aliases + tool servers in `ai-platform-catalog.json`, currently 3), and `ViewerRolesMissing` (participants with fewer than 4 viewer roles on the platform: Reader on `rg-ai-platform`, Foundry Viewer, AI Gateway Developer, Log Analytics Reader).
+
+## Core redeploy
+
+```powershell
+.\.agents\skills\bootcamp-doctor\scripts\fix-core-redeploy.ps1        # detect: bootcamp-core state per lab
+.\.agents\skills\bootcamp-doctor\scripts\fix-core-redeploy.ps1 -Fix   # resubmit failed ones (12 at a time), poll, tag DoctorFixed=core
+```
+
+**Why:** MicroHack runs `deploy-lab.ps1` once. If `bootcamp-core` fails on a transient ARM error, the lab is left without models, projects, policies or connections, and the hook stops before lab3, lab4 and lab5.
+
+**How:** for each lab whose `bootcamp-core` is `Failed` or `Canceled`, the script reads the parameters from ARM (there are no secure parameters), exports the deployed template, and resubmits both under the same deployment name in Incremental mode. Labs that are still `Running` are skipped. Afterwards, rerun `check-labs.ps1` on those labs: the lab3/lab5 assets that the hook would have created next are still missing; repair them with `fix-lab-rerun.ps1`.
+
+**AI Search stuck in `failed`:** a resubmit hangs on `Microsoft.Search/searchServices` for over an hour, with ARM retrying "An internal error has occurred". The service can't recover in place. With the user's OK: cancel the deployment, delete the failed (empty) search service, then run `fix-lab-rerun.ps1`.
+
+## Partial labs: rerun deploy-lab.ps1
+
+```powershell
+.\.agents\skills\bootcamp-doctor\scripts\fix-lab-rerun.ps1 -ResourceGroup rg-labuser-0509, rg-labuser-0510        # detect: subscription, region, participant
+.\.agents\skills\bootcamp-doctor\scripts\fix-lab-rerun.ps1 -ResourceGroup rg-labuser-0509, rg-labuser-0510 -Fix   # rerun, 4 at a time, tag DoctorFixed=lab-rerun
+```
+
+**Symptom:** `check-labs.ps1` reports missing `bootcamp-evals-toolbox`, `lab5-support-calls`, `bootcamp-cost-telemetry`, knowledge base or cost control, while `bootcamp-core` succeeded. The hook stopped after core, so no credentials were published either.
+
+**How:** reruns `labautomation/deploy-lab.ps1 -DeploymentType resourcegroup` for each lab, from this checkout. Check first that `labautomation/` matches the event's branch. The script is idempotent: core is redeployed incrementally, then lab3, lab4 and lab5 fill their gaps. Each lab runs in its own pwsh process:
+- **Process-scoped Az context,** so parallel labs on different subscriptions don't overwrite each other.
+- **`Get-AzAccessToken` aliased to the az CLI.** The provisioning scripts need data-plane tokens that an access-token `Connect-AzAccount` can't mint, and Az reconnects every 30 minutes.
+- **A private azd config** with the extensions pinned in `azd-bootstrap.ps1`.
+
+The core template grants the provisioner (you) the lab's data-plane roles, so no `Foundry User` is needed. The credentials MicroHack would have shown are saved to `<OutDir>\<rg>-credentials.json`; give them to the participant if the console shows none.
+
+**Run on 10 December 2026:** `0509` took 14 minutes; a batch of 4 takes about 15–20 minutes.
 
 ## Subscription Reader
 
@@ -192,8 +227,11 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 - **Foundry content (agents, datasets, toolboxes):** data plane only. Management-group Owner gets 403 there (see Prerequisites).
 
 ### Speed
+- **Run independent doctor scripts side by side, but keep it moderate.** Start `check-labs.ps1` and the read-only detectors together (for example as `Start-Job` or separate background shells), and fix independent platforms concurrently: at most about 3 platform fixes, and per-script throttles of 12–24 rather than the maximum. A full sweep of 378 labs with 5 detectors at once took about 10 minutes. Higher fan-out mostly buys 429s and connection resets from Resource Graph and ARM.
+- **When asked to prioritize a range** (for example labs 0500–0610), run the same scripts with `-Only` or `-ResourceGroup` for that range first, while the full sweep runs in the background.
 - **Plain ARM REST in `ForEach-Object -Parallel`, using the az CLI token, for everything bulk.** For example, 676 lab deployments, 767 role grants, and 1,044 deletions each took a few minutes.
 - **Az cmdlets are slow at this scale.** `deploy-ai-platform.ps1` grants the telemetry roles one at a time with `New-AzRoleAssignment` (about 10 per minute), which blocks the `ready` tag for over an hour. When it hangs, grant the roles in parallel over REST, stop the job, and set the `rg-ai-platform` tags `ai-platform-state=ready` and `ai-platform-telemetry=enabled` yourself.
+- **The platform job's token expires after about an hour** (`ExpiredAuthenticationToken`), often while it is still granting those telemetry roles. On 10 December 2026 this hit all three platforms after `ai-platform` had succeeded. Set the two tags above, then rerun `fix-lab6-ai-platform.ps1 -Fix` with the same scope. It now treats the platform as reused and grants the missing telemetry roles over REST.
 - **The platform deployment takes about 16 minutes** (swedencentral). Labs can be fixed as soon as deployment `ai-platform` succeeds.
 
 ### ARM behaviour
@@ -213,5 +251,5 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 
 ### Known gaps (not automated yet)
 - **Telemetry roles are not checked by the doctor.** Participants need Monitoring Reader, Monitoring Data Reader and Log Analytics Reader on `ai_appi-<platform appi>_*_managed`. Grant them by REST for new participants.
-- **Partially provisioned labs are not repaired.** `rg-labuser-0075`, `0149` and `0210` are missing their lab3 and lab5 assets. `check-labs.ps1` finds them; no `fix-*` exists yet.
+- **Partially provisioned labs:** repair them with `fix-lab-rerun.ps1` (about 115 labs were partial on 10 December 2026). It reruns the full `deploy-lab.ps1`, so it can't fix labs whose core is broken (see Core redeploy, AI Search).
 - **Don't rerun the MicroHack global hook after the doctor has deployed the platform.** Its name suffix may differ (see Known causes).

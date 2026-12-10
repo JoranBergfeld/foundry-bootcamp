@@ -1,0 +1,127 @@
+# Reruns labautomation/deploy-lab.ps1 for labs the MicroHack hook left partially provisioned (core succeeded, but
+# lab3 evaluations, lab4, lab5 or the cost telemetry connection are missing). deploy-lab.ps1 is idempotent: it
+# redeploys bootcamp-core incrementally and then provisions every later step, so a rerun only fills gaps.
+#
+# Each lab runs in its own pwsh process, a few at a time (-ThrottleLimit), with:
+# - a process-scoped Az context, so parallel labs on different subscriptions don't overwrite each other;
+# - Get-AzAccessToken backed by the az CLI (the provisioning scripts need data-plane tokens that an access-token
+#   Connect-AzAccount can't mint), reconnecting Az every 30 minutes for long runs;
+# - a private azd config with the extension versions pinned in labautomation/azd-bootstrap.ps1.
+# The HackboxCredential values deploy-lab.ps1 would publish to the MicroHack console are saved per lab, because a
+# partial lab never published them.
+param(
+    [Parameter(Mandatory = $true)] [string[]]$ResourceGroup,
+    [switch]$Fix,
+    [int]$ThrottleLimit = 4,
+    [string]$OutDir = (Join-Path ([IO.Path]::GetTempPath()) "bootcamp-doctor-rerun-$(Get-Date -Format yyyyMMddHHmmss)")
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..')).Path
+$ownerRoleId = '8e3af657-a8ff-443c-a75c-2fe8c4bcb635'
+
+$names = ($ResourceGroup | ForEach-Object { "'$($_.ToLowerInvariant())'" }) -join ','
+$query = "resourcecontainers | where type =~ 'microsoft.resources/subscriptions/resourcegroups' and tolower(name) in ($names) | project name, subscriptionId, location, tags"
+$groups = @((az graph query -q $query --first 1000 -o json | ConvertFrom-Json).data)
+$missing = @($ResourceGroup | Where-Object { $_ -notin $groups.name })
+if ($missing.Count) { Write-Warning "Not found: $($missing -join ', ')" }
+
+$labs = foreach ($g in ($groups | Sort-Object name)) {
+    $scope = "/subscriptions/$($g.subscriptionId)/resourceGroups/$($g.name)"
+    $ra = az rest --method get --url "https://management.azure.com$scope/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01" -o json | ConvertFrom-Json
+    $owners = @($ra.value | Where-Object {
+        $_.properties.scope -eq $scope -and $_.properties.principalType -eq 'User' -and
+        ($_.properties.roleDefinitionId -split '/')[-1] -eq $ownerRoleId
+    } | ForEach-Object { $_.properties.principalId } | Select-Object -Unique)
+    [pscustomobject]@{ ResourceGroup = $g.name; SubscriptionId = $g.subscriptionId; Location = $g.location; Participants = $owners }
+}
+$labs | Format-Table ResourceGroup, SubscriptionId, Location, @{ n = 'Participants'; e = { $_.Participants -join ',' } } -AutoSize | Out-Host
+$noParticipant = @($labs | Where-Object { $_.Participants.Count -eq 0 })
+if ($noParticipant.Count) { throw "No participant Owner on: $($noParticipant.ResourceGroup -join ', '). Nothing was changed." }
+if (-not $Fix) { Write-Host 'Detect only. Rerun with -Fix to rerun deploy-lab.ps1 for these labs.'; return }
+
+$null = New-Item -ItemType Directory -Path $OutDir -Force
+$bicepDir = Join-Path $env:USERPROFILE '.azure\bin'
+if (-not (Get-Command bicep -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $bicepDir 'bicep.exe'))) { $env:PATH = "$bicepDir;$env:PATH" }
+
+# Private azd config with the runner's pinned extensions; the operator's own azd setup is left untouched.
+$azdConfig = Join-Path $OutDir 'azd-config'
+$env:AZD_CONFIG_DIR = $azdConfig
+$env:AZURE_DEV_COLLECT_TELEMETRY = 'no'
+. (Join-Path $repo 'labautomation\azd-bootstrap.ps1')
+Invoke-BootcampAzd @('config', 'set', 'auth.useAzCliAuth', 'true')
+$azdTemp = Join-Path $OutDir 'azd-tmp'; $null = New-Item -ItemType Directory -Path $azdTemp -Force
+$saved = $env:TMP, $env:TEMP
+try {
+    $env:TMP = $env:TEMP = $azdTemp
+    foreach ($extension in $script:BootcampAzdExtensions.GetEnumerator()) {
+        Invoke-BootcampAzd @('extension', 'install', $extension.Key, '--version', $extension.Value, '--force', '--no-prompt')
+    }
+} finally { $env:TMP, $env:TEMP = $saved }
+Write-Host "azd extensions pinned in $azdConfig."
+
+$runner = Join-Path $OutDir 'run-lab.ps1'
+@'
+param([string]$Repo, [string]$SubscriptionId, [string]$ResourceGroupName, [string]$Location, [string[]]$Participants, [string]$CredentialFile)
+$ErrorActionPreference = 'Stop'
+$null = Disable-AzContextAutosave -Scope Process
+$global:DoctorSubscription = $SubscriptionId
+$global:DoctorConnectedAt = [DateTime]::MinValue
+function global:Update-DoctorAz {
+    if (([DateTime]::UtcNow - $global:DoctorConnectedAt).TotalMinutes -lt 30) { return }
+    $account = az account show -o json | ConvertFrom-Json
+    $arm = (az account get-access-token --resource https://management.azure.com/ -o json | ConvertFrom-Json).accessToken
+    $graph = (az account get-access-token --resource-type ms-graph -o json | ConvertFrom-Json).accessToken
+    if (-not $arm) { throw 'az CLI returned no token. Run az login.' }
+    $null = Connect-AzAccount -AccessToken $arm -MicrosoftGraphAccessToken $graph -AccountId $account.user.name `
+        -Tenant $account.tenantId -Subscription $global:DoctorSubscription -Scope Process -WarningAction SilentlyContinue
+    $global:DoctorConnectedAt = [DateTime]::UtcNow
+}
+function global:Get-DoctorAccessToken {
+    param([string]$ResourceUrl = 'https://management.azure.com/', [string]$ResourceTypeName, [switch]$AsSecureString, [string]$TenantId)
+    Update-DoctorAz
+    $t = az account get-access-token --resource $ResourceUrl -o json | ConvertFrom-Json
+    if (-not $t.accessToken) { throw "az CLI returned no token for $ResourceUrl." }
+    [pscustomobject]@{ Token = $t.accessToken; ExpiresOn = [DateTimeOffset]::FromUnixTimeSeconds([long]$t.expires_on); Type = 'Bearer' }
+}
+Update-DoctorAz
+Set-Alias -Name Get-AzAccessToken -Value Get-DoctorAccessToken -Scope Global
+$env:TMP = $env:TEMP = $env:TMPDIR = Join-Path ([IO.Path]::GetTempPath()) "doctor-lab-$ResourceGroupName"
+$null = New-Item -ItemType Directory -Path $env:TMP -Force
+$out = & (Join-Path $Repo 'labautomation\deploy-lab.ps1') -DeploymentType resourcegroup -SubscriptionId $SubscriptionId `
+    -ResourceGroupName $ResourceGroupName -PreferredLocation $Location -AllowedEntraUserIds $Participants
+$credentials = [ordered]@{}
+foreach ($item in @($out)) {
+    if ($item -is [hashtable] -and $item.ContainsKey('HackboxCredential')) { $credentials[$item.HackboxCredential.name] = $item.HackboxCredential.value }
+}
+$credentials | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $CredentialFile -Encoding utf8
+Write-Host "DOCTOR-DONE $ResourceGroupName credentials=$($credentials.Count)"
+'@ | Set-Content -LiteralPath $runner -Encoding utf8
+
+$started = Get-Date
+$results = $labs | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
+    $lab = $_
+    $log = Join-Path $using:OutDir "$($lab.ResourceGroup).log"
+    $cred = Join-Path $using:OutDir "$($lab.ResourceGroup)-credentials.json"
+    $t0 = Get-Date
+    & pwsh -NoProfile -File $using:runner -Repo $using:repo -SubscriptionId $lab.SubscriptionId `
+        -ResourceGroupName $lab.ResourceGroup -Location $lab.Location -Participants ($lab.Participants -join ',') `
+        -CredentialFile $cred *> $log
+    $ok = $LASTEXITCODE -eq 0 -and (Select-String -LiteralPath $log -Pattern "DOCTOR-DONE $($lab.ResourceGroup)" -Quiet)
+    $status = if ($ok) { 'Succeeded' } else { 'Failed' }
+    Write-Host "[doctor] $($lab.ResourceGroup): $status after $([int]((Get-Date) - $t0).TotalMinutes) min (log $log)"
+    [pscustomobject]@{ ResourceGroup = $lab.ResourceGroup; SubscriptionId = $lab.SubscriptionId; Status = $status; Log = $log; Credentials = $(if ($ok) { $cred }) }
+}
+
+foreach ($r in @($results | Where-Object Status -eq 'Succeeded')) {
+    $id = "/subscriptions/$($r.SubscriptionId)/resourceGroups/$($r.ResourceGroup)"
+    $current = az tag list --resource-id $id -o json | ConvertFrom-Json
+    $existing = if ($current.properties.tags -and $current.properties.tags.PSObject.Properties['DoctorFixed']) { $current.properties.tags.DoctorFixed } else { '' }
+    $value = (@($existing -split ',' | Where-Object { $_ }) + 'lab-rerun' | Select-Object -Unique) -join ','
+    $null = az tag update --resource-id $id --operation Merge --tags "DoctorFixed=$value" -o none
+}
+$results | Format-Table ResourceGroup, Status, Log -AutoSize | Out-Host
+$report = Join-Path $OutDir 'report.json'
+$results | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $report -Encoding utf8
+Write-Host "[doctor] $(@($results | Where-Object Status -eq 'Succeeded').Count)/$(@($results).Count) labs rerun in $([int]((Get-Date) - $started).TotalMinutes) min. Report: $report. Verify with check-labs.ps1 -Only."
