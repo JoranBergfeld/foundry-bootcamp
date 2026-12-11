@@ -1,5 +1,5 @@
 # Bootcamp doctor, all labs: READ-ONLY check of every Foundry bootcamp lab against what deploy-lab.ps1 provisions. GET calls only,
-# one parallel worker per lab (~4 minutes for 350 labs at -Throttle 80). Control plane (resources, every RG deployment, models,
+# one parallel worker per lab (~14 minutes for 376 labs at -Throttle 80). Control plane (resources, every RG deployment, models,
 # projects, connections, policies, RAI, cost control, containers, apps), Search (indexes, knowledge base, baseline doc count,
 # indexers) and Foundry (agents, datasets, toolboxes, eval rule). Then it lists items most labs have (>= 90%) but some lack.
 param([int]$Throttle = 80, [string]$Out = (Join-Path ([IO.Path]::GetTempPath()) "bootcamp-doctor-labs-$([DateTime]::UtcNow.ToString('yyyyMMddHHmmss')).json"), [string[]]$Only)
@@ -10,14 +10,17 @@ $labs = @((az graph query -q $q --first 1000 -o json | ConvertFrom-Json).data)
 if ($Only) { $Only = @($Only -split ','); $labs = @($labs | Where-Object resourceGroup -in $Only) }
 Write-Host "Labs: $($labs.Count)"
 
+$sw = [Diagnostics.Stopwatch]::StartNew()
+# az hands out cached tokens that may expire mid-sweep (a full sweep takes ~14 minutes), which shows up as HTTP 401.
+# Pass 2 rechecks only the labs that saw a 401, with freshly fetched tokens.
+$byRg = @{}; $todo = $labs
+for ($pass = 1; $pass -le 2 -and $todo; $pass++) {
 $tok = @{
     arm = (az account get-access-token --resource https://management.azure.com/ -o json | ConvertFrom-Json).accessToken
     search = (az account get-access-token --resource https://search.azure.com -o json | ConvertFrom-Json).accessToken
     ai = (az account get-access-token --resource https://ai.azure.com -o json | ConvertFrom-Json).accessToken
 }
-
-$sw = [Diagnostics.Stopwatch]::StartNew()
-$results = $labs | ForEach-Object -ThrottleLimit $Throttle -Parallel {
+$swept = $todo | ForEach-Object -ThrottleLimit $Throttle -Parallel {
     $lab = $_; $tok = $using:tok
     function Get([string]$Uri, [string]$Token, [hashtable]$Extra = @{}) {
         $h = @{ Authorization = "Bearer $Token" } + $Extra
@@ -112,7 +115,7 @@ $results = $labs | ForEach-Object -ThrottleLimit $Throttle -Parallel {
     # Data plane: Foundry (needs a data-plane role such as Foundry User) --------------------------------
     $pe = "https://$($a.J.properties.customSubDomainName).services.ai.azure.com/api/projects"; $agents = @()
     $probe = Get "$pe/lab1/agents?api-version=v1&limit=1" $tok.ai @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' }
-    $expected = if ($probe.S -in 401, 403) { $unv.Add("Foundry data plane $($probe.S): grant yourself Foundry User to check agents"); @{} } else {
+    $expected = if ($probe.S -in 401, 403) { $unv.Add("Foundry data plane $($probe.S): $(if ($probe.S -eq 403) { 'grant yourself Foundry User to check agents' } else { 'token rejected' })"); @{} } else {
         @{ lab3 = , 'bootcamp-support-agent'; 'lab4-dev' = , 'support-agent-dev'; 'lab4-prod' = , 'support-agent-prod'; lab5 = 'lab5-support-agent', 'lab5-support-agent-copilot', 'lab5-support-agent-hosted' } }
     foreach ($p in $expected.Keys) {
         $r = Get "$pe/$p/agents?api-version=v1&limit=100" $tok.ai @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' }
@@ -135,6 +138,12 @@ $results = $labs | ForEach-Object -ThrottleLimit $Throttle -Parallel {
 
     [pscustomobject]@{ Rg = $lab.resourceGroup; Sub = $lab.subscriptionId; Issues = @($issues); Unverified = @($unv | Sort-Object -Unique); Sets = $sets }
 }
+foreach ($r in @($swept)) { $byRg[$r.Rg] = $r }
+$retry = @(@($swept) | Where-Object { "$($_.Issues) $($_.Unverified)" -match '\b401\b' } | ForEach-Object Rg)
+$todo = @($labs | Where-Object resourceGroup -in $retry)
+if ($pass -eq 1 -and $todo) { Write-Host "Rechecking $($todo.Count) labs that got HTTP 401, with fresh tokens" }
+}
+$results = @($labs | ForEach-Object { $byRg[$_.resourceGroup] })
 Write-Host "Swept $(@($results).Count) labs in $([int]$sw.Elapsed.TotalSeconds)s"
 $results | ConvertTo-Json -Depth 8 | Set-Content $Out
 

@@ -17,6 +17,7 @@ Repairs a **live event** after the MicroHack platform under-delivered. Principle
 | Partial labs | `scripts/fix-lab-rerun.ps1` | Labs where core succeeded but the hook stopped before lab3, lab4 or lab5 (no evals toolbox, knowledge base, cost control or cost telemetry, and no credentials). Reruns `deploy-lab.ps1` per lab, a few at a time, and saves the credentials |
 | MCP time image (#96) | `scripts/fix-mcp-image.ps1` | mcp-time `/healthz` unreachable, revision `ImagePullBackOff`: Docker Hub's anonymous pull limit (429) on `python:3.12.12-slim`, pulled again on every scale-from-zero. Detects in seconds (`at-risk` = Docker Hub image; `-ProbeHealth` for actually down). `-Fix` switches only the image to the MCR mirror `python:3.11-slim`, 10 at a time with progress, then re-detects. A core rerun reverts it, so rerun this afterwards |
 | Subscription Reader | `scripts/fix-subscription-reader.ps1` | Removes the direct subscription `Reader` that MicroHack grants participants on their lab subscription after `deploy-lab.ps1` has already removed it |
+| Status table | `scripts/status-table.ps1` | Nothing; read-only. Runs every detector across all labs in parallel and writes one ✅/❌ row per lab (`status.md`, `status.csv`), with ready counts per event. About 15 minutes for 376 labs |
 | Readiness validation | `scripts/validate-labs.ps1` | Nothing; read-only. Runs the repo's `labautomation/validation/Test-AllLabs.ps1` (the strict readiness contract) for many labs in parallel, with progress each minute, per-lab JSON and `summary.json`. About 60 s per lab; 275 labs at throttle 12 take about 25 minutes. Use it for the final verdict, and `check-labs.ps1` for fast triage |
 | Lab 5 call seed (#98) | `scripts/fix-support-calls-seed.ps1` | Empty `SupportCalls` table: the Function seeds lazily on its first MCP call, which provisioning skips. Detects in about 20 s for 275 labs (Table REST). `-Fix` makes one MCP `list_calls` call per lab (throttle 10, about 7 minutes for 275), re-reads the table and tags `DoctorFixed=support-calls-seed`. Only inserts. Run it after every `fix-lab-rerun.ps1`, because a rerun doesn't seed either |
 | Project storage | `scripts/fix-project-storage.ps1` | Missing Storage Blob Data Contributor for project identities on the lab storage account; without it, portal File Search uploads fail |
@@ -61,8 +62,9 @@ Use this for every new fault. `scripts/fix-mcp-image.ps1` is the reference imple
 
 - PowerShell 7+, `az login` to the event tenant as an identity with Owner on the platform subscription and the lab subscriptions (management-group Owner works). Az PowerShell modules (`Az.Accounts`, `Az.Resources`) are installed; the doctor signs them in with the az CLI token, so `Connect-AzAccount` is not needed.
 - `bicep.exe` on PATH or in `%USERPROFILE%\.azure\bin` (`az bicep install`).
-- For `check-labs.ps1`'s Foundry checks (agents, datasets, toolboxes, evaluation rule): a Foundry data-plane role. Management-group Owner is control plane only and gets HTTP 403. Grant yourself `Foundry User` (`53ca6127-db72-4b80-b1b0-d745d6d5456d`) once, at the management group that holds the Foundry lab subscriptions. Without it those checks are reported as unverified.
-- For `validate-labs.ps1` and `fix-support-calls-seed.ps1`, you also need Search Index Data Reader, plus Storage Blob Data Reader and Storage Table Data Reader. **Grant the storage roles at subscription scope.** At management-group scope they still returned 403 after 45 minutes; at subscription or resource-group scope they work within about 2 minutes.
+- For `check-labs.ps1`'s Foundry checks (agents, datasets, toolboxes, evaluation rule): a Foundry data-plane role. Management-group Owner is control plane only and gets HTTP 403. Grant yourself `Foundry User` (`53ca6127-db72-4b80-b1b0-d745d6d5456d`) once at **every** event's management group; one grant doesn't cover the other events. If `az role assignment create` hits the Graph CAE challenge, PUT the assignment over ARM REST with the `oid` from your ARM token. It took effect within 5 minutes. Without it those checks are reported as unverified.
+- For `validate-labs.ps1` and `fix-support-calls-seed.ps1`, you also need Search Index Data Reader, plus Storage Blob Data Reader and Storage Table Data Reader. **Grant the storage roles at subscription scope.** At management-group scope they still returned 403 after 45 minutes; at subscription or resource-group scope they work within about 2 minutes. A lab5-only rerun (`provision-lab5.ps1`) writes blobs and tables, so it needs the **Contributor** variants of both; with Reader it fails on a blob HEAD with 403.
+- Record every grant you give yourself in `LOG.md`, so the organizers can remove them after the event.
 
 ## A few labs: quick check
 
@@ -73,14 +75,24 @@ Use this for every new fault. `scripts/fix-mcp-image.ps1` is the reference imple
 
 Use this for "check lab N" requests during a session. It accepts lab numbers, `labuser-NNNN` logins or resource groups. The console's `hacker-NNN` name is **not** the lab number, so ask for the login. In parallel thread jobs, it runs `check-labs.ps1 -Only`, the seed, mcp-image, subscription-reader and project-storage detectors, and `validate-labs.ps1`. It is read-only. 2 labs took 57 s. Use `-SkipValidation` to run only the detectors.
 
+## All labs: status table
+
+```powershell
+.\.agents\skills\bootcamp-doctor\scripts\status-table.ps1                                   # all labs, ~15 minutes for 376
+.\.agents\skills\bootcamp-doctor\scripts\status-table.ps1 -Only rg-labuser-0283,rg-labuser-0500
+.\.agents\skills\bootcamp-doctor\scripts\status-table.ps1 -OutDir <earlier run> -FromOutDir  # rebuild the table, no Azure calls
+```
+
+Use this for "is everything ready?" or "show me a table". It runs `check-labs.ps1`, the mcp-image, seed, subscription-reader and project-storage detectors, and `fix-lab6-ai-platform.ps1` once per event, all as parallel thread jobs and all read-only. It writes `status.md` and `status.csv`: one row per lab, one column per check (Core, Search, Lab1–Lab6, MCP image, Seed, Sub Reader, Storage RBAC, Ready). ✅ means ok, ❌ an issue, and ⚠️ unverified. It finds events by itself: an event is the management group directly above its lab subscriptions, and that event's `rg-ai-platform` is in a subscription under the same group. Fix every ❌ with the matching `fix-*`, then rerun on just those labs with `-Only`.
+
 ## All labs: check
 
 ```powershell
-.\.agents\skills\bootcamp-doctor\scripts\check-labs.ps1                       # all labs, about 4 minutes for 350
+.\.agents\skills\bootcamp-doctor\scripts\check-labs.ps1                       # all labs, about 14 minutes for 376
 .\.agents\skills\bootcamp-doctor\scripts\check-labs.ps1 -Only rg-labuser-0084  # some labs
 ```
 
-GET calls only, one parallel worker per lab (`-Throttle`, default 80). For each lab it checks:
+GET calls only, one parallel worker per lab (`-Throttle`, default 80). Labs that got HTTP 401 are swept a second time with fresh tokens at the end, because az can hand out a cached token that expires mid-sweep (62 false "unverified" labs on 11 December 2026). For each lab it checks:
 - **Control plane:**
   - Resources and their provisioning state.
   - Every resource-group deployment that didn't succeed.
@@ -259,6 +271,7 @@ Participants' resource-group Owner role has no data actions. PR #82 adds the gra
 ## Learnings (December 2026 event, ~355 labs)
 
 ### Who is who
+- **Events are management groups.** Each MicroHack event is one `mh-lab-*` management group: its lab subscriptions sit directly under it, and so does the subscription with its `rg-ai-platform`. Map labs to events and platforms with Resource Graph (`properties.managementGroupAncestorsChain[0]` of each subscription) instead of keeping a list by hand. On 11 December 2026 that gave 4 events of 100, 100, 100 and 75 labs, plus a fifth with only 0660.
 - **Foundry participant:** the user Owner of a `rg-labuser-NNNN` group that holds a `foundry-bootcamp-*` account. The group number is the user number (`labuser-NNNN@<tenant>`). The console's `hacker-NNN` name does **not** match it (hacker-921 is `labuser-0480`; the earlier hacker-555 → `0555` was an unverified assumption): ask for the `labuser-NNNN` UPN.
 - **Not every labuser is a Foundry participant.** User number ranges don't map to bootcamps: data bootcamp users have Reader on their lab group and `rg-agentic-data-lab05-*`. Always discover participants from the resources; never assume a range.
 - **Labs keep arriving during the event.** Seven appeared while fixes were running. Rerun detection before you report, and again later.
@@ -283,7 +296,7 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 - **Az cmdlets are slow at this scale.** `deploy-ai-platform.ps1` grants the telemetry roles one at a time with `New-AzRoleAssignment` (about 10 per minute), which blocks the `ready` tag for over an hour. When it hangs, grant the roles in parallel over REST, stop the job, and set the `rg-ai-platform` tags `ai-platform-state=ready` and `ai-platform-telemetry=enabled` yourself.
 - **The platform job's token expires after about an hour** (`ExpiredAuthenticationToken`), often while it is still granting those telemetry roles. On 10 December 2026 this hit all three platforms after `ai-platform` had succeeded. Set the two tags above, then rerun `fix-lab6-ai-platform.ps1 -Fix` with the same scope. It now treats the platform as reused and grants the missing telemetry roles over REST.
 - **The platform deployment takes about 16 minutes** (swedencentral). Labs can be fixed as soon as deployment `ai-platform` succeeds.
-- **Use a targeted detector for a known fault and `check-labs.ps1` for discovery.** One Resource Graph query for the mcp-time image took 4 s for 376 labs; a full `check-labs.ps1` sweep takes about 220 s. Rerun only the targeted detector after a fix.
+- **Use a targeted detector for a known fault and `check-labs.ps1` for discovery.** One Resource Graph query for the mcp-time image took 4 s for 376 labs. A full `check-labs.ps1` sweep took 220 s without data-plane access and 818 s with it, because the Foundry checks add 6 projects × several GETs per lab. Rerun only the targeted detector after a fix.
 - **Roll out in widening rings: 1 lab, then the 3–5 known-broken ones, then everything.** For mcp-time, the trial on 0518, the 3 broken labs and the 374-lab rollout took about 30 minutes in total. The rings caught nothing new, but each ring is cheap insurance.
 - **Rerun only the missing step, not all of `deploy-lab.ps1`.** A full rerun takes 7–16 minutes per lab and can trip the lab3 guards. If only lab5 or cost telemetry is missing, call `provision-lab5.ps1 -Outputs <core outputs + Region>` or `Sync-LabCostTelemetry`. That function isn't exported, so call it as `& (Get-Module Lab5Deployment) { … }`.
 - **`fix-lab-rerun.ps1` at throttle 4:** expect about 1 in 8 labs to hit a transient error (a 60-second HttpClient timeout creating a toolbox, a connection reset, or az MSAL `msal_token_cache.bin.lockfile` contention between parallel az processes). Rerun just those; each attempt is idempotent. The token shim retries 6 times with backoff and runs with `Set-StrictMode -Off`, because `deploy-lab.ps1`'s StrictMode applies inside it.
@@ -318,6 +331,8 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 - **Run the validator from the LF worktree** (`-ValidationRoot <lf worktree>\labautomation\validation`). From a CRLF checkout, lab3 `KB-BIL-003` reports "differs in size" (#100).
 - **HTTP 401 `PermissionDenied` on a single-item GET is not a lab fault when the list call works.** With Foundry User, `GET …/datasets/<name>/versions/1` and `GET …/evaluationrules/<id>` returned 401, while `…/datasets` and `…/evaluationrules` listed both items (0520). Confirm with the list call before you call a dataset or rule missing.
 - **Group validator failures by check plus the start of the detail, and print the lab list next to each.** Faults that hit every lab, partial labs (dozens of checks on the same ~15 labs), and transients (one lab each, "An error occurred while sending the request" or a cascading "property … cannot be found") separate at a glance.
+- **A 401 spread across every event is your token, not the labs.** A 403 means a missing role; a 401 on labs that passed earlier means the token expired mid-run. `check-labs.ps1` now rechecks 401 labs with fresh tokens; for other scripts, rerun only the affected labs before reporting them.
+- **"Ready" means every check, on every lab, in every event.** Report counts out of the full total (for example 375/376) from `status-table.ps1`, never from a sample or one event.
 
 ### ARM behaviour
 - **409 `DeploymentActive` on a retried PUT** means ARM already accepted the first one. Poll it; don't fail.
@@ -337,6 +352,8 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 - **Graph CAE challenge (`TokenCreatedWithOutdatedPolicies`)** on `az ad …`: an `az login` in another console doesn't help, because this process keeps the cached Graph token. To get your own object ID, decode the `oid` claim of the ARM token (`az account get-access-token`) instead of calling `az ad signed-in-user show`.
 - **Grant data-plane roles for yourself at resource-group or subscription scope.** Storage Table Data Reader at management-group scope took 45+ minutes to take effect; at subscription scope it took a few minutes.
 - **`ForEach-Object -Parallel -AsJob` with `Receive-Job -Keep`** gives the results so far without stopping the job. `Watch-DoctorJob` (`scripts/doctor-progress.ps1`) builds the minute-by-minute progress on this.
+- **`Start-ThreadJob` runs 5 jobs by default and queues the rest as `NotStarted`.** Pass `-ThrottleLimit`, and wait on `NotStarted` and `Running`, not only `Running`.
+- **A function that returns an empty array returns `$null`.** Return `, @(...)` when "none found" and "not checked" must differ.
 
 ### Known gaps (not automated yet)
 - **Telemetry roles are not checked by the doctor.** Participants need Monitoring Reader, Monitoring Data Reader and Log Analytics Reader on `ai_appi-<platform appi>_*_managed`. Grant them by REST for new participants.

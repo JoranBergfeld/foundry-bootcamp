@@ -1,0 +1,131 @@
+# Readiness table of every Foundry lab: one row per resource group, one column per doctor check (✅ ok, ❌ issue, ⚠️ unverified).
+# Read-only. Runs all detectors in parallel, then writes status.md and status.csv to -OutDir. About 15 minutes for 376 labs,
+# dominated by check-labs.ps1. -FromOutDir rebuilds the table from an earlier run's outputs without calling Azure.
+# Events are discovered, not configured: an event is the management group directly above its lab subscriptions, and its
+# rg-ai-platform lives in a subscription under the same management group.
+param(
+    [string]$OutDir = (Join-Path ([IO.Path]::GetTempPath()) "doctor-status-$([DateTime]::Now.ToString('yyyyMMdd-HHmm'))"),
+    [string[]]$Only,
+    [switch]$FromOutDir
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$ok = '✅'; $bad = '❌'; $unk = '⚠️'
+$null = New-Item -ItemType Directory -Force -Path $OutDir
+$s = $PSScriptRoot
+
+function Invoke-Graph([string]$Query) {
+    $rows = @(); $skip = $null
+    do {
+        $page = az graph query -q $Query --first 1000 @(if ($skip) { '--skip-token', $skip }) -o json | ConvertFrom-Json
+        $rows += @($page.data); $skip = if ($page.PSObject.Properties['skip_token']) { $page.skip_token } else { $null }
+    } while ($skip)
+    $rows
+}
+
+$labs = @(Invoke-Graph "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | project subscriptionId, rg = resourceGroup")
+if ($Only) { $Only = @($Only -split ','); $labs = @($labs | Where-Object rg -in $Only) }
+$mgOf = @{}; Invoke-Graph "resourcecontainers | where type =~ 'microsoft.resources/subscriptions' | project subscriptionId, mg = tostring(properties.managementGroupAncestorsChain[0].name)" | ForEach-Object { $mgOf[$_.subscriptionId] = $_.mg }
+$platforms = @(Invoke-Graph "resourcecontainers | where type =~ 'microsoft.resources/subscriptions/resourcegroups' and name =~ 'rg-ai-platform' | project subscriptionId")
+$events = @($labs | Group-Object { $mgOf[$_.subscriptionId] } | Sort-Object { @($_.Group.rg | Sort-Object)[0] } | ForEach-Object -Begin { $i = 0 } -Process {
+    $mg = $_.Name; $i++
+    [pscustomobject]@{ Name = "E$i"; Mg = $mg; Platform = @($platforms | Where-Object { $mgOf[$_.subscriptionId] -eq $mg } | ForEach-Object subscriptionId)[0]
+        Subs = @($_.Group.subscriptionId | Sort-Object -Unique); Rgs = @($_.Group.rg) }
+})
+$events | Select-Object Name, Mg, Platform, @{ n = 'Labs'; e = { $_.Rgs.Count } } | Format-Table -AutoSize | Out-String | Write-Host
+$events | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $OutDir 'events.json')
+
+if (-not $FromOutDir) {
+    $rgs = @($labs.rg)
+    $jobs = @(
+        Start-ThreadJob -ThrottleLimit 16 -Name check-labs -ArgumentList $s, $OutDir, $rgs { param($s, $o, $g) & "$s\check-labs.ps1" -Only $g -Out "$o\check-labs.json" }
+        Start-ThreadJob -ThrottleLimit 16 -Name mcp-image -ArgumentList $s, $OutDir, $rgs { param($s, $o, $g) & "$s\fix-mcp-image.ps1" -ResourceGroup $g -OutDir "$o\mcp" }
+        Start-ThreadJob -ThrottleLimit 16 -Name seed -ArgumentList $s, $OutDir, $rgs { param($s, $o, $g) & "$s\fix-support-calls-seed.ps1" -ResourceGroup $g -OutDir "$o\seed" }
+        Start-ThreadJob -ThrottleLimit 16 -Name subreader -ArgumentList $s, $rgs { param($s, $g) & "$s\fix-subscription-reader.ps1" -ResourceGroup $g }
+        Start-ThreadJob -ThrottleLimit 16 -Name storage -ArgumentList $s, $rgs { param($s, $g) & "$s\fix-project-storage.ps1" -ResourceGroup $g }
+        foreach ($e in $events | Where-Object Platform) {
+            Start-ThreadJob -ThrottleLimit 16 -Name "lab6-$($e.Name)" -ArgumentList $s, $OutDir, $e { param($s, $o, $e)
+                & "$s\fix-lab6-ai-platform.ps1" -PlatformSubscriptionId $e.Platform -LabSubscriptionId $e.Subs -ReportPath "$o\lab6-$($e.Name).json" }
+        }
+    )
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        $running = @($jobs | Where-Object { $_.State -in 'NotStarted', 'Running' } | ForEach-Object Name)
+        if (-not $running.Count) { break }
+        Write-Host ("[doctor] {0:mm\:ss} running: {1}" -f $sw.Elapsed, ($running -join ', '))
+        Start-Sleep 30
+    }
+    foreach ($j in $jobs) { $null = Wait-Job $j; Receive-Job $j *>&1 | ForEach-Object { "$_" } | Set-Content (Join-Path $OutDir "$($j.Name).log"); Write-Host "[doctor] $($j.Name): $($j.State)"; Remove-Job $j }
+}
+
+# ---- Build the table ------------------------------------------------------------------------------------------------
+$noise = 'Failure-Anomalies|PolicyDeployment'
+$check = @{}; foreach ($r in @(Get-Content "$OutDir\check-labs.json" -Raw | ConvertFrom-Json)) { $check[$r.Rg] = $r }
+$mcp = @{}; foreach ($r in @(Get-Content "$OutDir\mcp\before.json" -Raw | ConvertFrom-Json)) { $mcp[$r.resourceGroup] = $r.State }
+$seed = @{}; foreach ($r in @(Get-Content "$OutDir\seed\results.json" -Raw | ConvertFrom-Json)) { $seed[$r.rg] = $r.Result }
+$lab6 = @{}
+foreach ($f in Get-ChildItem $OutDir -Filter 'lab6-*.json') {
+    foreach ($r in @(Get-Content $f.FullName -Raw | ConvertFrom-Json)) {
+        $lab6[$r.ResourceGroup] = (@($r.MissingConnections).Count -eq 0) -and ([int]$r.ProjectRoles -ge 3) -and (@($r.ViewerRolesMissing).Count -eq 0)
+    }
+}
+# These two only print text; any lab they name needs a fix.
+function Get-NamedLabs([string]$Log) { if (Test-Path $Log) { , @(Select-String -Path $Log -Pattern 'rg-labuser-\d+' -AllMatches | ForEach-Object { $_.Matches.Value } | Sort-Object -Unique) } else { $null } }
+$subReader = Get-NamedLabs "$OutDir\subreader.log"
+$storage = Get-NamedLabs "$OutDir\storage.log"
+
+$all = @($check.Values)
+$majority = @{}
+foreach ($k in 'resources', 'connections', 'indexes', 'knowledgeBases', 'agents', 'containers') {
+    $majority[$k] = @($all | ForEach-Object { if ($_.Sets.PSObject.Properties[$k]) { @($_.Sets.$k) | Sort-Object -Unique } } |
+        Group-Object | Where-Object { $_.Count -ge 0.9 * $all.Count } | ForEach-Object Name)
+}
+function Get-Area([string]$Text) {
+    if ($Text -match '\blab([1-6])(-dev|-prod)?/') { return "Lab$($Matches[1])" }
+    if ($Text -match 'lab5-') { return 'Lab5' }
+    if ($Text -match 'index|knowledge|baseline|search') { return 'Search' }
+    'Core'
+}
+function Mark($Value, $Good) { if ($null -eq $Value) { $unk } elseif ($Value -in $Good) { $ok } else { $bad } }
+
+$eventOf = @{}; foreach ($e in $events) { foreach ($g in $e.Rgs) { $eventOf[$g] = $e.Name } }
+$rows = foreach ($l in $labs | Sort-Object rg) {
+    $c = $check[$l.rg]
+    $row = [ordered]@{ Lab = $l.rg -replace 'rg-labuser-', ''; Event = $eventOf[$l.rg] }
+    foreach ($a in 'Core', 'Search', 'Lab1', 'Lab2', 'Lab3', 'Lab4', 'Lab5', 'Lab6') { $row[$a] = if ($c) { $ok } else { $unk } }
+    $issues = @()
+    if ($c) {
+        $issues = @(@($c.Issues) | Where-Object { $_ -and $_ -notmatch $noise })
+        foreach ($k in $majority.Keys) {
+            $have = if ($c.Sets.PSObject.Properties[$k]) { @($c.Sets.$k) } else { @() }
+            $issues += @($majority[$k] | Where-Object { $_ -notin $have -and $_ -notmatch $noise } | ForEach-Object { "missing $k $_" })
+        }
+        $issues = @($issues | Select-Object -Unique)
+        foreach ($i in $issues) { $row[(Get-Area $i)] = $bad }
+        if (@($c.Unverified).Count) { foreach ($a in 'Lab3', 'Lab4', 'Lab5') { if ($row[$a] -eq $ok) { $row[$a] = $unk } } }
+    }
+    if ($lab6.ContainsKey($l.rg) -and -not $lab6[$l.rg]) { $row.Lab6 = $bad; $issues += 'lab6 platform access' }
+    $row['MCP image'] = Mark $mcp[$l.rg] 'ok'
+    $row['Seed'] = Mark $seed[$l.rg] 'ok'
+    $row['Sub Reader'] = if ($null -eq $subReader) { $unk } elseif ($l.rg -in $subReader) { $bad } else { $ok }
+    $row['Storage RBAC'] = if ($null -eq $storage) { $unk } elseif ($l.rg -in $storage) { $bad } else { $ok }
+    $row['Ready'] = if (@($row.Values | Where-Object { $_ -eq $bad -or $_ -eq $unk }).Count) { $bad } else { $ok }
+    $row['Issues'] = ($issues | Select-Object -First 4) -join '; '
+    [pscustomobject]$row
+}
+$rows | Export-Csv "$OutDir\status.csv" -NoTypeInformation -Encoding utf8
+
+$cols = @($rows[0].PSObject.Properties.Name)
+$md = [Collections.Generic.List[string]]::new()
+$md.Add("# Foundry bootcamp lab status, $(Get-Date -Format 'yyyy-MM-dd HH:mm')"); $md.Add('')
+$md.Add("**$(@($rows | Where-Object Ready -eq $ok).Count) / $($rows.Count) labs ready.** $ok ok, $bad issue, $unk unverified."); $md.Add('')
+$md.Add('| Event | Management group | Labs | Ready |'); $md.Add('|---|---|---|---|')
+foreach ($e in $events) { $md.Add("| $($e.Name) | $($e.Mg) | $($e.Rgs.Count) | $(@($rows | Where-Object { $_.Event -eq $e.Name -and $_.Ready -eq $ok }).Count) |") }
+$md.Add(''); $md.Add('| ' + ($cols -join ' | ') + ' |'); $md.Add('|' + (($cols | ForEach-Object { '---' }) -join '|') + '|')
+foreach ($r in $rows) { $md.Add('| ' + (($cols | ForEach-Object { "$($r.$_)" -replace '\|', '/' }) -join ' | ') + ' |') }
+$md | Set-Content "$OutDir\status.md" -Encoding utf8
+
+foreach ($e in $events) { Write-Host ("[doctor] {0}: {1}/{2} ready" -f $e.Name, @($rows | Where-Object { $_.Event -eq $e.Name -and $_.Ready -eq $ok }).Count, $e.Rgs.Count) }
+$rows | Where-Object Ready -ne $ok | Format-Table Lab, Event, Core, Search, Lab3, Lab4, Lab5, Lab6, 'MCP image', Seed, Issues -AutoSize -Wrap | Out-String | Write-Host
+Write-Host "[doctor] Table: $OutDir\status.md (and status.csv)"
