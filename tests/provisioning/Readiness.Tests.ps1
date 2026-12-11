@@ -17,6 +17,14 @@ Describe 'Readiness validation primitives' {
             }
         }
 
+        It 'fetches one token per audience and reuses it' {
+            Mock az { $global:LASTEXITCODE = 0; "token-$($args[5])" }
+            Get-ReadinessToken $context 'https://search.azure.com/' | Should -Be 'token-https://search.azure.com/'
+            Get-ReadinessToken $context 'https://search.azure.com/' | Should -Be 'token-https://search.azure.com/'
+            Get-ReadinessToken $context 'https://ai.azure.com/' | Should -Be 'token-https://ai.azure.com/'
+            Should -Invoke az -Times 2 -Exactly
+        }
+
         It 'compares unordered collections without matching duplicate expected items to the same actual item' {
             Test-ReadySubset @(@{ name = 'a' }, @{ name = 'b' }) @(@{ name = 'b' }, @{ name = 'a' }) | Should -BeTrue
             Test-ReadySubset @('a', 'b') @('a', 'a') | Should -BeFalse
