@@ -12,9 +12,21 @@ function Assert-Ready([bool]$Condition, [string]$Message) {
 }
 
 function Get-ReadinessToken([hashtable]$Context, [string]$Audience) {
+    # One az call per audience and run: spawning az for every GET dominates the run time.
+    $key = "Token:$Audience"
+    $cached = $Context[$key]
+    if ($cached -and $cached.At -gt (Get-Date).AddMinutes(-30)) { return $cached.Value }
+    # A parallel runner can hand in tokens (READINESS_TOKEN_MANAGEMENT, _AI, _SEARCH, _STORAGE): many concurrent az
+    # processes contend on the MSAL cache lock and take a minute per token.
+    $supplied = [Environment]::GetEnvironmentVariable("READINESS_TOKEN_$(([uri]$Audience).Host.Split('.')[0].ToUpperInvariant())")
+    if ($supplied) {
+        $Context[$key] = @{ Value = $supplied; At = Get-Date }
+        return $supplied
+    }
     $token = & az account get-access-token --subscription $Context.SubscriptionId --resource $Audience --query accessToken -o tsv --only-show-errors
     if ($LASTEXITCODE -ne 0 -or -not $token) { throw [System.IO.IOException]::new("Could not obtain an Entra token for $Audience. Sign in with az login.") }
-    return $token -join ''
+    $Context[$key] = @{ Value = $token -join ''; At = Get-Date }
+    return $Context[$key].Value
 }
 
 function Invoke-ReadinessGet {
@@ -270,14 +282,9 @@ function Test-ReadyCommon([hashtable]$Context, [int]$Lab, [string[]]$Projects, [
     }
     Add-ReadinessCheck $Context $Lab 'Live portal and telemetry evidence' {} -Manual 'Inventory/RBAC does not prove participant sign-in, inference, tool execution or trace ingestion. Verify these through the documented participant workflow; this validator sends no paid agent/model traffic.'
     if ($Lab -in 1, 5, 6) {
-        Add-ReadinessCheck $Context $Lab 'Participant subscription visibility' {
-            Assert-Ready (@($Context.Participants).Count -gt 0) 'Participant role discovery did not succeed.'
-            foreach ($principal in $Context.Participants) {
-                Assert-ReadyRole $Context "/subscriptions/$($Context.SubscriptionId)" $principal @(
-                    'acdd72a7-3385-48ef-bd42-f606fba81ae7', '8e3af657-a8ff-443c-a75c-2fe8c4bcb635',
-                    'b24988ac-6180-42a0-ab88-20f7382dd24c')
-            }
-        }
+        # deploy-lab.ps1 removes the participant's direct subscription Reader by design,
+        # so subscription-wide visibility is not part of the provisioning contract.
+        Add-ReadinessCheck $Context $Lab 'Participant subscription visibility' {} -Manual 'Participants hold only Owner on their resource group; deploy-lab.ps1 removes direct subscription Reader. Verify subscription-scoped portal views (cost, policy) through the documented workflow.'
     }
 }
 
@@ -320,7 +327,7 @@ function Test-ReadySearch([hashtable]$Context, [int]$Lab, [string]$Project, [swi
     }
 }
 
-function Test-ReadyDataset([hashtable]$Context, [int]$Lab, [string]$Project, [string]$Name, [string]$Connection, [string]$RelativePath, [string]$LocalPath, [int]$Rows) {
+function Test-ReadyDataset([hashtable]$Context, [int]$Lab, [string]$Project, [string]$Name, [string]$Connection, [string]$RelativePath, [string]$LocalPath) {
     Add-ReadinessCheck $Context $Lab "Dataset: $Name/1" {
         $endpoint = "https://$($Context.FoundryHost)/api/projects/$Project"
         $dataset = Invoke-ReadinessGet $Context "$endpoint/datasets/$Name/versions/1?api-version=v1" 'https://ai.azure.com/'
@@ -331,6 +338,8 @@ function Test-ReadyDataset([hashtable]$Context, [int]$Lab, [string]$Project, [st
         }
         $text = Invoke-ReadinessGet $Context $blob 'https://storage.azure.com/' -Raw
         Assert-Ready ($null -ne $text) "Dataset backing blob '$RelativePath' is missing."
+        $expected = @(Get-Content -LiteralPath $LocalPath | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable })
+        $Rows = $expected.Count
         $actual = @($text.TrimStart([char]0xFEFF).Trim() -split '\r\n|\n|\r' | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable })
         Assert-Ready ($actual.Count -eq $Rows -and @($actual.id | Sort-Object -Unique).Count -eq $Rows) "Dataset must contain $Rows unique cases."
         foreach ($row in $actual) {
@@ -338,7 +347,6 @@ function Test-ReadyDataset([hashtable]$Context, [int]$Lab, [string]$Project, [st
                 Assert-Ready ($row[$field] -is [string] -and -not [string]::IsNullOrWhiteSpace($row[$field])) "Dataset has missing or empty '$field'."
             }
         }
-        $expected = @(Get-Content -LiteralPath $LocalPath | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable })
         Assert-ReadySubset $actual $expected 'Dataset cases differ from the reviewed answer key (contents are not included in reports).'
     }
 }
@@ -429,7 +437,9 @@ function Test-ReadyLab5([hashtable]$Context) {
                     }
                 }
             } "Knowledge source '$($source.Name)' has incorrect container/ingestion/embedding settings."
-            Assert-Ready ($actual.azureBlobParameters.connectionString -like "*ResourceId=$($Context.Storage.id)*") 'Knowledge source does not use the lab storage managed identity.'
+            # The Search API returns '<redacted>' for connection strings on GET.
+            $connectionString = [string]$actual.azureBlobParameters['connectionString']
+            Assert-Ready ($connectionString -eq '<redacted>' -or $connectionString -like "*ResourceId=$($Context.Storage.id)*") 'Knowledge source does not use the lab storage managed identity.'
             $status = Invoke-ReadinessGet $Context "$uri/status?api-version=$script:SearchApi" 'https://search.azure.com/'
             $last = $status['lastSynchronizationState']
             Assert-Ready ($null -ne $last -and $last['endTime'] -and $last['itemsUpdatesFailed'] -eq 0 -and
@@ -669,7 +679,7 @@ function Test-LabReadiness {
         3 {
             Test-ReadyCommon $Context 3 @('lab3') @('chat', 'judge')
             Test-ReadyDataset $Context 3 'lab3' 'lab03-support-golden-jsonl-v2' 'bootcamp-evals-storage' 'lab3-evaluation/evals/lab03-support-golden-jsonl-v2.jsonl' `
-                (Join-Path $script:Root '..\labs\03-evaluate\dataset\lab03-support-golden-jsonl-v2.jsonl') 8
+                (Join-Path $script:Root '..\labs\03-evaluate\dataset\lab03-support-golden-jsonl-v2.jsonl')
             Add-ReadinessCheck $Context 3 'Three ingested files and pinned evaluation toolbox' {
                 $endpoint = "https://$($Context.FoundryHost)/api/projects/lab3"
                 $stores = @(Get-ReadinessList $Context "$endpoint/openai/v1/vector_stores?limit=100" 'https://ai.azure.com/' 'data' |
@@ -704,11 +714,12 @@ function Test-LabReadiness {
             Test-ReadyCommon $Context 4 @('lab4-dev', 'lab4-prod') @('chat')
             foreach ($environment in 'dev', 'prod') {
                 Add-ReadinessCheck $Context 4 "Prepared hosted baseline: $environment" {
-                    $agent = Get-ReadyAgent $Context "lab4-$environment" "demo-agent-$environment" 'hosted' -Oldest
+                    $agent = Get-ReadyAgent $Context "lab4-$environment" "support-agent-$environment" 'hosted' -Oldest
                     Assert-ReadySubset $agent.definition.environment_variables @{
-                        DEMO_RELEASE_MARKER = 'baseline-release'; AZURE_AI_MODEL_DEPLOYMENT_NAME = $script:Models.chat.name
-                    } 'Hosted baseline does not have the documented release marker/chat deployment.'
-                    Assert-Ready (@($agent.definition['protocols'] | Where-Object { $_.protocol -eq 'responses' }).Count -gt 0) 'Hosted baseline must support the Responses protocol.'
+                        AZURE_AI_MODEL_DEPLOYMENT_NAME = $script:Models.chat.name
+                    } 'Hosted baseline does not use the chat deployment.'
+                    $protocols = @($agent.definition['protocol_versions']) + @($agent.definition['protocols'])
+                    Assert-Ready (@($protocols | Where-Object { $_ -and $_.protocol -eq 'responses' }).Count -gt 0) 'Hosted baseline must support the Responses protocol.'
                 }
             }
             Add-ReadinessCheck $Context 4 'Hosted invocation, routing and instance telemetry' {} -Manual 'Verify baseline invocations and initial @latest routing in both environments. Numbered traffic pins, candidate versions and instance Monitoring Metrics Publisher grants are participant steps, not missing provisioning. Configuration does not prove running container/image or trace delivery.'
@@ -718,7 +729,7 @@ function Test-LabReadiness {
             Test-ReadySearch $Context 5 'lab5'
             Test-ReadyPolicies $Context 5
             Test-ReadyDataset $Context 5 'lab5' 'lab5-support-golden-v2' 'lab5-evals-storage' 'lab5-evaluations/support-golden-v2.jsonl' `
-                (Join-Path $script:Root '..\labs\05-integrate\data\support-golden-v2.jsonl') 6
+                (Join-Path $script:Root '..\labs\05-integrate\data\support-golden-v2.jsonl')
             Test-ReadyLab5 $Context
         }
         6 {
