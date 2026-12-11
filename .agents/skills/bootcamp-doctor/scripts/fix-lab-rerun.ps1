@@ -5,7 +5,7 @@
 # Each lab runs in its own pwsh process, a few at a time (-ThrottleLimit), with:
 # - a process-scoped Az context, so parallel labs on different subscriptions don't overwrite each other;
 # - Get-AzAccessToken backed by the az CLI (the provisioning scripts need data-plane tokens that an access-token
-#   Connect-AzAccount can't mint), reconnecting Az every 30 minutes for long runs;
+#   Connect-AzAccount can't mint), reconnecting Az whenever the az CLI has a newer token (checked every minute);
 # - a private azd config with the extension versions pinned in labautomation/azd-bootstrap.ps1.
 # The HackboxCredential values deploy-lab.ps1 would publish to the MicroHack console are saved per lab, because a
 # partial lab never published them.
@@ -19,6 +19,11 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..')).Path
+# provision-evals.ps1 compares agent instructions byte-exactly with what the event created from LF sources; a CRLF
+# checkout (Windows core.autocrlf=true) fails "no compatible provisioning baseline" wherever lab3 already ran.
+if ((Get-Content -Raw (Join-Path $repo 'labautomation\provision-evals.ps1')).Contains("`r`n") -and -not $env:DOCTOR_ALLOW_CRLF) {
+    throw "labautomation has CRLF line endings. Run from an LF worktree: git -c core.autocrlf=false worktree add --detach <dir> HEAD (set DOCTOR_ALLOW_CRLF=1 only for labs already provisioned from CRLF)."
+}
 $ownerRoleId = '8e3af657-a8ff-443c-a75c-2fe8c4bcb635'
 
 $names = ($ResourceGroup | ForEach-Object { "'$($_.ToLowerInvariant())'" }) -join ','
@@ -67,25 +72,40 @@ param([string]$Repo, [string]$SubscriptionId, [string]$ResourceGroupName, [strin
 $ErrorActionPreference = 'Stop'
 $null = Disable-AzContextAutosave -Scope Process
 $global:DoctorSubscription = $SubscriptionId
-$global:DoctorConnectedAt = [DateTime]::MinValue
+$global:DoctorExpiresOn = 0
 function global:Update-DoctorAz {
-    if (([DateTime]::UtcNow - $global:DoctorConnectedAt).TotalMinutes -lt 30) { return }
+    # Az cmdlets keep the token handed to Connect-AzAccount and can't refresh it. az CLI returns a cached token until
+    # about 5 minutes before expiry, so a lab can start with only minutes left: reconnect whenever az has a newer one.
+    # Two ARM audiences are cached separately; take the one that lives longest.
+    $arm = @('https://management.azure.com/', 'https://management.core.windows.net/') | ForEach-Object {
+        az account get-access-token --resource $_ -o json 2>$null | ConvertFrom-Json
+    } | Where-Object { $_.accessToken } | Sort-Object { [long]$_.expires_on } | Select-Object -Last 1
+    if (-not $arm) { if ($global:DoctorExpiresOn) { return }; throw 'az CLI returned no token. Run az login.' }
+    if ([long]$arm.expires_on -le $global:DoctorExpiresOn) { return }
     $account = az account show -o json | ConvertFrom-Json
-    $arm = (az account get-access-token --resource https://management.azure.com/ -o json | ConvertFrom-Json).accessToken
     $graph = (az account get-access-token --resource-type ms-graph -o json | ConvertFrom-Json).accessToken
-    if (-not $arm) { throw 'az CLI returned no token. Run az login.' }
-    $null = Connect-AzAccount -AccessToken $arm -MicrosoftGraphAccessToken $graph -AccountId $account.user.name `
+    $null = Connect-AzAccount -AccessToken $arm.accessToken -MicrosoftGraphAccessToken $graph -AccountId $account.user.name `
         -Tenant $account.tenantId -Subscription $global:DoctorSubscription -Scope Process -WarningAction SilentlyContinue
-    $global:DoctorConnectedAt = [DateTime]::UtcNow
+    $global:DoctorExpiresOn = [long]$arm.expires_on
 }
 function global:Get-DoctorAccessToken {
     param([string]$ResourceUrl = 'https://management.azure.com/', [string]$ResourceTypeName, [switch]$AsSecureString, [string]$TenantId)
-    Update-DoctorAz
-    $t = az account get-access-token --resource $ResourceUrl -o json | ConvertFrom-Json
+    if ($global:DoctorExpiresOn - [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -lt 600) { Update-DoctorAz }
+    Set-StrictMode -Off
+    # Parallel labs share the az CLI's MSAL cache; its lock file can briefly refuse access.
+    $t = $null
+    for ($i = 1; -not $t.accessToken -and $i -le 6; $i++) {
+        $t = az account get-access-token --resource $ResourceUrl -o json 2>$null | ConvertFrom-Json
+        if (-not $t.accessToken) { Start-Sleep -Seconds (5 * $i) }
+    }
     if (-not $t.accessToken) { throw "az CLI returned no token for $ResourceUrl." }
     [pscustomobject]@{ Token = $t.accessToken; ExpiresOn = [DateTimeOffset]::FromUnixTimeSeconds([long]$t.expires_on); Type = 'Bearer' }
 }
 Update-DoctorAz
+# Az cmdlets don't pass through Get-AzAccessToken, so also refresh between statements.
+$doctorTimer = [System.Timers.Timer]::new(60000)
+$null = Register-ObjectEvent -InputObject $doctorTimer -EventName Elapsed -Action { try { Update-DoctorAz } catch { } }
+$doctorTimer.Start()
 Set-Alias -Name Get-AzAccessToken -Value Get-DoctorAccessToken -Scope Global
 $env:TMP = $env:TEMP = $env:TMPDIR = Join-Path ([IO.Path]::GetTempPath()) "doctor-lab-$ResourceGroupName"
 $null = New-Item -ItemType Directory -Path $env:TMP -Force

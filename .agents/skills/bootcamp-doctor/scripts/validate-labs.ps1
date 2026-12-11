@@ -1,0 +1,75 @@
+#Requires -Version 7.2
+<#
+.SYNOPSIS
+    Runs the repository readiness validator (labautomation/validation/Test-AllLabs.ps1) on many labs in parallel.
+.DESCRIPTION
+    Read-only. One pwsh child per lab, at most -Throttle at a time. Tokens are fetched once here and passed to the
+    children as READINESS_TOKEN_* environment variables (they last about an hour; split longer runs).
+    Writes one JSON per lab plus summary.json to -OutDir and prints progress every -ProgressSeconds.
+    Input: -Labs as objects with rg and subscriptionId (for example from an events.json), or -ResourceGroup
+    names, which are resolved through Resource Graph.
+#>
+[CmdletBinding()]
+param(
+    [object[]]$Labs,
+    [string[]]$ResourceGroup,
+    [string]$ValidationRoot = (Join-Path $PSScriptRoot '..\..\..\..\labautomation\validation'),
+    [string]$OutDir = (Join-Path $env:TEMP "bootcamp-doctor-validate-$(Get-Date -Format yyyyMMdd-HHmmss)"),
+    [int]$Throttle = 10,
+    [int]$ProgressSeconds = 60
+)
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'doctor-progress.ps1')
+
+if (-not $Labs) {
+    if (-not $ResourceGroup) { throw 'Pass -Labs or -ResourceGroup.' }
+    $names = ($ResourceGroup | ForEach-Object { "'$_'" }) -join ','
+    $query = "resourcecontainers | where type =~ 'microsoft.resources/subscriptions/resourcegroups' and name in~ ($names) | project rg=name, subscriptionId"
+    $Labs = @(az graph query -q $query --first 1000 -o json | ConvertFrom-Json).data
+}
+$Labs = @($Labs | Sort-Object rg)
+$testAll = (Resolve-Path (Join-Path $ValidationRoot 'Test-AllLabs.ps1')).Path
+New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+Write-Host "Validating $($Labs.Count) labs, throttle $Throttle, output $OutDir"
+
+# Fetch each audience's token once and hand it to every child (validators that honour READINESS_TOKEN_*);
+# a dozen concurrent az processes contend on the MSAL cache lock and take about a minute per token.
+foreach ($audience in 'management', 'ai', 'search', 'storage') {
+    $resource = @{ management = 'https://management.azure.com/'; ai = 'https://ai.azure.com/'; search = 'https://search.azure.com/'; storage = 'https://storage.azure.com/' }[$audience]
+    $token = az account get-access-token --resource $resource --query accessToken -o tsv --only-show-errors
+    if ($LASTEXITCODE -ne 0 -or -not $token) { throw "Could not get a token for $resource." }
+    [Environment]::SetEnvironmentVariable("READINESS_TOKEN_$($audience.ToUpperInvariant())", $token)
+}
+
+$job = $Labs | ForEach-Object -AsJob -ThrottleLimit $Throttle -Parallel {
+    $lab = $_
+    $file = Join-Path $using:OutDir "$($lab.rg).json"
+    $started = Get-Date
+    $raw = & pwsh -NoProfile -File $using:testAll -SubscriptionId $lab.subscriptionId -ResourceGroupName $lab.rg -Json 2>&1 | Out-String
+    $start = $raw.IndexOf('{')
+    try { $report = $raw.Substring($start) | ConvertFrom-Json -Depth 20 }
+    catch { $report = [pscustomobject]@{ Status = 'Crashed'; ResourceGroupName = $lab.rg; SubscriptionId = $lab.subscriptionId; Checks = @(); Raw = $raw } }
+    $report | ConvertTo-Json -Depth 20 | Set-Content $file
+    [pscustomobject]@{ rg = $lab.rg; Status = $report.Status; Result = $report.Status; Seconds = [int]((Get-Date) - $started).TotalSeconds }
+}
+$results = @(Watch-DoctorJob -Job $job -Total $Labs.Count -Label 'validate' -IntervalSeconds $ProgressSeconds -ProgressFile (Join-Path $OutDir 'progress.json'))
+
+$failures = foreach ($file in Get-ChildItem $OutDir -Filter 'rg-*.json') {
+    $report = Get-Content $file -Raw | ConvertFrom-Json -Depth 20
+    foreach ($check in @($report.Checks | Where-Object { $_.Status -in 'Fail', 'Error' })) {
+        [pscustomobject]@{ rg = $report.ResourceGroupName; Lab = $check.Lab; Check = $check.Check; Status = $check.Status; Detail = $check.Detail }
+    }
+}
+$summary = [ordered]@{
+    CheckedAtUtc = [DateTime]::UtcNow.ToString('o')
+    Total = $Labs.Count
+    ByStatus = @($results | Group-Object Status | ForEach-Object { [ordered]@{ Status = $_.Name; Count = $_.Count } })
+    NotPassed = @($results | Where-Object Status -notin 'Passed', 'Incomplete' | ForEach-Object rg)
+    ByCheck = @($failures | Group-Object Lab, Check, Status | Sort-Object Count -Descending | ForEach-Object {
+        [ordered]@{ Check = $_.Name; Count = $_.Count; Labs = @($_.Group.rg | Sort-Object -Unique); Sample = $_.Group[0].Detail }
+    })
+}
+$summary | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $OutDir 'summary.json')
+Write-Host "`nReady (Passed or Incomplete = only Manual left): $(@($results | Where-Object Status -in 'Passed','Incomplete').Count)/$($Labs.Count)"
+$summary.ByCheck | ForEach-Object { Write-Host ("{0,4}  {1}  e.g. {2}" -f $_.Count, $_.Check, (($_.Labs | Select-Object -First 4) -join ',')) }
+Write-Host "Summary: $(Join-Path $OutDir 'summary.json')"

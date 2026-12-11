@@ -740,6 +740,15 @@ $global:Lab4ProvisionInputs += $Outputs
         Should -Invoke Remove-MhhResourceGroup -Times 0
     }
 
+    It 'reuses a replacement Search service under a non-default name' {
+        Mock Get-AzResource { @{ ResourceType = 'Microsoft.Search/searchServices'; Name = 'srch-exampler1' } }
+        Mock Invoke-AzRestMethod { @{ Content = '{"sku":{"name":"serverless"}}' } }
+        & $script:Hook @script:Inputs | Out-Null
+        Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
+            $TemplateParameterObject.searchServiceName -eq 'srch-exampler1'
+        }
+    }
+
     It 'fails before deployment when an existing Search SKU cannot be read: <Response>' -ForEach @(
         @{ Response = '{}' }
         @{ Response = '{"sku":null}' }

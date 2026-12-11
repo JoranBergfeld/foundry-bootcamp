@@ -163,6 +163,12 @@ $parameters = @{
     enableLab4 = $enableLab4
     existingFunctionAppTags = $existingFunctionAppTags
 }
+# Reuse a replacement Search service created under another name (see labautomation/README.md, AI Search).
+if ($existingSearchServiceSkus.Count -eq 1) {
+    $parameters.searchServiceName = @($existingSearchServiceSkus.Keys)[0]
+} elseif ($existingSearchServiceSkus.Count -gt 1) {
+    throw "Resource group '$ResourceGroupName' holds more than one Search service; keep exactly one before provisioning."
+}
 
 # The MicroHack helper can delete the entire RG on recycle, including same-region retries.
 if ($env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING -ceq 'true' -and $resources.Count -eq 0) {

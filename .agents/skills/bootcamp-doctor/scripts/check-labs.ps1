@@ -43,7 +43,10 @@ $results = $labs | ForEach-Object -ThrottleLimit $Throttle -Parallel {
     $expect = @{ 'Microsoft.App/containerApps' = "mcp-time-$sfx"; 'Microsoft.App/managedEnvironments' = "mcp-env-$sfx"; 'Microsoft.Insights/components' = "appi-$sfx"
         'Microsoft.OperationalInsights/workspaces' = "log-$sfx"; 'Microsoft.Search/searchServices' = "srch-$sfx"; 'Microsoft.Storage/storageAccounts' = "st$sfx"
         'Microsoft.Web/sites' = "lab5-support-calls-$sfx"; 'Microsoft.Web/serverFarms' = "plan-lab5-support-calls-$sfx" }
-    foreach ($t in $expect.Keys) { if (-not ($res | Where-Object { $_.type -eq $t -and $_.name -eq $expect[$t] })) { $issues.Add("missing resource $t") } }
+    foreach ($t in $expect.Keys) { if (-not ($res | Where-Object { $_.type -eq $t -and $_.name -like "$($expect[$t])*" })) { $issues.Add("missing resource $t") } }
+    # A replacement Search service may carry a suffix (deploy-lab.ps1 reuses the one in the group).
+    $srchName = @($res | Where-Object { $_.type -eq 'Microsoft.Search/searchServices' } | ForEach-Object name)[0]
+    if (-not $srchName) { $srchName = "srch-$sfx" }
 
     $deps = Vals (Arm "$rg/providers/Microsoft.Resources/deployments?api-version=2021-04-01")
     $sets.rgDeployments = @($deps | ForEach-Object { $_.name -replace '\d{6,}', '<n>' })
@@ -93,7 +96,7 @@ $results = $labs | ForEach-Object -ThrottleLimit $Throttle -Parallel {
     }
 
     # Data plane: Search ----------------------------------------------------------------------------------
-    $se = "https://srch-$sfx.search.windows.net"
+    $se = "https://$srchName.search.windows.net"
     $ix = Get "$se/indexes?api-version=2026-10-01&`$select=name" $tok.search
     if ($ix.S -eq 200) { $sets.indexes = @($ix.J.value.name) } elseif ($ix.S -in 401, 403) { $unv.Add("search indexes $($ix.S)") } else { $issues.Add("search indexes HTTP $($ix.S)") }
     $kb = Get "$se/knowledgebases?api-version=2026-11-01-preview" $tok.search
@@ -110,7 +113,7 @@ $results = $labs | ForEach-Object -ThrottleLimit $Throttle -Parallel {
     $pe = "https://$($a.J.properties.customSubDomainName).services.ai.azure.com/api/projects"; $agents = @()
     $probe = Get "$pe/lab1/agents?api-version=v1&limit=1" $tok.ai @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' }
     $expected = if ($probe.S -in 401, 403) { $unv.Add("Foundry data plane $($probe.S): grant yourself Foundry User to check agents"); @{} } else {
-        @{ lab3 = , 'bootcamp-support-agent'; 'lab4-dev' = , 'demo-agent-dev'; 'lab4-prod' = , 'demo-agent-prod'; lab5 = 'lab5-support-agent', 'lab5-support-agent-copilot', 'lab5-support-agent-hosted' } }
+        @{ lab3 = , 'bootcamp-support-agent'; 'lab4-dev' = , 'support-agent-dev'; 'lab4-prod' = , 'support-agent-prod'; lab5 = 'lab5-support-agent', 'lab5-support-agent-copilot', 'lab5-support-agent-hosted' } }
     foreach ($p in $expected.Keys) {
         $r = Get "$pe/$p/agents?api-version=v1&limit=100" $tok.ai @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' }
         if ($r.S -ne 200) { $issues.Add("agents $p HTTP $($r.S)"); continue }

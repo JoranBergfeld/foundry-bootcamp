@@ -26,6 +26,9 @@ param enableLab4 bool = true
 @description('Existing Function tags, preserved by the hook when reconciling lab5.')
 param existingFunctionAppTags object = {}
 
+@description('Name of the lab Search service already in the resource group; empty uses the default. A deleted failed service can hold its name for hours, so a replacement may use another name.')
+param searchServiceName string = ''
+
 var suffix = uniqueString(resourceGroup().id)
 var accountName = 'foundry-bootcamp-${suffix}'
 // Per-participant model capacities, sized for labsPerSubscription participants sharing one subscription quota pool.
@@ -85,7 +88,7 @@ var lab5 = 5
 var lab6 = 6
 var mcpEnvironmentName = 'mcp-env-${uniqueString(resourceGroup().id)}'
 var mcpAppName = 'mcp-time-${uniqueString(resourceGroup().id)}'
-var searchName = 'srch-${uniqueString(resourceGroup().id)}'
+var searchName = empty(searchServiceName) ? 'srch-${uniqueString(resourceGroup().id)}' : searchServiceName
 var existingSearchSku = contains(existingSearchServiceSkus, searchName) ? existingSearchServiceSkus[searchName] : 'serverless'
 var searchSku = contains(['basic', 'serverless'], existingSearchSku)
   ? existingSearchSku
