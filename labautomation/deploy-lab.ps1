@@ -175,7 +175,7 @@ if ($existingSearchServiceSkus.Count -eq 1) {
 # matches, so a lab that failed in lab5 doesn't redo core, indexing and lab3. If core runs, every later step runs too.
 # BOOTCAMP_FORCE_STEPS ('all' or e.g. 'lab3,lab5') reruns steps regardless of their record.
 $stepFiles = @{
-    core = @('foundry-core.bicep', 'lab-config.json', 'mcp-time')
+    core = @('foundry-core.bicep', 'lab-config.json', 'mcp-time', 'lab5\pii-filter-names.json')
     baseline = @('provision-baseline.ps1', 'provision-articles.ps1', 'provisioning-http.ps1',
         'dataset\synthetic-it-support-tickets-v1.zip', 'dataset\it-support-articles.zip')
     lab3 = @('provision-evals.ps1', 'provisioning-http.ps1', 'dataset\support-evals-v2.zip')
@@ -259,7 +259,6 @@ function Save-LabStepRecord([string]$Step, [hashtable]$Values, [hashtable]$Extra
     provisionerObjectId = $provisionerId.ToString()
     enableLab4 = $enableLab4
     enableLab5 = $enableLab5
-    searchServiceName = $(if ($parameters.ContainsKey('searchServiceName')) { $parameters.searchServiceName } else { '' })
 }
 $stepFingerprints['core'] = Get-LabStepFingerprint 'core' $coreInputs
 
@@ -410,8 +409,10 @@ if ($coreRan) {
 }
 $dataStepInputs = @{ Region = $coreDeployment.LocationUsed }
 foreach ($key in $coreDeployment.Outputs.Keys) { $dataStepInputs["output.$key"] = $coreDeployment.Outputs[$key] }
-function Resume-LabStep([string]$Step) {
-    $record = Get-LabStepResume $Step $dataStepInputs
+function Resume-LabStep([string]$Step, [hashtable]$Extra = @{}) {
+    $inputs = $dataStepInputs.Clone()
+    foreach ($key in $Extra.Keys) { $inputs[$key] = $Extra[$key] }
+    $record = Get-LabStepResume $Step $inputs
     if (-not $record) { return $null }
     Write-Host "Resume: step '$Step' already completed at $($record['at']); skipped."
     $skippedSteps[$Step] = $true
@@ -483,7 +484,7 @@ if ($enableLab4) {
 
 $lab5Values = @{}
 if ($enableLab5) {
-    $lab5Values = Resume-LabStep 'lab5'
+    $lab5Values = Resume-LabStep 'lab5' @{ verifyLab5 = $env:BOOTCAMP_VERIFY_LAB5 -ceq 'true' }
     if ($null -eq $lab5Values) {
         $lab5Outputs = $coreDeployment.Outputs.Clone()
         $lab5Outputs.Region = $coreDeployment.LocationUsed

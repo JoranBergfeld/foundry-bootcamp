@@ -793,12 +793,14 @@ $global:Lab4ProvisionInputs += $Outputs
             Remove-Variable -Name StepRecords, LabResources -Scope Global -ErrorAction SilentlyContinue
         }
 
-        It 'records each verified step and reruns nothing once every step is recorded' {
+        It 'records each verified step and reruns nothing on the first retry once every step is recorded' {
             $first = @(& $script:Hook @script:Inputs)
             @($global:StepRecords.Keys | Sort-Object) | Should -Be @('bootcamp-step-baseline', 'bootcamp-step-core', 'bootcamp-step-lab3')
             ($global:StepRecords['bootcamp-step-core'] | ConvertFrom-Json).resourceIds | Should -Be $global:LabResources[0].ResourceId
 
-            $global:ProvisioningTestDataPlane = New-FakeAzureDataPlane
+            # Core created the Search service, so the retry's inventory now finds and reuses it.
+            $global:LabResources += @{ ResourceType = 'Microsoft.Search/searchServices'; Name = 'srch-example'
+                ResourceId = '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/participant/providers/Microsoft.Search/searchServices/srch-example' }
             Mock Invoke-WebRequest { throw "unexpected data-plane call $Method $Uri" }
             $second = @(& $script:Hook @script:Inputs)
             Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter { $TemplateFile }

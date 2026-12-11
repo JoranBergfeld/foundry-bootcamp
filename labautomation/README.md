@@ -832,7 +832,7 @@ project name, steps = tostring(tags['lab-steps'])`. Tagging is best effort and n
   resource group's deployment history.
 - **Fingerprint.** A SHA-256 hash of the step's own files (for example `lab5\**`, `provisioning-http.ps1` and
   its dataset) and its inputs (participants, provisioner and flags for core; core outputs and region for the
-  others). A code or input change reruns the step.
+  others, plus `BOOTCAMP_VERIFY_LAB5` for lab5). A code or input change reruns the step.
 - **Skip rule.** A step is skipped only when its record succeeded and its fingerprint matches. Core is also
   rerun if any resource that existed after core is gone, or if the region changed. Whenever core runs, every
   later step runs too. `credentials` and the AI platform connection always run.
