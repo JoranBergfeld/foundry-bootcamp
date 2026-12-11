@@ -187,6 +187,8 @@ foreach ($owner in $owners) { $ownerByLab[$owner.key] = @(@($ownerByLab[$owner.k
 foreach ($lab in $allLabs) { $lab | Add-Member -NotePropertyName participants -NotePropertyValue @($ownerByLab["$($lab.subscriptionId)/$($lab.resourceGroup)"] | Where-Object { $_ }) }
 $allViewers = @($allLabs | ForEach-Object { $_.participants } | Where-Object { $_ } | Sort-Object -Unique)
 $labs = @(if ($ResourceGroup) { $allLabs | Where-Object { $_.resourceGroup -in @($ResourceGroup | ForEach-Object { $_.ToLowerInvariant() }) } } else { $allLabs })
+# With several events and only -ResourceGroup naming this event's labs, $allLabs spans every event; grant only the labs in scope.
+if ($eventCount -gt 1 -and $eventSubscriptions.Count -eq 0) { $allViewers = @($labs | ForEach-Object { $_.participants } | Where-Object { $_ } | Sort-Object -Unique) }
 Write-Step "Event '$EventName'$(if ($eventSubscriptions) { " ($($eventSubscriptions.Count) lab subscriptions)" }). Foundry labs: $($allLabs.Count) ($($labs.Count) in scope); participants: $($allViewers.Count); labs without a participant: $(@($allLabs | Where-Object { $_.participants.Count -eq 0 }).Count)."
 if ($labs.Count -eq 0) { throw 'No Foundry bootcamp lab6 projects in scope.' }
 
