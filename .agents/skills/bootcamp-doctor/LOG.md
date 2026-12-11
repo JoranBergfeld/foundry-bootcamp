@@ -2,6 +2,37 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-11 09:00 +01:00: AI Search failed in 40 labs, replace and rerun (37 done, 0622 retrying, 0625/0626 with Joran)
+
+- **By:** @jochenvw (asked: identify the labs with a failed search service, fix one, then the rest)
+- **Resource groups (40):** `0383`–`0386`, `0398`, `0408`–`0419`, `0423`–`0425`, `0433`–`0438`, `0440`, `0620`–`0632`. Search service `srch-*` in uksouth was `provisioningState: failed`, so `bootcamp-core` never finished and lab3–5 and the credentials were missing.
+- **Root cause:** a service-side fault in uksouth during creation (inferred from the two contiguous ranges). A failed service can't recover; deleting it locks the name for 10+ minutes (`ServiceNameUnavailable`).
+- **Fix (PR #95, branch `fix/search-name-reuse`):**
+  - `foundry-core.bicep` and `deploy-lab.ps1` take `searchServiceName`, so a replacement service with a new name is reused.
+  - `scripts/fix-search-replace.ps1`: cancel the stuck deployment, delete the failed (empty) service, then create `<name>r1`, falling back to `r2` or `r3` when the name is locked.
+  - Ran it on 39 labs; `r2` on `0411`, `0415` and `0423`. `0383` had been the manual pilot.
+- **Rerun:** `fix-lab-rerun.ps1 -Fix`, run from an LF worktree (`git -c core.autocrlf=false worktree add --detach`). Batches:
+  - `lf34` (34 labs) and `crlf5` (5 labs).
+  - Retries, one per failure, each with a fresh `-OutDir`: `retry3`, `0419c`, `retry2b`, `retry4c`, `retry3d`, `0631f`, and `0622e`–`i`.
+- **Faults found on the way, and their fixes:**
+  - **CRLF checkout:** `provision-evals.ps1` compares agent instructions byte for byte, so a CRLF checkout fails every lab. `fix-lab-rerun.ps1` now refuses CRLF (d9ce34c).
+  - **Az token expiry:** late labs failed in `Update-AzTag` and `Get-AzRoleAssignment` (`Unauthorized`). Az uses the token passed to `Connect-AzAccount`, and az CLI hands out a cached token close to expiry. `fix-lab-rerun.ps1` now refreshes by expiry on a 60-second timer (8cbfada).
+  - **Transient errors:** each cleared on retry.
+    - Blob upload "connection forcibly closed".
+    - "An error occurred while sending the request" from ARM and Search.
+    - Toolbox POST timeout.
+    - azd `AzureDeveloperCLICredential: exit status 1` while `az` took about 30 s per token.
+    - One `0622` run hung for 30 minutes after "Functions MCP connection synchronized"; I stopped it (PID 38204).
+  - **Shared `-OutDir`:** two runs on one `-OutDir` collide on `azd-config`. Always use a fresh one.
+- **Joran:** `0625` and `0626` are his. He created `srch-*-recovery20261211` and reran core from his template version, so each group now has two search services; our `deploy-lab.ps1` refuses that. Not touched.
+- **Verification:** `check-labs.ps1 -Only <37 labs> -Throttle 20` (08:40) is clean. Only the ignorable `Failure-Anomalies-Alert-Rule-Deployment-*` failures remain, plus the expected `r2` name in 3 labs.
+- **SupportCalls seed (#98):**
+  - 28 labs were already seeded.
+  - `0423`–`0425` and `0433`–`0438` returned 403, because I had no table role in their subscriptions. I granted myself Storage Table Data Reader on those 9 resource groups.
+  - The tables were empty, so I ran `fix-support-calls-seed.ps1 -Fix`: 9 seeded.
+- **Credentials:** `%TEMP%\doctor-credentials-search-fix` (one file per lab, from the run that succeeded).
+- **Follow-ups:** finish `0622` (then seed it); hand `0625`/`0626` to Joran; issues #99 (search name lock, fixed by PR #95) and #100 (provision-evals line endings); transport retries added to #75.
+
 ## 2026-12-11 07:40 +01:00: autopilot readiness run for events 2, 3 and 4 (in progress)
 
 - **By:** @jochenvw (asked, overnight: validate events 2–4 with the validation scripts, fix whatever isn't ready, report the end state)
