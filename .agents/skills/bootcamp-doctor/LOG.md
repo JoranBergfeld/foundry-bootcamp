@@ -2,6 +2,15 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-11 15:14 +01:00: health check rg-labuser-0491 (event 1), focus on AI Gateway
+
+- **Who:** jochenvw (via Copilot CLI).
+- **Resource groups:** rg-labuser-0491 (sub f94bf5f5, traininglab-30, event 1 platform 053bed6d). Comparison: rg-labuser-0383.
+- **What:** `check-labs.ps1 -Only rg-labuser-0491`, `fix-lab6-ai-platform.ps1 -ResourceGroup rg-labuser-0491 -PlatformSubscriptionId 053bed6d-… -LabSubscriptionId f94bf5f5-…` (report-only), lab6 connections via ARM, `validate-labs.ps1 -ResourceGroup rg-labuser-0491`.
+- **Outcome:** healthy, no fix needed. check-labs 0 issues. Lab6: connections `ai-platform-models` / `ai-platform-learn` point at event 1's gateway `aigw-platform-ac8b2c29` (uksouth); project gateway roles and participant viewer roles complete; central models gpt-5.4 (300) and gpt-5-mini (1000) Succeeded. Readiness: ready (only Manual checks left), baseline index 100000 docs.
+- **Access change:** granted myself Search Index Data Reader and Storage Blob Data Reader on sub f94bf5f5 to verify the data plane; added to `%TEMP%\doctor-autopilot\organizer-storage-grants.json` for cleanup.
+- **Found:** a regression in #117's validator (`\.Name` vs manifest key `name`) made 4 lab5 checks error on every lab; fixed in #117 with a regression test. Not on main, so no live impact.
+
 ## 2026-12-11 13:20 +01:00: doctor design reflection; LOG.md moved to main
 
 - **What:** no Azure changes. `LOG.md` moved to `main` (`AGENTS.md`: docs and context go to `main`), taken from #95, which contains every entry of #105 too.

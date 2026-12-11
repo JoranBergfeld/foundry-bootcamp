@@ -170,6 +170,98 @@ if ($existingSearchServiceSkus.Count -eq 1) {
     throw "Resource group '$ResourceGroupName' holds more than one Search service; keep exactly one before provisioning."
 }
 
+# Resume (#106): each finished step is recorded as a resource-free deployment 'bootcamp-step-<step>' holding a
+# fingerprint of the step's own files and inputs, plus the values it publishes. A rerun skips a step whose record
+# matches, so a lab that failed in lab5 doesn't redo core, indexing and lab3. If core runs, every later step runs too.
+# BOOTCAMP_FORCE_STEPS ('all' or e.g. 'lab3,lab5') reruns steps regardless of their record.
+$stepFiles = @{
+    core = @('foundry-core.bicep', 'lab-config.json', 'mcp-time', 'lab5\pii-filter-names.json')
+    baseline = @('provision-baseline.ps1', 'provision-articles.ps1', 'provisioning-http.ps1',
+        'dataset\synthetic-it-support-tickets-v1.zip', 'dataset\it-support-articles.zip')
+    lab3 = @('provision-evals.ps1', 'provisioning-http.ps1', 'dataset\support-evals-v2.zip')
+    lab4 = @('lab4', 'provisioning-http.ps1', 'azd-bootstrap.ps1')
+    lab5 = @('lab5', 'provisioning-http.ps1', 'azd-bootstrap.ps1', 'dataset\lab5-assets-v1.zip')
+}
+$forcedSteps = @("$env:BOOTCAMP_FORCE_STEPS" -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ })
+$resumable = [bool]$group -and $resources.Count -gt 0
+$coreRan = $false
+$stepFingerprints = @{}
+$skippedSteps = @{}
+function Get-ResourceIdOf($Resource) {
+    if ($Resource -is [Collections.IDictionary]) { return $Resource['ResourceId'] }
+    if ($Resource -and $Resource.PSObject.Properties['ResourceId']) { return $Resource.ResourceId }
+}
+function ConvertTo-PlainHashtable($Value) {
+    $copy = @{}
+    foreach ($key in $Value.Keys) { $copy[$key] = $Value[$key] }
+    $copy
+}
+function Get-LabStepFingerprint([string]$Step, [hashtable]$Inputs) {
+    $root = $PSScriptRoot.TrimEnd('\', '/')
+    $lines = [Collections.Generic.List[string]]::new()
+    $lines.Add('bootcamp-step-v1')
+    foreach ($path in $stepFiles[$Step]) {
+        foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $root $path) -Recurse -File -Force | Sort-Object FullName)) {
+            $lines.Add("$($file.FullName.Substring($root.Length).Replace('\', '/'))|$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash)")
+        }
+    }
+    foreach ($key in ($Inputs.Keys | Sort-Object -CaseSensitive)) { $lines.Add("$key=$(@($Inputs[$key]) -join ',')") }
+    $hash = [Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($lines -join "`n"))
+    [Convert]::ToHexString($hash)
+}
+# Returns the record of a completed step when it may be skipped; $null when the step must run.
+function Get-LabStepResume([string]$Step, [hashtable]$Inputs) {
+    $stepFingerprints[$Step] = Get-LabStepFingerprint $Step $Inputs
+    if (-not $resumable -or $coreRan -or 'all' -in $forcedSteps -or $Step -in $forcedSteps) { return $null }
+    try {
+        $deployment = @(Get-AzResourceGroupDeployment -ResourceGroupName $ResourceGroupName -Name "bootcamp-step-$Step" -ErrorAction Stop |
+            Where-Object { $_ -and $_.DeploymentName -eq "bootcamp-step-$Step" -and $_.ProvisioningState -eq 'Succeeded' }) |
+            Select-Object -First 1
+        if (-not $deployment -or -not $deployment.Outputs -or -not $deployment.Outputs.ContainsKey('record')) { return $null }
+        $record = [string]$deployment.Outputs['record'].Value | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+    } catch {
+        return $null
+    }
+    if ($record -isnot [Collections.IDictionary] -or $record['step'] -cne $Step -or
+        $record['fingerprint'] -cne $stepFingerprints[$Step] -or $record['values'] -isnot [Collections.IDictionary]) {
+        return $null
+    }
+    $record
+}
+$recordTemplate = @{
+    '$schema' = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#'
+    contentVersion = '1.0.0.0'
+    parameters = @{ record = @{ type = 'string' } }
+    resources = @()
+    outputs = @{ record = @{ type = 'string'; value = "[parameters('record')]" } }
+}
+# Best effort, like the step tags: a lab whose record can't be written still completes; a rerun just redoes the step.
+function Save-LabStepRecord([string]$Step, [hashtable]$Values, [hashtable]$Extra = @{}) {
+    if ($skippedSteps.ContainsKey($Step)) { return }
+    $record = @{ step = $Step; fingerprint = $stepFingerprints[$Step]; at = [DateTime]::UtcNow.ToString('o'); values = $Values }
+    foreach ($key in $Extra.Keys) { $record[$key] = $Extra[$key] }
+    try {
+        $body = @{ properties = @{
+            mode = 'Incremental'
+            template = $recordTemplate
+            parameters = @{ record = @{ value = ($record | ConvertTo-Json -Depth 10 -Compress) } }
+        } } | ConvertTo-Json -Depth 20 -Compress
+        # Fire and forget: ARM runs the empty template on its own, so the hook neither polls nor holds a connection.
+        $response = Invoke-AzRestMethod -Method PUT -Payload $body `
+            -Path "/subscriptions/$SubscriptionId/resourcegroups/$ResourceGroupName/providers/Microsoft.Resources/deployments/bootcamp-step-$Step`?api-version=2024-03-01"
+        if ($response.StatusCode -ge 300) { throw "HTTP $($response.StatusCode): $($response.Content)" }
+    } catch {
+        Write-Warning "Could not record lab step '$Step' for resume: $($_.Exception.Message)"
+    }
+}
+$coreInputs = @{
+    participantObjectIds = @($AllowedEntraUserIds | Sort-Object -Unique)
+    provisionerObjectId = $provisionerId.ToString()
+    enableLab4 = $enableLab4
+    enableLab5 = $enableLab5
+}
+$stepFingerprints['core'] = Get-LabStepFingerprint 'core' $coreInputs
+
 # The MicroHack helper can delete the entire RG on recycle, including same-region retries.
 if ($env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING -ceq 'true' -and $resources.Count -eq 0) {
     if ($group) {
@@ -209,6 +301,7 @@ if ($env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING -ceq 'true' -and $resources.Cou
     if (-not $coreDeployment.Success) {
         throw 'Foundry core deployment did not succeed.'
     }
+    $coreRan = $true
 } else {
     if ($group) {
         if ($group.Location -notin $regions) {
@@ -231,20 +324,38 @@ if ($env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING -ceq 'true' -and $resources.Cou
         }
     }
     $parameters.location = $group.Location
-    $deployment = New-AzResourceGroupDeployment `
-        -Name 'bootcamp-core' `
-        -ResourceGroupName $ResourceGroupName `
-        -TemplateFile $template `
-        -TemplateParameterObject $parameters `
-        -Mode Incremental
-    if ($deployment.ProvisioningState -ne 'Succeeded') {
-        throw 'Foundry core deployment did not succeed.'
+    $coreRecord = Get-LabStepResume 'core' $coreInputs
+    if ($coreRecord) {
+        # Skip only when every resource core left behind still exists and the region is unchanged.
+        $present = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($resource in $resources) { if ($id = Get-ResourceIdOf $resource) { $null = $present.Add($id) } }
+        $recordedIds = @($coreRecord['resourceIds'] | Where-Object { $_ })
+        if ($recordedIds.Count -eq 0 -or @($recordedIds | Where-Object { -not $present.Contains($_) }).Count -gt 0 -or
+            $coreRecord['location'] -cne $group.Location -or $coreRecord['values'] -isnot [Collections.IDictionary]) {
+            $coreRecord = $null
+        }
     }
-    $outputs = @{}
-    foreach ($key in $deployment.Outputs.Keys) {
-        $outputs[$key] = $deployment.Outputs[$key].Value
+    if ($coreRecord) {
+        Write-Host "Resume: step 'core' already completed at $($coreRecord['at']); its deployment was skipped."
+        $skippedSteps['core'] = $true
+        $coreDeployment = @{ LocationUsed = $group.Location; Outputs = ConvertTo-PlainHashtable $coreRecord['values'] }
+    } else {
+        $deployment = New-AzResourceGroupDeployment `
+            -Name 'bootcamp-core' `
+            -ResourceGroupName $ResourceGroupName `
+            -TemplateFile $template `
+            -TemplateParameterObject $parameters `
+            -Mode Incremental
+        if ($deployment.ProvisioningState -ne 'Succeeded') {
+            throw 'Foundry core deployment did not succeed.'
+        }
+        $outputs = @{}
+        foreach ($key in $deployment.Outputs.Keys) {
+            $outputs[$key] = $deployment.Outputs[$key].Value
+        }
+        $coreDeployment = @{ LocationUsed = $group.Location; Outputs = $outputs }
+        $coreRan = $true
     }
-    $coreDeployment = @{ LocationUsed = $group.Location; Outputs = $outputs }
 }
 
 # Record each finished step on the lab resource group as soon as it finishes, so a lab that stops partway shows
@@ -285,28 +396,62 @@ foreach ($key in $requiredOutputs) {
 if ([string]::IsNullOrWhiteSpace($coreDeployment.LocationUsed)) {
     throw 'Foundry core deployment is missing required output Region. No credentials were published.'
 }
+if ($coreRan) {
+    # Core is skippable on a rerun only while every resource it left behind still exists.
+    $coreResourceIds = @(try {
+        Get-AzResource -ResourceGroupName $ResourceGroupName | ForEach-Object { Get-ResourceIdOf $_ } | Where-Object { $_ }
+    } catch {
+        Write-Warning "Could not list core resources for resume: $($_.Exception.Message)"
+    })
+    if ($coreResourceIds.Count -gt 0) {
+        Save-LabStepRecord 'core' $coreDeployment.Outputs @{ location = $coreDeployment.LocationUsed; resourceIds = $coreResourceIds }
+    }
+}
+$dataStepInputs = @{ Region = $coreDeployment.LocationUsed }
+foreach ($key in $coreDeployment.Outputs.Keys) { $dataStepInputs["output.$key"] = $coreDeployment.Outputs[$key] }
+function Resume-LabStep([string]$Step, [hashtable]$Extra = @{}) {
+    $inputs = $dataStepInputs.Clone()
+    foreach ($key in $Extra.Keys) { $inputs[$key] = $Extra[$key] }
+    $record = Get-LabStepResume $Step $inputs
+    if (-not $record) { return $null }
+    Write-Host "Resume: step '$Step' already completed at $($record['at']); skipped."
+    $skippedSteps[$Step] = $true
+    ConvertTo-PlainHashtable $record['values']
+}
 
-$baselineIndexName = & (Join-Path $PSScriptRoot 'provision-baseline.ps1') `
-    -StorageAccountName $coreDeployment.Outputs.StorageAccountName `
-    -ContainerName $coreDeployment.Outputs.StorageBaselineContainerName `
-    -SubscriptionId $SubscriptionId `
-    -ResourceGroupName $ResourceGroupName `
-    -SearchEndpoint $coreDeployment.Outputs.SearchEndpoint
+$baselineValues = Resume-LabStep 'baseline'
+if ($null -eq $baselineValues) {
+    $baselineIndexName = & (Join-Path $PSScriptRoot 'provision-baseline.ps1') `
+        -StorageAccountName $coreDeployment.Outputs.StorageAccountName `
+        -ContainerName $coreDeployment.Outputs.StorageBaselineContainerName `
+        -SubscriptionId $SubscriptionId `
+        -ResourceGroupName $ResourceGroupName `
+        -SearchEndpoint $coreDeployment.Outputs.SearchEndpoint
+    if ([string]::IsNullOrWhiteSpace($baselineIndexName)) {
+        throw 'Baseline indexing did not return an index name. No credentials were published.'
+    }
+
+    & (Join-Path $PSScriptRoot 'provision-articles.ps1') `
+        -StorageAccountName $coreDeployment.Outputs.StorageAccountName `
+        -ContainerName $coreDeployment.Outputs.StorageArticlesContainerName
+    $baselineValues = @{ BaselineIndexName = $baselineIndexName }
+}
+$baselineIndexName = $baselineValues['BaselineIndexName']
 if ([string]::IsNullOrWhiteSpace($baselineIndexName)) {
     throw 'Baseline indexing did not return an index name. No credentials were published.'
 }
-
-& (Join-Path $PSScriptRoot 'provision-articles.ps1') `
-    -StorageAccountName $coreDeployment.Outputs.StorageAccountName `
-    -ContainerName $coreDeployment.Outputs.StorageArticlesContainerName
+Save-LabStepRecord 'baseline' $baselineValues
 Add-LabStep 'baseline'
 
-$evals = & (Join-Path $PSScriptRoot 'provision-evals.ps1') `
-    -ProjectEndpoint $coreDeployment.Outputs.Lab3ProjectEndpoint `
-    -ProjectResourceId $coreDeployment.Outputs.Lab3ProjectResourceId `
-    -ChatDeploymentName $coreDeployment.Outputs.ChatDeploymentName `
-    -StorageAccountName $coreDeployment.Outputs.StorageAccountName `
-    -ContainerName $coreDeployment.Outputs.StorageEvalsContainerName
+$evals = Resume-LabStep 'lab3'
+if ($null -eq $evals) {
+    $evals = & (Join-Path $PSScriptRoot 'provision-evals.ps1') `
+        -ProjectEndpoint $coreDeployment.Outputs.Lab3ProjectEndpoint `
+        -ProjectResourceId $coreDeployment.Outputs.Lab3ProjectResourceId `
+        -ChatDeploymentName $coreDeployment.Outputs.ChatDeploymentName `
+        -StorageAccountName $coreDeployment.Outputs.StorageAccountName `
+        -ContainerName $coreDeployment.Outputs.StorageEvalsContainerName
+}
 if ($evals -isnot [hashtable]) { throw 'Evaluation provisioning did not return its prepared assets. No credentials were published.' }
 foreach ($key in @('EvalsDatasetName', 'EvalsDatasetVersion', 'EvalsVectorStoreId', 'EvalsToolboxName',
     'EvalsToolboxVersion', 'EvalsAgentName', 'EvalsAgentVersion')) {
@@ -314,14 +459,18 @@ foreach ($key in @('EvalsDatasetName', 'EvalsDatasetVersion', 'EvalsVectorStoreI
         throw "Evaluation provisioning is missing '$key'. No credentials were published."
     }
 }
+Save-LabStepRecord 'lab3' $evals
 Add-LabStep 'lab3'
 
 $lab4Values = @{}
 if ($enableLab4) {
-    $lab4Outputs = $coreDeployment.Outputs.Clone()
-    $lab4Outputs.Region = $coreDeployment.LocationUsed
-    $lab4Values = & (Join-Path $PSScriptRoot 'lab4\provision-lab4.ps1') `
-        -Outputs $lab4Outputs -SubscriptionId $SubscriptionId -ResourceGroupName $ResourceGroupName
+    $lab4Values = Resume-LabStep 'lab4'
+    if ($null -eq $lab4Values) {
+        $lab4Outputs = $coreDeployment.Outputs.Clone()
+        $lab4Outputs.Region = $coreDeployment.LocationUsed
+        $lab4Values = & (Join-Path $PSScriptRoot 'lab4\provision-lab4.ps1') `
+            -Outputs $lab4Outputs -SubscriptionId $SubscriptionId -ResourceGroupName $ResourceGroupName
+    }
     if ($lab4Values -isnot [hashtable]) { throw 'Lab4 provisioning returned no verified outputs. No credentials were published.' }
     foreach ($key in @('Lab4DevProjectEndpoint', 'Lab4DevProjectResourceId', 'Lab4DevAgentName', 'Lab4DevBaselineVersion',
         'Lab4ProdProjectEndpoint', 'Lab4ProdProjectResourceId', 'Lab4ProdAgentName', 'Lab4ProdBaselineVersion')) {
@@ -329,15 +478,19 @@ if ($enableLab4) {
             throw "Lab4 provisioning is missing '$key'. No credentials were published."
         }
     }
+    Save-LabStepRecord 'lab4' $lab4Values
     Add-LabStep 'lab4'
 }
 
 $lab5Values = @{}
 if ($enableLab5) {
-    $lab5Outputs = $coreDeployment.Outputs.Clone()
-    $lab5Outputs.Region = $coreDeployment.LocationUsed
-    $lab5Values = & (Join-Path $PSScriptRoot 'lab5\provision-lab5.ps1') `
-        -Outputs $lab5Outputs -SubscriptionId $SubscriptionId -ResourceGroupName $ResourceGroupName
+    $lab5Values = Resume-LabStep 'lab5' @{ verifyLab5 = $env:BOOTCAMP_VERIFY_LAB5 -ceq 'true' }
+    if ($null -eq $lab5Values) {
+        $lab5Outputs = $coreDeployment.Outputs.Clone()
+        $lab5Outputs.Region = $coreDeployment.LocationUsed
+        $lab5Values = & (Join-Path $PSScriptRoot 'lab5\provision-lab5.ps1') `
+            -Outputs $lab5Outputs -SubscriptionId $SubscriptionId -ResourceGroupName $ResourceGroupName
+    }
     if ($lab5Values -isnot [hashtable]) { throw 'Lab5 provisioning returned no verified outputs. No credentials were published.' }
     foreach ($key in @('Lab5SupportAgentName', 'Lab5SupportAgentVersion', 'Lab5CopilotAgentName',
         'Lab5CopilotAgentVersion', 'Lab5CopilotChatDeploymentName',
@@ -352,6 +505,7 @@ if ($enableLab5) {
             throw "Lab5 provisioning is missing '$key'. No credentials were published."
         }
     }
+    Save-LabStepRecord 'lab5' $lab5Values
     Add-LabStep 'lab5'
 }
 
