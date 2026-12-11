@@ -14,7 +14,8 @@ Record of every bootcamp-doctor action on a live event, newest first. Format: se
   - `fix-support-calls-seed.ps1 -Fix -Throttle 10` (approved: all): **91 seeded**. Report: `%TEMP%\bootcamp-doctor-support-calls-seed-20261211-103733`.
   - 2 labs failed with "no mcp_extension system key" because they are partial: `0420` and `0660`.
 - **0420:** partial. No `bootcamp-core` in its recent deployments; missing the lab3 `bootcamp-evals-toolbox` and lab5 `lab5-support-calls` connections, the knowledge base and cost control.
-  - `fix-lab-rerun.ps1 -ResourceGroup rg-labuser-0420 -Fix -OutDir %TEMP%\doctor-rerun-0420a`, from the LF worktree. Core Succeeded at 10:43; lab4 and lab5 were running at 10:55.
+  - `fix-lab-rerun.ps1 -ResourceGroup rg-labuser-0420 -Fix -OutDir %TEMP%\doctor-rerun-0420a`, from the LF worktree: **Succeeded** in 17 minutes; credentials in `%TEMP%\doctor-rerun-0420a\rg-labuser-0420-credentials.json`.
+  - Then: `fix-support-calls-seed.ps1 -Fix` (already seeded), `fix-mcp-image.ps1 -Fix` (was at-risk, now fixed), `check-labs.ps1 -Only rg-labuser-0420` clean. **Fixed.**
 - **0660:** the only lab in **swedencentral** (all other 375 labs are in uksouth), and the only lab on platform traininglab-53. `bootcamp-core` Failed on 10 December.
   - The Container Apps environment `mcp-env-*` showed `Succeeded` in the generic resource list, but the ACA provider reported `Failed`. The first rerun was rejected at preflight (`InvalidTemplateDeployment` on `Microsoft.App/managedEnvironments`).
   - Deleted the failed environment, which had no apps (approved earlier for `0658`–`0660`), and reran. The new environment failed with `ManagedEnvironmentCapacityHeavyUsageError`: Sweden Central has no Container Apps capacity.
