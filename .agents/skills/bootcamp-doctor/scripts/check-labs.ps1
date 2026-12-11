@@ -5,7 +5,12 @@
 param([int]$Throttle = 80, [string]$Out = (Join-Path ([IO.Path]::GetTempPath()) "bootcamp-doctor-labs-$([DateTime]::UtcNow.ToString('yyyyMMddHHmmss')).json"), [string[]]$Only)
 $ErrorActionPreference = 'Stop'
 
-$q = "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | project subscriptionId, resourceGroup, account = name"
+# What a healthy lab has comes from the provisioning-owned manifest shared with labautomation/validation/Readiness.psm1.
+$labAutomation = Join-Path $PSScriptRoot '..\..\..\..\labautomation'
+$exp = Get-Content (Join-Path $labAutomation 'validation\lab-expectations.json') -Raw | ConvertFrom-Json -AsHashtable
+$exp.models = (Get-Content (Join-Path $labAutomation $exp.modelConfig) -Raw | ConvertFrom-Json -AsHashtable).modelDeployments
+
+$q = "resources | where type =~ '$($exp.resources.foundry.type)' and name startswith '$($exp.resources.foundry.prefix)' and resourceGroup startswith 'rg-labuser-' | project subscriptionId, resourceGroup, account = name"
 Import-Module (Join-Path $PSScriptRoot 'DoctorCommon.psm1') -Force
 $doctor = Get-DoctorShare
 $labs = @(Invoke-DoctorResourceGraph $q)
@@ -19,30 +24,32 @@ for ($pass = 1; $pass -le 2 -and $todo; $pass++) {
 # retries a 401 once with a fresh token. Pass 2 is a safety net that rechecks labs that still saw a 401.
 foreach ($audience in 'arm', 'search', 'foundry') { $null = Get-DoctorToken $audience -Force:($pass -gt 1) }
 $swept = $todo | ForEach-Object -ThrottleLimit $Throttle -Parallel {
-    $lab = $_; $d = $using:doctor; Import-Module $d.ModulePath; Use-DoctorShare $d
+    $lab = $_; $ds = $using:doctor; Import-Module $ds.ModulePath; Use-DoctorShare $ds
     function Get([string]$Uri, [string]$Resource, [hashtable]$Extra = @{}) {
         $r = Invoke-DoctorRest -Uri $Uri -Resource $Resource -Headers $Extra -MaxAttempts 5 -TimeoutSec 60
         return [pscustomobject]@{ S = $r.Status; J = $r.Json }
     }
     function Arm([string]$Path) { Get "https://management.azure.com$Path" 'arm' }
     function Vals($r) { if ($r.S -eq 200 -and $r.J -and $r.J.PSObject.Properties['value']) { @($r.J.value) } else { @() } }
+    $exp = $using:exp
     $issues = [Collections.Generic.List[string]]::new(); $unv = [Collections.Generic.List[string]]::new()
     $sets = [ordered]@{}
     $rg = "/subscriptions/$($lab.subscriptionId)/resourceGroups/$($lab.resourceGroup)"
     $acc = "$rg/providers/Microsoft.CognitiveServices/accounts/$($lab.account)"
-    $sfx = $lab.account.Substring('foundry-bootcamp-'.Length)
+    $sfx = $lab.account.Substring($exp.resources.foundry.prefix.Length)
+    function Named([string]$Resource) { "$($exp.resources[$Resource].prefix)$sfx" }
 
     # Control plane ---------------------------------------------------------------------------------------
     $res = Vals (Arm "$rg/resources?`$expand=provisioningState&api-version=2021-04-01")
     $sets.resources = @($res | ForEach-Object { "$($_.type)|$($_.name -replace [regex]::Escape($sfx), '<sfx>')" })
     foreach ($r in $res | Where-Object { $_.provisioningState -and $_.provisioningState -ne 'Succeeded' }) { $issues.Add("resource $($r.type) $($r.name) $($r.provisioningState)") }
-    $expect = @{ 'Microsoft.App/containerApps' = "mcp-time-$sfx"; 'Microsoft.App/managedEnvironments' = "mcp-env-$sfx"; 'Microsoft.Insights/components' = "appi-$sfx"
-        'Microsoft.OperationalInsights/workspaces' = "log-$sfx"; 'Microsoft.Search/searchServices' = "srch-$sfx"; 'Microsoft.Storage/storageAccounts' = "st$sfx"
-        'Microsoft.Web/sites' = "lab5-support-calls-$sfx"; 'Microsoft.Web/serverFarms' = "plan-lab5-support-calls-$sfx" }
-    foreach ($t in $expect.Keys) { if (-not ($res | Where-Object { $_.type -eq $t -and $_.name -like "$($expect[$t])*" })) { $issues.Add("missing resource $t") } }
+    foreach ($k in $exp.resources.Keys) {
+        $t = $exp.resources[$k].type; $n = Named $k
+        if (-not ($res | Where-Object { $_.type -eq $t -and $_.name -like "$n*" })) { $issues.Add("missing resource $t") }
+    }
     # A replacement Search service may carry a suffix (deploy-lab.ps1 reuses the one in the group).
-    $srchName = @($res | Where-Object { $_.type -eq 'Microsoft.Search/searchServices' } | ForEach-Object name)[0]
-    if (-not $srchName) { $srchName = "srch-$sfx" }
+    $srchName = @($res | Where-Object { $_.type -eq $exp.resources.search.type } | ForEach-Object name)[0]
+    if (-not $srchName) { $srchName = Named 'search' }
 
     $deps = Vals (Arm "$rg/providers/Microsoft.Resources/deployments?api-version=2021-04-01")
     $sets.rgDeployments = @($deps | ForEach-Object { $_.name -replace '\d{6,}', '<n>' })
@@ -55,37 +62,35 @@ $swept = $todo | ForEach-Object -ThrottleLimit $Throttle -Parallel {
     if ($a.J.properties.provisioningState -ne 'Succeeded') { $issues.Add("account state $($a.J.properties.provisioningState)") }
     $mds = Vals (Arm "$acc/deployments?api-version=2025-06-01")
     $sets.modelDeployments = @($mds | ForEach-Object { "$($_.name)|$($_.properties.model.name)|$($_.sku.capacity)" })
-    $want = @{ 'bootcamp-chat' = 'gpt-5.4-mini'; 'bootcamp-judge' = 'gpt-5.4-nano'; 'bootcamp-embedding' = 'text-embedding-3-small'; 'bootcamp-chat-test' = 'gpt-6.1-terra' }
-    foreach ($n in $want.Keys) {
-        $x = $mds | Where-Object name -eq $n
-        if (-not $x) { $issues.Add("missing model deployment $n") } elseif ($x.properties.provisioningState -ne 'Succeeded' -or $x.properties.model.name -ne $want[$n]) { $issues.Add("model deployment $n $($x.properties.model.name) $($x.properties.provisioningState)") }
+    $want = @($exp.labs.Values | ForEach-Object { $_.models }) | Sort-Object -Unique | ForEach-Object { $exp.models[$_] }
+    foreach ($m in $want) {
+        $n = $m.name; $x = $mds | Where-Object name -eq $n
+        if (-not $x) { $issues.Add("missing model deployment $n") } elseif ($x.properties.provisioningState -ne 'Succeeded' -or $x.properties.model.name -ne $m.model) { $issues.Add("model deployment $n $($x.properties.model.name) $($x.properties.provisioningState)") }
     }
     $projects = Vals (Arm "$acc/projects?api-version=2025-06-01")
     $pn = @($projects | ForEach-Object { $_.name.Split('/')[-1] })
-    foreach ($p in 'lab1', 'lab2', 'lab3', 'lab4-dev', 'lab4-prod', 'lab5', 'lab6') { if ($p -notin $pn) { $issues.Add("missing project $p") } }
+    foreach ($p in $exp.projects.Keys) { if ($p -notin $pn) { $issues.Add("missing project $p") } }
     foreach ($p in $projects | Where-Object { $_.properties.provisioningState -ne 'Succeeded' }) { $issues.Add("project $($p.name) $($p.properties.provisioningState)") }
-    $wantConn = @{ lab1 = 'lab1-tracing', 'lab1-search', 'bootcamp-date-time'; lab2 = 'lab2-tracing', 'lab2-search'; lab3 = 'lab3-tracing', 'bootcamp-evals-storage', 'bootcamp-evals-toolbox'
-        'lab4-dev' = , 'lab4-dev-telemetry'; 'lab4-prod' = , 'lab4-prod-telemetry'; lab5 = 'lab5-telemetry', 'lab5-support-calls', 'lab5-support-knowledge', 'lab5-evals-storage'
-        lab6 = 'lab6-tracing', 'ai-platform-models', 'ai-platform-learn' }
     $conn = @()
     foreach ($p in $pn) {
         $cs = @(Vals (Arm "$acc/projects/$p/connections?api-version=2025-06-01") | ForEach-Object name)
         $conn += $cs | ForEach-Object { "$p/$_" }
-        foreach ($c in $wantConn[$p]) { if ($c -and $c -notin $cs) { $issues.Add("missing connection $p/$c") } }
+        $wantConn = if ($exp.projects[$p]) { @($exp.projects[$p].connections.Values) } else { @() }
+        foreach ($c in $wantConn) { if ($c -and $c -notin $cs) { $issues.Add("missing connection $p/$c") } }
     }
     $sets.connections = $conn
     $rai = @(Vals (Arm "$acc/raiPolicies?api-version=2025-06-01") | ForEach-Object name)
-    if ('customer-support-guardrail' -notin $rai) { $issues.Add('missing RAI policy customer-support-guardrail') }
+    foreach ($n in $exp.raiPolicies.Values) { if ($n -notin $rai) { $issues.Add("missing RAI policy $n") } }
     $cc = @(Vals (Arm "$acc/costControls?api-version=2026-11-15-preview") | ForEach-Object name)
-    if ('bootcamp-project-monthly-15usd' -notin $cc) { $issues.Add('missing cost control bootcamp-project-monthly-15usd') }
+    foreach ($n in $exp.costControls.Values) { if ($n -notin $cc) { $issues.Add("missing cost control $n") } }
     $pol = @(Vals (Arm "$rg/providers/Microsoft.Authorization/policyAssignments?api-version=2022-06-01") | ForEach-Object name)
-    foreach ($n in 'foundry-model-eligibility', 'foundry-approved-models') { if ($n -notin $pol) { $issues.Add("missing policy $n") } }
-    $cont = @(Vals (Arm "$rg/providers/Microsoft.Storage/storageAccounts/st$sfx/blobServices/default/containers?api-version=2023-05-01") | ForEach-Object name)
+    foreach ($n in $exp.policyAssignments.Values) { if ($n -notin $pol) { $issues.Add("missing policy $n") } }
+    $cont = @(Vals (Arm "$rg/providers/Microsoft.Storage/storageAccounts/$(Named 'storage')/blobServices/default/containers?api-version=2023-05-01") | ForEach-Object name)
     $sets.containers = @($cont | ForEach-Object { $_ -replace '^foundry-bo-.*', 'foundry-bo-*' } | Sort-Object -Unique)
-    foreach ($c in 'shared-baseline', 'shared-articles', 'lab3-evaluation', 'lab5-evaluations') { if ($c -notin $cont) { $issues.Add("missing container $c") } }
-    $fa = Arm "$rg/providers/Microsoft.Web/sites/lab5-support-calls-$sfx`?api-version=2024-11-01"
+    foreach ($c in $exp.storageContainers) { if ($c -notin $cont) { $issues.Add("missing container $c") } }
+    $fa = Arm "$rg/providers/Microsoft.Web/sites/$(Named 'supportCalls')`?api-version=2024-11-01"
     if ($fa.J.properties.state -ne 'Running') { $issues.Add("function app state $($fa.J.properties.state)") }
-    $ca = Arm "$rg/providers/Microsoft.App/containerApps/mcp-time-$sfx`?api-version=2024-03-01"
+    $ca = Arm "$rg/providers/Microsoft.App/containerApps/$(Named 'mcpApp')`?api-version=2024-03-01"
     if ($ca.J.properties.ingress -or $ca.J.properties.configuration.ingress.fqdn) {
         # The MCP container app scales to zero; a cold start can take most of a minute.
         try { $hz = Invoke-WebRequest -Uri "https://$($ca.J.properties.configuration.ingress.fqdn)/healthz" -TimeoutSec 90 -SkipHttpErrorCheck; if ($hz.StatusCode -ne 200) { $issues.Add("mcp-time healthz $($hz.StatusCode)") } } catch { $issues.Add('mcp-time healthz unreachable') }
@@ -96,9 +101,13 @@ $swept = $todo | ForEach-Object -ThrottleLimit $Throttle -Parallel {
     $ix = Get "$se/indexes?api-version=2026-10-01&`$select=name" 'search'
     if ($ix.S -eq 200) { $sets.indexes = @($ix.J.value.name) } elseif ($ix.S -in 401, 403) { $unv.Add("search indexes $($ix.S)") } else { $issues.Add("search indexes HTTP $($ix.S)") }
     $kb = Get "$se/knowledgebases?api-version=2026-11-01-preview" 'search'
-    if ($kb.S -eq 200) { $sets.knowledgeBases = @($kb.J.value.name); if (-not $kb.J.value) { $issues.Add('no knowledge base') } } else { $issues.Add("knowledgebases HTTP $($kb.S)") }
-    $st = Get "$se/indexes('bootcamp-baseline-v1')/search.stats?api-version=2026-10-01" 'search'
-    if ($st.S -eq 200) { if ([int]$st.J.documentCount -lt 100000) { $issues.Add("baseline index only $($st.J.documentCount) docs") } } else { $issues.Add("baseline stats HTTP $($st.S)") }
+    if ($kb.S -eq 200) {
+        $sets.knowledgeBases = @($kb.J.value.name)
+        if (-not $kb.J.value) { $issues.Add('no knowledge base') } else { foreach ($n in $exp.search.knowledgeBases.Values) { if ($n -notin $sets.knowledgeBases) { $issues.Add("missing knowledge base $n") } } }
+    } else { $issues.Add("knowledgebases HTTP $($kb.S)") }
+    $base = $exp.search.baseline
+    $st = Get "$se/indexes('$($base.index)')/search.stats?api-version=2026-10-01" 'search'
+    if ($st.S -eq 200) { if ([int]$st.J.documentCount -lt $base.documents) { $issues.Add("baseline index only $($st.J.documentCount) docs") } } else { $issues.Add("baseline stats HTTP $($st.S)") }
     $ixr = Get "$se/indexers?api-version=2026-10-01" 'search'
     foreach ($n in @($ixr.J.value.name)) {
         $s = Get "$se/indexers('$n')/search.status?api-version=2026-10-01" 'search'
@@ -107,25 +116,32 @@ $swept = $todo | ForEach-Object -ThrottleLimit $Throttle -Parallel {
 
     # Data plane: Foundry (needs a data-plane role such as Foundry User) --------------------------------
     $pe = "https://$($a.J.properties.customSubDomainName).services.ai.azure.com/api/projects"; $agents = @()
-    $probe = Get "$pe/lab1/agents?api-version=v1&limit=1" 'foundry' @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' }
-    $expected = if ($probe.S -in 401, 403) { $unv.Add("Foundry data plane $($probe.S): $(if ($probe.S -eq 403) { 'grant yourself Foundry User to check agents' } else { 'token rejected' })"); @{} } else {
-        @{ lab3 = , 'bootcamp-support-agent'; 'lab4-dev' = , 'support-agent-dev'; 'lab4-prod' = , 'support-agent-prod'; lab5 = 'lab5-support-agent', 'lab5-support-agent-copilot', 'lab5-support-agent-hosted' } }
+    $probe = Get "$pe/$(@($exp.projects.Keys)[0])/agents?api-version=v1&limit=1" 'foundry' @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' }
+    $expected = [ordered]@{}
+    if ($probe.S -in 401, 403) { $unv.Add("Foundry data plane $($probe.S): $(if ($probe.S -eq 403) { 'grant yourself Foundry User to check agents' } else { 'token rejected' })") } else {
+        foreach ($p in $exp.projects.Keys) { if ($exp.projects[$p]['agents']) { $expected[$p] = @($exp.projects[$p].agents.Values | ForEach-Object name) } } }
     foreach ($p in $expected.Keys) {
         $r = Get "$pe/$p/agents?api-version=v1&limit=100" 'foundry' @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' }
         if ($r.S -ne 200) { $issues.Add("agents $p HTTP $($r.S)"); continue }
         foreach ($x in @($r.J.data)) { $agents += "$p/$($x.name)"; if ($x.versions.latest.status -and $x.versions.latest.status -ne 'active') { $issues.Add("agent $p/$($x.name) $($x.versions.latest.status)") } }
         foreach ($e in $expected[$p]) { if ("$p/$e" -notin $agents) { $issues.Add("missing agent $p/$e") } }
     }
-    foreach ($d in @(@('lab3', 'lab03-support-golden-jsonl-v2'), @('lab5', 'lab5-support-golden-v2')) | Where-Object { $expected.Count }) {
-        $r = Get "$pe/$($d[0])/datasets/$($d[1])/versions/1?api-version=v1" 'foundry'; if ($r.S -ne 200) { $issues.Add("dataset $($d[0])/$($d[1]) HTTP $($r.S)") }
-    }
-    foreach ($t in @(@('lab3', 'bootcamp-support-evals'), @('lab5', 'support-toolbox'), @('lab5', 'lab5-hosted-support-tools')) | Where-Object { $expected.Count }) {
-        $r = Get "$pe/$($t[0])/toolboxes/$($t[1])?api-version=v1" 'foundry'; if ($r.S -ne 200) { $issues.Add("toolbox $($t[0])/$($t[1]) HTTP $($r.S)") }
-    }
-    $r = if ($expected.Count) { Get "$pe/lab5/evaluationrules?api-version=v1" 'foundry' @{ 'Foundry-Features' = 'Evaluations=V1Preview' } } else { [pscustomobject]@{ S = 0; J = $null } }
-    if ($expected.Count -and $r.S -ne 200) { $issues.Add("evaluationrules HTTP $($r.S)") } elseif ($expected.Count) {
-        $rule = @(@($r.J.value) + @($r.J.data) | Where-Object { $_ -and ("$($_.id)$($_.name)" -like '*lab5-support-agent-continuous*') })
-        if (-not $rule) { $issues.Add('missing eval rule lab5-support-agent-continuous') } elseif ($rule[0].enabled -eq $false) { $issues.Add('eval rule disabled') }
+    foreach ($p in $exp.projects.Keys | Where-Object { $expected.Count }) {
+        $spec = $exp.projects[$p]
+        foreach ($d in @($spec['datasets'].Values | Where-Object { $_ })) {
+            $r = Get "$pe/$p/datasets/$($d.name)/versions/$($d.version)?api-version=v1" 'foundry'; if ($r.S -ne 200) { $issues.Add("dataset $p/$($d.name) HTTP $($r.S)") }
+        }
+        foreach ($t in @($spec['toolboxes'].Values | Where-Object { $_ })) {
+            $r = Get "$pe/$p/toolboxes/$t`?api-version=v1" 'foundry'; if ($r.S -ne 200) { $issues.Add("toolbox $p/$t HTTP $($r.S)") }
+        }
+        $rules = @($spec['evaluationRules'].Values | Where-Object { $_ })
+        if (-not $rules) { continue }
+        $r = Get "$pe/$p/evaluationrules?api-version=v1" 'foundry' @{ 'Foundry-Features' = 'Evaluations=V1Preview' }
+        if ($r.S -ne 200) { $issues.Add("evaluationrules HTTP $($r.S)"); continue }
+        foreach ($n in $rules.name) {
+            $rule = @(@($r.J.value) + @($r.J.data) | Where-Object { $_ -and ("$($_.id)$($_.name)" -like "*$n*") })
+            if (-not $rule) { $issues.Add("missing eval rule $n") } elseif ($rule[0].enabled -eq $false) { $issues.Add('eval rule disabled') }
+        }
     }
     $sets.agents = $agents
 

@@ -39,6 +39,17 @@ calling PowerShell process; callers must inspect their statuses.
 | Error | The assertion could not be evaluated (access denied, network/service/API failure, malformed response or failed dependency). Never counted as compliant. |
 | Manual | Explicit remaining readiness evidence requiring a participant/portal/runtime check. Never counted as Pass. |
 
+## Lab expectations manifest
+
+The names a healthy lab must have live in one place:
+[`lab-expectations.json`](lab-expectations.json). It lists resources, models per lab,
+projects, connections, agents, datasets, toolboxes, evaluation rules, storage
+containers/tables and search assets. This validator and the bootcamp-doctor's
+`check-labs.ps1` both read it, so they cannot drift apart. Model keys resolve
+through `lab-config.json`. When provisioning adds or renames an artifact, update
+the manifest; `tests/provisioning/LabExpectations.Tests.ps1` fails until it
+matches `foundry-core.bicep` and the lab provisioning scripts.
+
 ## Inferred contracts
 
 | Lab | Provisioned expectations | Not provisioning requirements |
