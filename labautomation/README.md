@@ -488,7 +488,15 @@ turns with tool calls, evaluation runs and batch embedding easily exceed
 10 requests per minute for one participant. A deployment's rate limit is
 shared by all of that participant's lab projects.
 
-Before an event, check the actual tier of each event subscription:
+Before an event, run the read-only capacity preflight for every event
+subscription and the event's regions:
+`.agents/skills/bootcamp-doctor/scripts/preflight-capacity.ps1 -Region <regions> -ManagementGroup <mg>`
+(or `-SubscriptionId <id>,<id>`). It checks model quota, AI Search and
+Container Apps environment quota and role assignments against
+`labsPerSubscription` labs, prints OK / AT-RISK per subscription and region,
+and exits 1 on any risk. Regional Container Apps capacity (#92) cannot be
+queried, so a clean preflight does not rule that out. To check one
+subscription by hand:
 `az cognitiveservices usage list --location <region> --subscription <id>`
 (the `limit` of `OpenAI.GlobalStandard.<model>` is in capacity units). If a
 subscription has a higher tier, raise capacities in `lab-config.json`; if
