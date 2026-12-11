@@ -1,0 +1,241 @@
+{
+  "schemaVersion": 1,
+  "verb": "lab",
+  "faults": [
+    "core-redeploy",
+    "lab6-ai-platform",
+    "mcp-image",
+    "participant-telemetry",
+    "project-storage",
+    "search-replace",
+    "subscription-reader",
+    "support-calls-seed"
+  ],
+  "ring": null,
+  "who": "jowylick@MngEnvMCAP975340.onmicrosoft.com",
+  "startedAt": "2026-12-11T14:08:13.5724616+01:00",
+  "finishedAt": "2026-12-11T14:08:25.8904614+01:00",
+  "args": {
+    "SkipPreflight": true,
+    "Verb": "lab",
+    "Target": "0383"
+  },
+  "scope": {
+    "labs": 376,
+    "events": [
+      {
+        "name": "E1",
+        "mg": "mh-lab-154bcjd3z41e3l3blea2c8qipfowgo7yl7xbj7pih3x1a7k7rp",
+        "platform": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+        "labs": 100
+      },
+      {
+        "name": "E2",
+        "mg": "mh-lab-2q0jqh8u0de2m63lfpqajr5l5f01e9cpc15lapqyb7nxaok1zd",
+        "platform": "17317fd4-b1b8-463e-a7b6-6d2c984d7270",
+        "labs": 100
+      },
+      {
+        "name": "E3",
+        "mg": "mh-lab-ae8d5jm550hj7iu97pnius8u4sb2na6l4quwb1g5owvoe46wm",
+        "platform": "053bed6d-b2ee-4752-8a7e-e7a18d0f0fc4",
+        "labs": 100
+      },
+      {
+        "name": "E4",
+        "mg": "mh-lab-1ra4o0eem3aj4k37fnjdzg8zyz8gr09lt9iqj1cceqzs4ufen9",
+        "platform": "3eec649f-7a5b-4322-a255-152149d37f04",
+        "labs": 75
+      },
+      {
+        "name": "E5",
+        "mg": "mh-lab-5cc09w44trff7xk0ck4t22wbntqogwktopsa7dlc6rbrzuaj9k",
+        "platform": "0f4e318b-5d8f-4e24-bf4e-f1aa1a718f1c",
+        "labs": 1
+      }
+    ]
+  },
+  "artifacts": "C:\\Users\\jowylick\\AppData\\Local\\Temp\\bootcamp-doctor-20261211-140813",
+  "labs": [
+    "rg-labuser-0383"
+  ],
+  "results": [],
+  "counts": {
+    "core-redeploy": {
+      "total": 1,
+      "ok": 1,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "lab6-ai-platform": {
+      "total": 1,
+      "ok": 1,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "mcp-image": {
+      "total": 376,
+      "ok": 375,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 1,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 100,
+          "affected": 0,
+          "error": 0
+        },
+        "E2": {
+          "total": 100,
+          "affected": 0,
+          "error": 0
+        },
+        "E3": {
+          "total": 100,
+          "affected": 0,
+          "error": 0
+        },
+        "E4": {
+          "total": 75,
+          "affected": 0,
+          "error": 0
+        },
+        "E5": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": true
+    },
+    "participant-telemetry": {
+      "total": 1,
+      "ok": 1,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "project-storage": {
+      "total": 1,
+      "ok": 1,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "search-replace": {
+      "total": 376,
+      "ok": 376,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 100,
+          "affected": 0,
+          "error": 0
+        },
+        "E2": {
+          "total": 100,
+          "affected": 0,
+          "error": 0
+        },
+        "E3": {
+          "total": 100,
+          "affected": 0,
+          "error": 0
+        },
+        "E4": {
+          "total": 75,
+          "affected": 0,
+          "error": 0
+        },
+        "E5": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": true
+    },
+    "subscription-reader": {
+      "total": 1,
+      "ok": 1,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "support-calls-seed": {
+      "total": 1,
+      "ok": 1,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  }
+}
