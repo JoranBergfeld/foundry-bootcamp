@@ -11,6 +11,19 @@ Record of every bootcamp-doctor action on a live event, newest first. Format: se
 - **Outcome:** all 6 **OK** on the first retry. The rule-only labs took 2 minutes each and the others 6–7 minutes. `check-labs.ps1 -Only <6>`: no issues. The only drift item is the `0553` lab2 indexer `ks-it-desk-lab2-indexer`, which the participant created. `fix-mcp-image.ps1`: 6 ok. `fix-support-calls-seed.ps1`: 6 ok. Tagged `DoctorFixed+=lab5-rerun`.
 - **Learning:** a lab5-only rerun takes 2–7 minutes, compared with 7–16 for `deploy-lab.ps1`, and leaves the mcp-time image alone. Logs from `pwsh -File … *> log` stay empty until the process exits; check for `doctor-lab-<rg>` under the worker's TEMP instead.
 
+## 2026-12-11 12:05 +01:00: learnings turned into tooling (PR #104) and issue updates
+
+- **By:** @jochenvw (asked: reflect on all learnings; fix up the skill or open PRs)
+- **PR #104** (stacked on #95):
+  - `fix-lab-rerun.ps1` gets an idle watchdog (`Hung` after 25 minutes with no log growth and no child process), and automatic SupportCalls seed and mcp-image follow-up fixes.
+  - New `check-lab.ps1` (detectors and validator in parallel; accepts lab numbers and logins).
+  - SKILL.md updated.
+- **Issues and PRs:**
+  - #92: 0660 recovery data (misleading `az resource list` state, 12-minute delete, repeated capacity errors), and a suggested separate MCP region.
+  - #98: 97 unseeded labs outside events 2–4.
+  - PR #97: false 401 errors on single-item GETs for Lab 5.
+- **0660:** attempts 1–3 (10:44 / 11:10, 11:36, 12:00) all failed with `ManagedEnvironmentCapacityHeavyUsageError`. Attempt 4 onwards runs PR #104's `fix-lab-rerun.ps1` from the LF worktree.
+
 ## 2026-12-11 11:15 +01:00: single-lab checks 0407, 0475, 0480, 0486 (all Ready); hacker-921 has no lab
 
 - **By:** @jochenvw (asked: check `407`, `475`, `hacker-921`, `labuser 480`, `486`, as fast as possible)
