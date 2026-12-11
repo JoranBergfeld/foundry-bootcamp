@@ -135,4 +135,27 @@ Describe 'Lab expectation consumers' {
             @($script:Expect.resources.Values | ForEach-Object { $_.prefix; "$($_.prefix)*" })
         foreach ($name in $names) { $literals -ccontains $name | Should -BeFalse -Because "'$name' belongs in lab-expectations.json" }
     }
+
+    # ConvertFrom-Json -AsHashtable keys are case-sensitive: under StrictMode '$source.Name' on key 'name' throws.
+    It '<Name> uses the manifest key casing on items it iterates' -ForEach @(
+        @{ Name = 'check-labs.ps1'; Path = (Join-Path $PSScriptRoot '..\..\.agents\skills\bootcamp-doctor\scripts\check-labs.ps1') }
+        @{ Name = 'Readiness.psm1'; Path = (Join-Path $PSScriptRoot '..\..\labautomation\validation\Readiness.psm1') }
+    ) {
+        $keys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $walk = { param($o) if ($o -is [Collections.IDictionary]) { foreach ($k in $o.Keys) { [void]$keys.Add($k); & $walk $o[$k] } } elseif ($o -is [Collections.IList]) { foreach ($i in $o) { & $walk $i } } }
+        & $walk $script:Expect
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path $Path), [ref]$null, [ref]$null)
+        $loops = $ast.FindAll({ param($n) $n -is [Management.Automation.Language.ForEachStatementAst] -and $n.Condition.Extent.Text -match '\$(script:Expect|exp)\b' }, $true)
+        $loops.Count | Should -BeGreaterThan 0
+        foreach ($loop in $loops) {
+            $var = $loop.Variable.VariablePath.UserPath
+            $uses = $loop.Body.FindAll({ param($n) $n -is [Management.Automation.Language.MemberExpressionAst] -and
+                    $n.Expression -is [Management.Automation.Language.VariableExpressionAst] -and $n.Expression.VariablePath.UserPath -eq $var -and
+                    $n.Member -is [Management.Automation.Language.StringConstantExpressionAst] }, $true)
+            foreach ($use in $uses) {
+                $member = $use.Member.Value
+                if (@($keys | Where-Object { $_ -ieq $member }).Count) { $keys.Contains($member) | Should -BeTrue -Because "line $($use.Extent.StartLineNumber): '`$$var.$member' must match the manifest key's case" }
+            }
+        }
+    }
 }

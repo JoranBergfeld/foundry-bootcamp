@@ -460,31 +460,31 @@ function Test-ReadyLab5([hashtable]$Context) {
     Add-ReadinessCheck $Context 5 'Knowledge sources, ingestion, vectors and base' {
         $search = "https://$($Context.SearchHost)"
         foreach ($source in $script:Expect.search.knowledgeSources) {
-            $uri = "$search/knowledgesources/$($source.Name)"
+            $uri = "$search/knowledgesources/$($source.name)"
             $actual = Invoke-ReadinessGet $Context "${uri}?api-version=$script:SearchApi" 'https://search.azure.com/'
             Assert-ReadySubset $actual @{
                 kind = 'azureBlob'; azureBlobParameters = @{
-                    containerName = $source.Container
+                    containerName = $source.container
                     ingestionParameters = @{
                         contentExtractionMode = 'minimal'; disableImageVerbalization = $true; networkAccessMode = 'public'
                         embeddingModel = @{ azureOpenAIParameters = @{ deploymentId = $script:Models.embedding.name; modelName = $script:Models.embedding.model } }
                     }
                 }
-            } "Knowledge source '$($source.Name)' has incorrect container/ingestion/embedding settings."
+            } "Knowledge source '$($source.name)' has incorrect container/ingestion/embedding settings."
             # The Search API returns '<redacted>' for connection strings on GET.
             $connectionString = [string]$actual.azureBlobParameters['connectionString']
             Assert-Ready ($connectionString -eq '<redacted>' -or $connectionString -like "*ResourceId=$($Context.Storage.id)*") 'Knowledge source does not use the lab storage managed identity.'
             $status = Invoke-ReadinessGet $Context "$uri/status?api-version=$script:SearchApi" 'https://search.azure.com/'
             $last = $status['lastSynchronizationState']
             Assert-Ready ($null -ne $last -and $last['endTime'] -and $last['itemsUpdatesFailed'] -eq 0 -and
-                (-not $last.ContainsKey('status') -or $last.status -eq 'success') -and -not @($last['errors'] | Where-Object { $_ }).Count) "Knowledge source '$($source.Name)' has not ingested successfully."
+                (-not $last.ContainsKey('status') -or $last.status -eq 'success') -and -not @($last['errors'] | Where-Object { $_ }).Count) "Knowledge source '$($source.name)' has not ingested successfully."
             $indexName = [string]$actual.azureBlobParameters.createdResources.index
             Assert-Ready ($indexName -match '^[a-z0-9-]+$') 'Generated knowledge index name is missing or invalid.'
             $schema = Invoke-ReadinessGet $Context "$search/indexes/${indexName}?api-version=$script:SearchApi" 'https://search.azure.com/'
             $vectors = @($schema.fields | Where-Object { $_['dimensions'] })
             Assert-Ready ($vectors.Count -gt 0 -and -not @($vectors | Where-Object { $_.dimensions -ne 1536 }).Count) 'Lab5 knowledge must have 1536-dimensional embedding fields.'
             $count = Invoke-ReadinessGet $Context "$search/indexes/$indexName/docs/`$count?api-version=$script:SearchApi" 'https://search.azure.com/'
-            Assert-Ready ($count -gt 0) "Knowledge source '$($source.Name)' generated an empty index."
+            Assert-Ready ($count -gt 0) "Knowledge source '$($source.name)' generated an empty index."
         }
         $baseName = $script:Expect.search.knowledgeBases.support
         $base = Invoke-ReadinessGet $Context "$search/knowledgebases/${baseName}?api-version=$script:SearchApi" 'https://search.azure.com/'
