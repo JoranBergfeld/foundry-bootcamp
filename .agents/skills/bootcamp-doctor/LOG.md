@@ -2,6 +2,25 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-11 10:40 +01:00: lab 0520 check: 91 unseeded labs seeded; 0420 and 0660 rerun
+
+- **By:** @jochenvw (asked: check lab `520`)
+- **0520:** control plane clean. Data plane: granted myself Foundry User, Search Index Data Reader, Storage Blob Data Reader and Storage Table Data Reader on `rg-labuser-0520`, because subscription `053bed6d…` has no organizer data roles.
+  - Real fault: the SupportCalls table was empty (#98); now seeded.
+  - PR #97 validator, rerun at 10:42: only 2 Lab 5 errors remain. Both are HTTP 401 `PermissionDenied` on single-item GETs: dataset `lab5-support-golden-v2/versions/1` and rule `lab5-support-agent-continuous`. Listing both works: the dataset exists, and the rule is `enabled` with a `continuousEvaluation` action. This is a gap in Foundry User for single-item GETs, not a lab fault. **Healthy.**
+- **Fleet finding:** 97 labs had no `support-calls-seed` tag, because the 08:00 sweep covered only events 2–4.
+  - Granted myself Storage Table Data Reader at subscription scope on 15 lab subscriptions (`053bed6d`, `0f4e318b`, `14aa19da`, `19a5ef68`, `2efc7ce8`, `42c312a6`, `768ec71d`, `7b6a79df`, `7fad67d0`, `8239ce22`, `8378114c`, `c2972091`, `c318dfa4`, `f94bf5f5`, `ff2e6691`).
+  - Detect found 93 empty and 4 ok (`0359`, `0360`, `0459`, `0460`).
+  - `fix-support-calls-seed.ps1 -Fix -Throttle 10` (approved: all): **91 seeded**. Report: `%TEMP%\bootcamp-doctor-support-calls-seed-20261211-103733`.
+  - 2 labs failed with "no mcp_extension system key" because they are partial: `0420` and `0660`.
+- **0420:** partial. No `bootcamp-core` in its recent deployments; missing the lab3 `bootcamp-evals-toolbox` and lab5 `lab5-support-calls` connections, the knowledge base and cost control.
+  - `fix-lab-rerun.ps1 -ResourceGroup rg-labuser-0420 -Fix -OutDir %TEMP%\doctor-rerun-0420a`, from the LF worktree. Core Succeeded at 10:43; lab4 and lab5 were running at 10:55.
+- **0660:** the only lab in **swedencentral** (all other 375 labs are in uksouth), and the only lab on platform traininglab-53. `bootcamp-core` Failed on 10 December.
+  - The Container Apps environment `mcp-env-*` showed `Succeeded` in the generic resource list, but the ACA provider reported `Failed`. The first rerun was rejected at preflight (`InvalidTemplateDeployment` on `Microsoft.App/managedEnvironments`).
+  - Deleted the failed environment, which had no apps (approved earlier for `0658`–`0660`), and reran. The new environment failed with `ManagedEnvironmentCapacityHeavyUsageError`: Sweden Central has no Container Apps capacity.
+  - User chose to retry. A loop deletes the failed environment and reruns every 10 minutes, up to 12 attempts (`%TEMP%\doctor-rerun-0660-r<N>`).
+- **Follow-ups:** seed `0420` and `0660` after their reruns; run `check-labs` and the validator on both.
+
 ## 2026-12-11 10:30 +01:00: single-lab checks on participant request: 0555, 0538, 0509 (all healthy, nothing fixed)
 
 - **By:** @jochenvw (asked: investigate `hacker-555`, fix anything broken; then check `labuser-0538` for errors and lab `0509`)

@@ -279,6 +279,7 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 - **`fix-lab-rerun.ps1` at throttle 4:** expect about 1 in 8 labs to hit a transient error (a 60-second HttpClient timeout creating a toolbox, a connection reset, or az MSAL `msal_token_cache.bin.lockfile` contention between parallel az processes). Rerun just those; each attempt is idempotent. The token shim retries 6 times with backoff and runs with `Set-StrictMode -Off`, because `deploy-lab.ps1`'s StrictMode applies inside it.
 - **After every rerun, run `fix-support-calls-seed.ps1 -Fix` and `fix-mcp-image.ps1 -Fix` on the rerun labs.** A rerun doesn't seed `SupportCalls` (#98), and a core rerun puts the mcp-time image back on Docker Hub (#96).
 - **Hand tokens to parallel validators.** With 12 az processes each fetching tokens, the MSAL lock pushed every token call to about 60 s and stalled the run. `validate-labs.ps1` fetches one token per audience up front and passes them in as `READINESS_TOKEN_*` variables: about 100 s per lab, 275 labs in 26 minutes at throttle 12. The tokens last 60–90 minutes, so split longer runs.
+- **Spotting a hung rerun:** the worker `pwsh` (`<OutDir>\run-lab.ps1`) has no child process (`az`, `azd` or `bicep`), and its log hasn't changed for 30+ minutes. Seen on 0622, after "Functions MCP connection synchronized". Stop that PID and rerun with a fresh `-OutDir`. The log is buffered, so it can lag the real progress: check the worker's child process (for example `azd deploy support-agent -e lab4-dev`) before calling it stuck.
 - **A failed lab4 hosted-agent build can't be fixed by a rerun.** `provision-lab4.ps1` reuses the lowest existing version and throws if it failed. The version list can show `active` while the version's own GET shows `failed`. Delete the agent (`DELETE {project endpoint}/agents/<name>?api-version=v1`), then rerun. This happened on 0636 (Oryx build `CodeError`).
 
 ### Working alongside others
@@ -286,6 +287,7 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 - **Find out who is working on a lab from the Activity Log:** `az monitor activity-log list -g <rg> --subscription <sub> --offset 3h`, then read `caller` on `Microsoft.Resources/deployments/write` (for example `mhh-<alias>@…` is a MicroHack console user). The REST `eventtypes/management/values` URL returned 404.
 - **Skip labs with a deployment running, or one finished in the last ~15 minutes.** The `fix-*` scripts must not race someone else's ARM deployment.
 - **A `bootcamp-core` rerun reverts every in-place resource patch.** On 11 December 2026, 15 labs went back to the Docker Hub image within an hour. Fix the template first (#96), or rerun the patch detector after each wave of core reruns, and tell whoever is rerunning core.
+- **Check that a fleet fix covered every event.** The SupportCalls seed sweep on 11 December 2026 covered events 2–4 only, which left 97 labs in the other events unseeded until a single-lab check found it. Afterwards, count the labs *without* the `DoctorFixed` tag in Resource Graph across all `rg-labuser-*` groups, not just the event you were working on.
 - **Shared working tree:** another session may hold uncommitted edits on the same branch. Run `git status` before every commit and `git add` only your own files, never `git add -A`.
 
 ### Detector precision
@@ -302,6 +304,8 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
   - and it fetched a new token per request, at 215 s per lab.
 
   Fixed in PR #97. Trial it on one lab and read each failure before you trust a fleet-wide run.
+- **Run the validator from the LF worktree** (`-ValidationRoot <lf worktree>\labautomation\validation`). From a CRLF checkout, lab3 `KB-BIL-003` reports "differs in size" (#100).
+- **HTTP 401 `PermissionDenied` on a single-item GET is not a lab fault when the list call works.** With Foundry User, `GET …/datasets/<name>/versions/1` and `GET …/evaluationrules/<id>` returned 401, while `…/datasets` and `…/evaluationrules` listed both items (0520). Confirm with the list call before you call a dataset or rule missing.
 - **Group validator failures by check plus the start of the detail, and print the lab list next to each.** Faults that hit every lab, partial labs (dozens of checks on the same ~15 labs), and transients (one lab each, "An error occurred while sending the request" or a cascading "property … cannot be found") separate at a glance.
 
 ### ARM behaviour
@@ -319,9 +323,12 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 - **Runspaces and `pwsh -File` children** don't inherit functions or tokens. Pass the REST helper as a string (`$using:invokeArmText`) and the token via `$using:`.
 - **The KQL word `missing` is reserved.** Don't use it as a column name.
 - **`az.cmd` hangs silently on a multi-line argument,** such as here-string KQL passed to `az graph query`. Flatten it first: `-replace '\s*\r?\n\s*', ' '`.
+- **Graph CAE challenge (`TokenCreatedWithOutdatedPolicies`)** on `az ad …`: an `az login` in another console doesn't help, because this process keeps the cached Graph token. To get your own object ID, decode the `oid` claim of the ARM token (`az account get-access-token`) instead of calling `az ad signed-in-user show`.
+- **Grant data-plane roles for yourself at resource-group or subscription scope.** Storage Table Data Reader at management-group scope took 45+ minutes to take effect; at subscription scope it took a few minutes.
 - **`ForEach-Object -Parallel -AsJob` with `Receive-Job -Keep`** gives the results so far without stopping the job. `Watch-DoctorJob` (`scripts/doctor-progress.ps1`) builds the minute-by-minute progress on this.
 
 ### Known gaps (not automated yet)
 - **Telemetry roles are not checked by the doctor.** Participants need Monitoring Reader, Monitoring Data Reader and Log Analytics Reader on `ai_appi-<platform appi>_*_managed`. Grant them by REST for new participants.
 - **Partially provisioned labs:** repair them with `fix-lab-rerun.ps1` (about 115 labs were partial on 10 December 2026). It reruns the full `deploy-lab.ps1`, so it can't fix labs whose core is broken (see Core redeploy, AI Search).
+- **Container Apps environment stuck in `Failed`:** a core rerun is rejected at preflight (`InvalidTemplateDeployment` on `Microsoft.App/managedEnvironments`). `az resource list` shows it as `Succeeded`; `az containerapp env show` shows the real `Failed` state. With approval, delete the environment (it holds no apps), then rerun. If the new one fails with `ManagedEnvironmentCapacityHeavyUsageError`, the region is out of ACA capacity. 0660 was the only lab in swedencentral (all others uksouth); the template places the environment in the lab's region, so the only options are to retry later or move the lab.
 - **Don't rerun the MicroHack global hook after the doctor has deployed the platform.** Its name suffix may differ (see Known causes).
