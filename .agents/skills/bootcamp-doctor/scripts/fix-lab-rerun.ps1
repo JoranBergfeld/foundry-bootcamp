@@ -19,6 +19,11 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..')).Path
+# provision-evals.ps1 compares agent instructions byte-exactly with what the event created from LF sources; a CRLF
+# checkout (Windows core.autocrlf=true) fails "no compatible provisioning baseline" wherever lab3 already ran.
+if ((Get-Content -Raw (Join-Path $repo 'labautomation\provision-evals.ps1')).Contains("`r`n") -and -not $env:DOCTOR_ALLOW_CRLF) {
+    throw "labautomation has CRLF line endings. Run from an LF worktree: git -c core.autocrlf=false worktree add --detach <dir> HEAD (set DOCTOR_ALLOW_CRLF=1 only for labs already provisioned from CRLF)."
+}
 $ownerRoleId = '8e3af657-a8ff-443c-a75c-2fe8c4bcb635'
 
 $names = ($ResourceGroup | ForEach-Object { "'$($_.ToLowerInvariant())'" }) -join ','
