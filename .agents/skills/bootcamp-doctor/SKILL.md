@@ -9,6 +9,7 @@ Repairs a **live event** after the MicroHack platform under-delivered. Principle
 
 | Capability | Script | Fixes |
 |---|---|---|
+| Auth preflight (run first) | `scripts/preflight-auth.ps1` | Nothing; read-only. Proves ARM, Graph, Foundry, Search and Storage tokens work and prints the `az login --scope` command for any that don't |
 | All labs, check | `scripts/check-labs.ps1` | Nothing; read-only. Finds every gap between each lab and what `deploy-lab.ps1` provisions, on the control and data plane, so you know which `fix-*` to run or write |
 | Lab 6, AI Gateway | `scripts/fix-lab6-ai-platform.ps1` | Missing platform (`rg-ai-platform`: central Foundry and its catalog models, AI Gateway, telemetry); missing lab6 connections `ai-platform-models` / `ai-platform-learn`; missing gateway roles of each lab6 project identity; missing read-only roles of participants on the platform |
 | Subscription Reader | `scripts/fix-subscription-reader.ps1` | Removes the direct subscription `Reader` that MicroHack grants participants on their lab subscription after `deploy-lab.ps1` has already removed it |
@@ -19,6 +20,11 @@ Later capabilities (lab3 evals toolbox, lab5 knowledge base, ...) are added as f
 
 ## Ground rules
 
+- **Auth preflight first, every session.** Before any sweep, fix or subagent, run `scripts/preflight-auth.ps1`. It gets a token for each audience (ARM, Microsoft Graph, Foundry, Search, Storage) and makes one real call with it. If it exits 1, **stop and ask the user to run the `az login --scope …` command it prints**, then rerun the preflight. A Graph CAE (Continuous Access Evaluation) challenge or an expired token otherwise surfaces mid-run as false 401s or a stuck rerun, and costs far more time than one login. Subagents share this machine's az cache, so one preflight in the orchestrating session covers them. Long sweeps: rerun it if a token has under 20 minutes left (`-MinValidMinutes`).
+- **Pick the fastest form of parallelism.**
+  - Fleet-wide REST work (detect or grant across hundreds of labs): parallel workers inside one script (`ForEach-Object -Parallel`, moderate throttle).
+  - Independent multi-step workstreams (one event's reruns, an investigation, filing issues): background subagents, with this session orchestrating.
+  - Don't do both on the same labs.
 - **Detect before fixing.** Run without `-Fix` first and show the user the summary. `-Fix` creates billable resources (the platform's models and gateway) and touches every lab; confirm before running it.
 - **Never delete** participant or platform resources. The doctor only adds resources and roles. Two exceptions: it removes direct access grants that the design forbids (see Subscription Reader), and, with the user's OK, role assignments that a broader one already covers when a limit forces it (see Learnings).
 - **Foundry bootcamp only.** The `traininglab-*` subscriptions also host the data bootcamp. Labs are identified as `rg-labuser-*` groups containing a `foundry-bootcamp-*` account.
