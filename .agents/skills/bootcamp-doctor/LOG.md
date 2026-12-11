@@ -2,6 +2,18 @@
 
 ## 2026-12-11 (+01:00)
 
+- **Who:** Copilot orchestrator, four read-only check agents (one per event).
+  **Scope:** All four events, 375 labs (Event 1: 100, Event 2: 100, Event 3: 100, Event 4: 75).
+  **Action:** Read-only per-lab check of every lab stage, plus `fix-lab6-ai-platform.ps1` in detect mode. No writes.
+  **Outcome (~11:20 CET):** Labs 1–4 ready 375/375; Lab 6 ready 375/375; Lab 5 complete 369/375. The six Lab 5 gaps are all in Event 1:
+  - 0553 and 0395: missing the Copilot and hosted agents, the hosted toolbox, and the evaluation rule.
+  - 0580: missing all three Lab 5 agents, the hosted toolbox, and the evaluation rule.
+  - 0574, 0387, 0393: missing only the evaluation rule.
+
+  The Event 3 and Event 4 `rg-ai-platform` tags carry a MicroHack ID (`gmhh-…`) instead of the event name, so the Lab 6 doctor needs `-PlatformSubscriptionId` (Event 3: traininglab-27; Event 4: traininglab-52).
+  **Evidence:** `files\check-event1\` to `files\check-event4\`.
+  **Follow-up:** Event 1's Lab 5 gaps are owned by the colleague handling Event 1.
+
 - **Who:** Copilot orchestrator with Event 4 repair agents.
   **Scope:** Event 4 `rg-labuser-0620`–`rg-labuser-0632`.
   **Action:** Reran only the Lab 3 stage from an LF copy of the frozen snapshot. Read-only check of participant Search RBAC.
