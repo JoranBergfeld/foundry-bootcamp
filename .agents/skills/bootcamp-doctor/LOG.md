@@ -1,5 +1,16 @@
 # Bootcamp doctor action log
 
+## 2026-12-11T10:38:56+01:00 - 0504 ingestion follow-up
+
+Operator: Copilot. Resource group: `rg-labuser-0504`, subscription
+`f38030ba-4269-44ee-b545-b1e656ecee23`.
+
+Search REST GET indexer status now reports success: 17 input documents, zero
+failures, no errors. Index statistics still report zero chunks at this observation;
+searchable output and participant portal use remain unverified. Confirmed #103
+exists with `gh issue view`; publishing this update there. The action log is
+committed and pushed on `joranbergfeld-knowledge-source-troubleshooting`.
+
 ## 2026-12-11T10:37:52+01:00 - Lab 2 knowledge-source incident
 
 Operator: Copilot, at the organizer's request. Structural tracking:
