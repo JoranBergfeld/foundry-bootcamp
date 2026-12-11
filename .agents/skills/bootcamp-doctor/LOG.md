@@ -2,6 +2,13 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-11 14:18 +01:00: consolidated doctor PR #117 (read-only checks only)
+
+- **Who:** jochenvw (via Copilot CLI, subagents for #110, #111, #112 and #108/#109/#113).
+- **Resource groups:** all labs, 376 in 5 events, read-only. `doctor.ps1 detect` (tier 0, about 11 s) found 0 affected; `doctor.ps1 lab 0383` and `check-labs.ps1 -Only rg-labuser-0383,rg-labuser-0500` were clean.
+- **What:** opened #117, which supersedes #94, #95 (doctor part), #97, #104, #105 and #114. It adds the runner, fault catalog, run records, DoctorCommon, the expectations manifest, Pester CI and the capacity preflight, and fixes all 11 open review threads. Full Pester: 390 passed, 0 failed, 1 skipped (#116).
+- **Follow-ups:** review #115 and #117. The `fix` path of `doctor.ps1` is untested live. #109 sampling is deferred.
+
 ## 2026-12-11 13:20 +01:00: doctor design reflection; LOG.md moved to main
 
 - **What:** no Azure changes. `LOG.md` moved to `main` (`AGENTS.md`: docs and context go to `main`), taken from #95, which contains every entry of #105 too.
