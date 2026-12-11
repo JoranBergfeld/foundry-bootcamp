@@ -1,0 +1,190 @@
+{
+  "schemaVersion": 1,
+  "contract": {
+    "result": "Every detector and fixer run through doctor.ps1 yields one result per lab: { ResourceGroup, SubscriptionId, Fault, Status, Detail }.",
+    "status": {
+      "ok": "the fault is not present on this lab",
+      "affected": "the fault is present (detect), or still present after the fix (fix)",
+      "fixed": "affected before the fix, ok after the re-detect",
+      "skipped": "deliberately not checked or not fixed; Detail says why (active deployment, not applicable, not in detector output)",
+      "error": "the detector or fixer failed for this lab; Detail has the message"
+    },
+    "tier": {
+      "0": "one Resource Graph query covers all labs in seconds; always run fleet-wide",
+      "1": "parallel ARM calls; fleet-wide on request (-MaxTier 1), otherwise only on named or suspect labs",
+      "2": "data plane (Foundry, Search, Storage); only on named or suspect labs unless asked"
+    },
+    "runner": {
+      "auto": "doctor.ps1 runs the detector and fixer itself",
+      "manual": "doctor.ps1 prints the commands in 'manual'; wrapping it is not worth it (long-running, per-subscription or needs an LF worktree)"
+    },
+    "adapter": {
+      "named-labs": "the script's host output names each affected lab (rg-labuser-NNNN) on its own line; warnings naming a lab are errors; every other lab in scope is ok",
+      "mcp-image": "{outDir}\\before.json: State ok | at-risk (affected) | no-app (skipped)",
+      "support-calls-seed": "{outDir}\\results.json: Result ok | empty (affected) | no-lab5 (skipped) | error",
+      "lab6": "{outDir}\\lab6.json: affected when connections, project-identity roles or participant viewer roles are missing"
+    },
+    "placeholders": {
+      "{outDir}": "a fresh artifact folder per detector or fixer invocation",
+      "{platformSubscriptionId}": "the event's rg-ai-platform subscription (perEvent only)",
+      "{labSubscriptionIds}": "the event's lab subscriptions (perEvent only)"
+    },
+    "fixerUnit": {
+      "lab": "one fixer invocation per lab; -Parallel labs at a time",
+      "batch": "one invocation per batchSize labs; the fixer parallelises inside, so batches run -Parallel / batchSize at a time",
+      "event": "one invocation per event with that event's ring labs (platform-level fixes), at most 3 at a time"
+    }
+  },
+  "faults": [
+    {
+      "id": "mcp-image",
+      "title": "mcp-time pulls from Docker Hub",
+      "symptom": "Lab 1/4 MCP time tool fails; mcp-time /healthz unreachable, revision ImagePullBackOff (Docker Hub 429).",
+      "tier": 0,
+      "runner": "auto",
+      "detector": { "script": "fix-mcp-image.ps1", "args": ["-OutDir", "{outDir}"], "adapter": "mcp-image" },
+      "fixer": { "script": "fix-mcp-image.ps1", "args": ["-Fix", "-OutDir", "{outDir}", "-ThrottleLimit", "10"], "unit": "batch", "batchSize": 10 },
+      "verify": { "method": "redetect", "settleSeconds": 90, "note": "Resource Graph lags the image patch by 1-2 minutes; the fixer also probes /healthz." },
+      "structuralIssue": 96,
+      "needsApproval": false,
+      "doctorFixedTag": "mcp-image",
+      "followUp": []
+    },
+    {
+      "id": "search-replace",
+      "title": "AI Search failed at creation (name lock)",
+      "symptom": "bootcamp-core hangs or fails on Microsoft.Search/searchServices; srch-* provisioningState failed; no indexes or knowledge base.",
+      "tier": 0,
+      "runner": "auto",
+      "detector": { "script": "fix-search-replace.ps1", "args": [], "adapter": "named-labs" },
+      "fixer": { "script": "fix-search-replace.ps1", "args": ["-Fix", "-ThrottleLimit", "1"], "unit": "lab" },
+      "verify": { "method": "redetect", "settleSeconds": 90, "note": "Then rerun the partial-hook fix (lab-rerun) on the same labs." },
+      "structuralIssue": 99,
+      "needsApproval": true,
+      "doctorFixedTag": null,
+      "followUp": ["lab-rerun"]
+    },
+    {
+      "id": "core-redeploy",
+      "title": "bootcamp-core deployment Failed or Canceled",
+      "symptom": "Lab has no models, projects, policies or connections; bootcamp-core Failed (transient ARM error) or Canceled.",
+      "tier": 1,
+      "runner": "auto",
+      "detector": { "script": "fix-core-redeploy.ps1", "args": [], "adapter": "named-labs" },
+      "fixer": { "script": "fix-core-redeploy.ps1", "args": ["-Fix", "-ThrottleLimit", "1"], "unit": "lab" },
+      "verify": { "method": "redetect", "settleSeconds": 0, "note": "A core rerun reverts in-place patches: rerun mcp-image, then lab-rerun and support-calls-seed." },
+      "structuralIssue": 106,
+      "needsApproval": false,
+      "doctorFixedTag": "core",
+      "followUp": ["mcp-image", "lab-rerun", "support-calls-seed"]
+    },
+    {
+      "id": "lab-rerun",
+      "title": "Partial lab: hook stopped after core (lab3/lab4/lab5 missing)",
+      "symptom": "Core succeeded but evals toolbox, lab4 agents, lab5 knowledge base, cost control or telemetry are missing; no credentials in the console.",
+      "tier": 2,
+      "runner": "manual",
+      "manual": {
+        "detect": ".\\.agents\\skills\\bootcamp-doctor\\scripts\\check-labs.ps1 -Only <rg-labuser-NNNN,...>",
+        "fix": ".\\.agents\\skills\\bootcamp-doctor\\scripts\\fix-lab-rerun.ps1 -Fix -ResourceGroup <rg-labuser-NNNN,...>   # from an LF worktree, 4 at a time, 7-16 min per lab",
+        "why": "Detection needs the full data-plane sweep (check-labs.ps1) and the fix reruns deploy-lab.ps1 from an LF worktree with its own watchdog and credentials output."
+      },
+      "detector": { "script": "check-labs.ps1", "args": [], "adapter": null },
+      "fixer": { "script": "fix-lab-rerun.ps1", "args": ["-Fix"], "unit": "lab" },
+      "verify": { "method": "manual", "settleSeconds": 0, "note": "check-labs.ps1 -Only <labs> reports no issues; fix-lab-rerun.ps1 already runs the seed and mcp-image follow-ups." },
+      "structuralIssue": 106,
+      "needsApproval": false,
+      "doctorFixedTag": "lab-rerun",
+      "followUp": ["support-calls-seed", "mcp-image"]
+    },
+    {
+      "id": "subscription-reader",
+      "title": "Participant holds subscription Reader",
+      "symptom": "Participant sees other labs' resource groups in their subscription (MicroHack re-granted Reader after the hook removed it).",
+      "tier": 1,
+      "runner": "auto",
+      "detector": { "script": "fix-subscription-reader.ps1", "args": [], "adapter": "named-labs" },
+      "fixer": { "script": "fix-subscription-reader.ps1", "args": ["-Fix", "-ThrottleLimit", "10"], "unit": "batch", "batchSize": 10 },
+      "verify": { "method": "redetect", "settleSeconds": 0, "note": "Role assignments are read from ARM, not Resource Graph." },
+      "structuralIssue": null,
+      "needsApproval": false,
+      "doctorFixedTag": "subscription-reader",
+      "followUp": []
+    },
+    {
+      "id": "project-storage",
+      "title": "Project identity lacks Storage Blob Data Contributor",
+      "symptom": "Portal File Search upload fails: ResourceMsiTokenDoesntHavePermissionsOnStorage.",
+      "tier": 1,
+      "runner": "auto",
+      "detector": { "script": "fix-project-storage.ps1", "args": [], "adapter": "named-labs" },
+      "fixer": { "script": "fix-project-storage.ps1", "args": ["-Fix", "-ThrottleLimit", "10"], "unit": "batch", "batchSize": 10 },
+      "verify": { "method": "redetect", "settleSeconds": 0, "note": "" },
+      "structuralIssue": null,
+      "needsApproval": false,
+      "doctorFixedTag": "project-storage",
+      "followUp": []
+    },
+    {
+      "id": "participant-telemetry",
+      "title": "Trace annotations fail (no telemetry write)",
+      "symptom": "Tracing > Annotate > save fails with 401/403.",
+      "tier": 1,
+      "runner": "auto",
+      "detector": { "script": "fix-participant-telemetry.ps1", "args": [], "adapter": "named-labs" },
+      "fixer": { "script": "fix-participant-telemetry.ps1", "args": ["-Fix", "-ThrottleLimit", "10"], "unit": "batch", "batchSize": 10 },
+      "verify": { "method": "redetect", "settleSeconds": 0, "note": "Enables local auth on Application Insights: a security setting, so it needs approval." },
+      "structuralIssue": 81,
+      "needsApproval": true,
+      "doctorFixedTag": "annotations-81",
+      "followUp": []
+    },
+    {
+      "id": "lab6-ai-platform",
+      "title": "Lab 6 AI platform, connections or roles missing",
+      "symptom": "Lab 6: no ai-platform-models / ai-platform-learn connection, gateway 401/403, or rg-ai-platform empty.",
+      "tier": 1,
+      "runner": "auto",
+      "detector": { "script": "fix-lab6-ai-platform.ps1", "args": ["-PlatformSubscriptionId", "{platformSubscriptionId}", "-LabSubscriptionId", "{labSubscriptionIds}", "-ReportPath", "{outDir}\\lab6.json"], "adapter": "lab6", "perEvent": true },
+      "fixer": { "script": "fix-lab6-ai-platform.ps1", "args": ["-Fix", "-PlatformSubscriptionId", "{platformSubscriptionId}", "-LabSubscriptionId", "{labSubscriptionIds}", "-ReportPath", "{outDir}\\lab6.json"], "unit": "event" },
+      "verify": { "method": "redetect", "settleSeconds": 0, "note": "Role assignments can lag a few minutes; rerun detect if roles still show missing." },
+      "structuralIssue": null,
+      "needsApproval": true,
+      "doctorFixedTag": "lab6",
+      "followUp": []
+    },
+    {
+      "id": "support-calls-seed",
+      "title": "Lab 5 SupportCalls table empty",
+      "symptom": "Lab 5 support agent finds no calls; readiness 'Seed call ... missing'.",
+      "tier": 2,
+      "runner": "auto",
+      "detector": { "script": "fix-support-calls-seed.ps1", "args": ["-OutDir", "{outDir}"], "adapter": "support-calls-seed", "scopeRequired": true },
+      "fixer": { "script": "fix-support-calls-seed.ps1", "args": ["-Fix", "-OutDir", "{outDir}", "-Throttle", "10"], "unit": "batch", "batchSize": 10 },
+      "verify": { "method": "redetect", "settleSeconds": 0, "note": "Needs Storage Table Data Reader at subscription scope." },
+      "structuralIssue": 98,
+      "needsApproval": false,
+      "doctorFixedTag": "support-calls-seed",
+      "followUp": []
+    },
+    {
+      "id": "capacity",
+      "title": "Region or quota capacity (Container Apps, models, Search)",
+      "symptom": "bootcamp-core fails with ManagedEnvironmentCapacityHeavyUsageError or quota errors; retries keep failing.",
+      "tier": 1,
+      "runner": "manual",
+      "manual": {
+        "detect": ".\\.agents\\skills\\bootcamp-doctor\\scripts\\preflight-capacity.ps1 -Region <region> -ManagementGroup <event mg>   # per subscription and region, before the event",
+        "fix": "None automated: retry later or move the lab to another region (#92).",
+        "why": "Per subscription and region rather than per lab, and regional Container Apps capacity is not queryable."
+      },
+      "detector": { "script": "preflight-capacity.ps1", "args": [], "adapter": null },
+      "fixer": null,
+      "verify": { "method": "manual", "settleSeconds": 0, "note": "Detect-only." },
+      "structuralIssue": 92,
+      "needsApproval": false,
+      "doctorFixedTag": null,
+      "followUp": []
+    }
+  ]
+}

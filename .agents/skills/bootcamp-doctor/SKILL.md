@@ -7,23 +7,41 @@ description: Find and fix what the MicroHack platform failed to deploy for a run
 
 Repairs a **live event** after the MicroHack platform under-delivered. Principle: *whatever the platform didn't deploy, the doctor deploys*, using the repository's own templates (idempotent, incremental), never by hand-crafting resources.
 
-| Capability | Script | Fixes |
-|---|---|---|
-| All labs, check | `scripts/check-labs.ps1` | Nothing; read-only. Finds every gap between each lab and what `deploy-lab.ps1` provisions, on the control and data plane, so you know which `fix-*` to run or write |
-| Lab 6, AI Gateway | `scripts/fix-lab6-ai-platform.ps1` | Missing platform (`rg-ai-platform`: central Foundry and its catalog models, AI Gateway, telemetry); missing lab6 connections `ai-platform-models` / `ai-platform-learn`; missing gateway roles of each lab6 project identity; missing read-only roles of participants on the platform |
-| Subscription Reader | `scripts/fix-subscription-reader.ps1` | Removes the direct subscription `Reader` that MicroHack grants participants on their lab subscription after `deploy-lab.ps1` has already removed it |
-| Project storage | `scripts/fix-project-storage.ps1` | Missing Storage Blob Data Contributor for project identities on the lab storage account; without it, portal File Search uploads fail |
-| Participant telemetry (#81) | `scripts/fix-participant-telemetry.ps1` | Missing Monitoring Metrics Publisher for the participant on the lab's Application Insights; without it, saving portal trace annotations fails (401/403). **The rollout needs approval** |
+Everything goes through one runner, `scripts/doctor.ps1`, over the fault catalog [`scripts/faults.json`](scripts/faults.json). Run it from the repository root:
 
-Later capabilities (lab3 evals toolbox, lab5 knowledge base, ...) are added as further `scripts/fix-*.ps1` with the same shape: detect, then `-Fix`, then tag the repaired resource groups `DoctorFixed=<lab>`.
+| Verb | What it does | Changes Azure? |
+|---|---|---|
+| `doctor.ps1 preflight` | Auth preflight for ARM, Graph, Foundry, Search and Storage; exit 1 = log in again | No |
+| `grant-organizer-data-roles.ps1 [-Fix]` | Start of day: the organizer's data-plane read roles at tenant root, so data checks don't return 403 | With `-Fix`: role assignments |
+| `doctor.ps1 faults` | The catalog: each fault's tier, runner, approval, `DoctorFixed` tag and structural issue | No |
+| `doctor.ps1 detect [-Fault x] [-Lab 383,...] [-MaxTier 1] [-Suspects]` | Tier 0 on all labs (seconds), higher tiers where asked; prints the impact matrix fault × event | No |
+| `doctor.ps1 lab 383` | One lab across all faults (a participant reports a problem), then how many other labs share each fault | No |
+| `doctor.ps1 fix -Fault x -Ring 1\|known\|all [-Lab ...] [-Approve]` | Fixes in widening rings with progress every minute, then re-detects | **Yes** |
+
+**The catalog is the capability table.** Each entry in `faults.json` names the symptom, the tier (0 = one Resource Graph query for all labs, 1 = parallel ARM, 2 = data plane), the detector and fixer scripts with their arguments, how to verify, `needsApproval`, the `DoctorFixed` tag and the structural issue. `runner: manual` entries (partial-lab rerun, capacity) are listed with the command to run by hand. Per-script detail (switches, timings, what `-Fix` does) is in [`references/scripts.md`](references/scripts.md); what the December 2026 event taught us is in [`references/learnings.md`](references/learnings.md).
+
+Every detector and fixer run through `doctor.ps1` yields one result per lab: `{ ResourceGroup, SubscriptionId, Fault, Status, Detail }` with `Status` one of `ok`, `affected`, `fixed`, `skipped` (Detail says why) or `error`. `faults.json` → `contract` documents it.
 
 ## Ground rules
 
-- **Detect before fixing.** Run without `-Fix` first and show the user the summary. `-Fix` creates billable resources (the platform's models and gateway) and touches every lab; confirm before running it.
-- **Never delete** participant or platform resources. The doctor only adds resources and roles. Two exceptions: it removes direct access grants that the design forbids (see Subscription Reader), and, with the user's OK, role assignments that a broader one already covers when a limit forces it (see Learnings).
+- **Auth preflight first, every session.** Before any sweep, fix or subagent, run `doctor.ps1 preflight` (`scripts/preflight-auth.ps1`). It gets a token for each audience (ARM, Microsoft Graph, Foundry, Search, Storage) and makes one real call with it. If it exits 1, **stop and ask the user to run the `az login --scope …` command it prints**, then rerun the preflight. A Graph CAE (Continuous Access Evaluation) challenge or an expired token otherwise surfaces mid-run as false 401s or a stuck rerun, and costs far more time than one login. Subagents share this machine's az cache, so one preflight in the orchestrating session covers them. `detect`, `lab` and `fix` run the preflight for the audiences they need; long sweeps: rerun it if a token has under 20 minutes left (`-MinValidMinutes`).
+- **Pick the fastest form of parallelism.**
+  - Fleet-wide REST work (detect or grant across hundreds of labs): parallel workers inside one script (`ForEach-Object -Parallel`, moderate throttle). `doctor.ps1 fix` keeps 10 labs in flight by default (`-Parallel`).
+  - Independent multi-step workstreams (one event's reruns, an investigation, filing issues): background subagents, with this session orchestrating.
+  - Don't do both on the same labs.
+- **Detect before fixing.** `detect` and `lab` never change anything. `fix` refuses `needsApproval` faults (deletes, billable, security settings) without `-Approve`: get the user's OK first.
+- **Fix in rings.** Ring `1` (one lab), then `known` (the labs you named, or the first five affected), then `all`. `fix` only widens a ring after the previous ring of the same fault went clean in the run records (`-SkipRingGate` overrides; log why), and skips labs with a deployment running or finished in the last 15 minutes (`-SkipActiveMinutes`), so it doesn't race others.
+- **Never delete** participant or platform resources. The doctor only adds resources and roles. Two exceptions: it removes direct access grants that the design forbids (see Subscription Reader in [`references/scripts.md`](references/scripts.md)), and, with the user's OK, role assignments that a broader one already covers when a limit forces it (see [`references/learnings.md`](references/learnings.md)).
 - **Foundry bootcamp only.** The `traininglab-*` subscriptions also host the data bootcamp. Labs are identified as `rg-labuser-*` groups containing a `foundry-bootcamp-*` account.
 - Code changes to this skill or the templates go through a PR with one reviewer (see `AGENTS.md`).
 - **Every fault gets two tracks:** an in-place fix now, and a GitHub issue for the structural fix. See below.
+- **Log every action in [`LOG.md`](LOG.md).** `doctor.ps1` writes a run record for every `detect`, `lab` and `fix` to [`runs/`](runs/) and regenerates the run table at the top of `LOG.md` and [`STATUS.md`](STATUS.md) (`scripts/render-log.ps1`). For anything else (a manual intervention, a `runner: manual` fault, a grant you gave yourself, a decision), add a hand-written entry (newest first) below the generated table as you go, not afterwards. Each entry has:
+  - the date and time (local, with the offset), and who ran it
+  - the resource groups involved (or `all labs`, with the count)
+  - what was run, with the exact command and switches
+  - the outcome: findings per resource group, what changed, the report path, and follow-ups such as a rerun or an issue
+  
+  Record read-only checks too. The log is a record, not code: commit and push `LOG.md`, `STATUS.md` and `runs/` directly to `main` after each session.
 
 ## Two tracks per fault: save the event, then fix the cause
 
@@ -51,196 +69,56 @@ A doctor run rescues the session in progress; it doesn't stop the next event fro
      A fresh `deploy-lab.ps1` deployment has it, `check-labs.ps1` reports no finding, and a Pester test covers it.
      ```
 
-   - **Cross-link:** name the issue in the `fix-*.ps1` header and in the capability table above. Where a tag value is specific to the fault, include the issue number, for example `annotations-81`.
+   - **Cross-link:** name the issue in the `fix-*.ps1` header and in its `faults.json` entry (`structuralIssue`). Where a tag value is specific to the fault, include the issue number, for example `annotations-81`.
    - **Closing:** the issue closes when the structural PR merges, not when the doctor has run.
 
 End every doctor run with both tracks per fault, for example "fixed in place: 312 labs, `DoctorFixed=lab6`; structural: #NN (new) / #81 (existing) / already on `main` via #82".
+
+## Procedure: preflight → detect → size → fix in rings → verify → record
+
+**Mass failure** (many labs broken after a deployment):
+
+1. `doctor.ps1 preflight`. Exit 1: stop, have the user log in, rerun. Once per day, before the first sweep: `scripts/grant-organizer-data-roles.ps1 -Fix` (see Prerequisites).
+2. `doctor.ps1 detect`. Tier 0 over all labs takes seconds. Add `-Suspects` to run the tier-1 and tier-2 detectors on the labs tier 0 flagged, `-MaxTier 1` to run tier 1 on all labs (a minute or two), or `-Fault x` for one fault everywhere.
+3. **Size it.** Read the impact matrix (affected/total per event, first labs) to the user, with what each fix changes and whether it needs approval. Check `doctor.ps1 faults` for the order: a `core-redeploy` reverts in-place patches, so its follow-ups (mcp-image, lab-rerun, support-calls-seed) come after it.
+4. **Fix in rings.** `doctor.ps1 fix -Fault x -Ring 1`, then `-Ring known`, then `-Ring all` (add `-Approve` once the user agreed for `needsApproval` faults). Relay the progress line (`[HH:mm] <fault>: done/total (pct), min; ran N`) each minute.
+5. **Verify.** `fix` waits the catalog's settle time (Resource Graph lag), re-detects the ring and prints fixed / still affected / skipped / error per lab. Rerun the ring later for skipped labs. For the final verdict per lab, `scripts/validate-labs.ps1` runs the strict readiness contract.
+6. **Record.** The run records and generated tables are written for you. Add hand-written `LOG.md` entries for anything else, do the structural track (below), and commit and push `LOG.md`, `STATUS.md` and `runs/`.
+
+**One participant reports a problem:** `doctor.ps1 lab 383` checks that lab for every fault (tier 0 fleet-wide for free) and, for each fault it finds, says how many other labs share it (`shared: 12/376 labs (E1 4/100, ...)`). Tier-1 faults are sized across all labs automatically; tier-2 faults print the `detect -Fault x` to size them. Then fix that lab first (`fix -Fault x -Ring 1 -Lab 383`) and widen the ring if others share it.
+
+**Manual faults** (`runner: manual`) print their detect and fix commands instead; run them by hand and log them.
+
+### Run records (`runs/`)
+
+Every `detect`, `lab` and `fix` writes `runs/<yyyyMMdd-HHmmss>-<verb>-<subject>.json`: who (the az signed-in user), when, the arguments, the scope (labs, events), counts per fault and event (`fleet: true` when all labs were checked), before/after counts and every ring lab's result for a fix, the deployment ids created during a fix, and the local artifact folder with each script's output. Detect records keep only the non-`ok` results, so they stay a few KB.
+
+**`runs/` is committed**, like `LOG.md`: it is the audit trail of what the doctor changed and why, and the ring gate reads it. The repository is public, so a record holds no secrets, but it does hold the operator's sign-in name and subscription ids, as `LOG.md` already does. `scripts/render-log.ps1` regenerates the run table in `LOG.md` (between the `doctor-runs` markers; the hand-written history is left untouched) and `STATUS.md` (one row per catalog fault, from its newest fleet-wide detection). It is deterministic: rerunning it without new records changes nothing.
+
+## Adding a fault
+
+Use this for every new fault. `scripts/fix-mcp-image.ps1` is the reference implementation.
+
+1. **Identify on one lab.** Find the cause on a lab that shows the symptom (revision state, deployment operations, error code), not only the symptom. Prove the in-place fix on that lab before you script it.
+2. **Make detection cheap.** Detect the cause from one Resource Graph query over all Foundry labs, which takes seconds (tier 0). Classify each lab, for example `ok`, `at-risk`, `no-app`. Fall back to parallel ARM (tier 1) or data-plane calls (tier 2) only for what Resource Graph can't see, and make expensive probes (cold starts, data plane) a switch such as `-ProbeHealth`.
+3. **Shape the script** like the others: `scripts/fix-<fault>.ps1` detects by default, repairs with `-Fix`, takes `-ResourceGroup` and `-ThrottleLimit`, skips labs with an active deployment, verifies each lab inside its worker and tags it `DoctorFixed=<fault>`. Either name each affected lab (`rg-labuser-NNNN: <why>`) on its own host line, which the `named-labs` adapter reads, or write a JSON report and add an adapter to `ConvertFrom-DoctorDetector` in `scripts/DoctorRunner.psm1`.
+4. **Add it to `faults.json`** with its tier, detector and fixer arguments, fixer unit (`lab`, `batch` or `event`), `needsApproval`, tag, structural issue and follow-ups. `tests/doctor/DoctorRunner.Tests.ps1` validates the catalog. If wrapping it isn't worth it, add it as `runner: manual` with the commands.
+5. **Run it through the doctor:** `detect -Fault <fault>`, then `fix` in rings. Open the GitHub issue for the structural fix (two tracks per fault).
+
+**az CLI from scripts:** pass KQL on one line. A multi-line argument makes `az.cmd` hang silently.
 
 ## Prerequisites
 
 - PowerShell 7+, `az login` to the event tenant as an identity with Owner on the platform subscription and the lab subscriptions (management-group Owner works). Az PowerShell modules (`Az.Accounts`, `Az.Resources`) are installed; the doctor signs them in with the az CLI token, so `Connect-AzAccount` is not needed.
 - `bicep.exe` on PATH or in `%USERPROFILE%\.azure\bin` (`az bicep install`).
-- For `check-labs.ps1`'s Foundry checks (agents, datasets, toolboxes, evaluation rule): a Foundry data-plane role. Management-group Owner is control plane only and gets HTTP 403. Grant yourself `Foundry User` (`53ca6127-db72-4b80-b1b0-d745d6d5456d`) once, at the management group that holds the Foundry lab subscriptions. Without it those checks are reported as unverified.
+- **Data-plane roles, once per day, at tenant root:** `scripts/grant-organizer-data-roles.ps1 -Fix`. Management-group Owner is control plane only, so without data roles every Search, Storage and Foundry check gets HTTP 403 and is reported as unverified. The script grants the signed-in organizer Search Index Data Reader, Storage Blob Data Reader, Storage Table Data Reader and Foundry User at the tenant root management group: four assignments cover every event and every lab added later (the data bootcamp gets read access too; accepted). It reads your `oid` from the ARM token, so a stale Graph login doesn't block it, and waits until a lab's data plane answers 200 (it took under a minute on 11 December 2026). Without `-Fix` it only reports what is missing. `preflight-auth.ps1` points to it when a data-plane probe returns 403.
+- For `validate-labs.ps1` and `fix-support-calls-seed.ps1`, you also need Search Index Data Reader, plus Storage Blob Data Reader and Storage Table Data Reader. **Grant the storage roles at subscription scope.** At management-group scope they still returned 403 after 45 minutes; at subscription or resource-group scope they work within about 2 minutes. A lab5-only rerun (`provision-lab5.ps1`) writes blobs and tables, so it needs the **Contributor** variants of both; with Reader it fails on a blob HEAD with 403.
+- Record every grant you give yourself in `LOG.md`, so the organizers can remove them after the event.
 
-## All labs: check
 
-```powershell
-.\.agents\skills\bootcamp-doctor\scripts\check-labs.ps1                       # all labs, about 4 minutes for 350
-.\.agents\skills\bootcamp-doctor\scripts\check-labs.ps1 -Only rg-labuser-0084  # some labs
-```
+## Reference
 
-GET calls only, one parallel worker per lab (`-Throttle`, default 80). For each lab it checks:
-- **Control plane:**
-  - Resources and their provisioning state.
-  - Every resource-group deployment that didn't succeed.
-  - Model deployments and projects.
-  - Connections per project.
-  - Model policies, RAI policy and cost control.
-  - Storage containers.
-  - Function app state and the MCP container app's `/healthz`.
-- **Search:** indexes, knowledge base, baseline document count, and indexer status.
-- **Foundry:** agents per project, evaluation datasets, toolboxes, and the lab5 continuous evaluation rule.
-
-It prints:
-1. Every explicit finding, with the number of labs affected.
-2. "Missing vs majority": any item that at least 90% of labs have but some lack. This catches drift the explicit checks don't know about.
-
-The JSON report path is printed.
-
-How to read the results:
-- **Ignore, not lab problems:**
-  - `Failure-Anomalies-Alert-Rule-Deployment-*` failures (`MissingSubscriptionRegistration` for `microsoft.alertsmanagement`).
-  - `PolicyDeployment_*` failures, which come from tenant governance.
-- **Still provisioning:** labs whose `bootcamp-core` deployment ran within the last hour. Recheck them later.
-- **Where the hook stopped:** `deploy-lab.ps1` provisions lab3 evaluations, then lab4, then lab5, and throws on any missing output, which leaves no credentials. The first missing step tells you where it stopped. For example, `missing agent lab4-dev/demo-agent-dev` together with no lab5 assets means it stopped in lab4.
-
-## Lab 6: AI Gateway
-
-```powershell
-# 1. Detect (read-only, ~20 s for 340 labs)
-.\.agents\skills\bootcamp-doctor\scripts\fix-lab6-ai-platform.ps1
-
-# 2. Fix everything (after the user confirms)
-.\.agents\skills\bootcamp-doctor\scripts\fix-lab6-ai-platform.ps1 -Fix
-
-# Only some labs
-.\.agents\skills\bootcamp-doctor\scripts\fix-lab6-ai-platform.ps1 -Fix -ResourceGroup rg-labuser-0075, rg-labuser-0149
-
-# Several events visible: name this event's platform and lab subscriptions
-.\.agents\skills\bootcamp-doctor\scripts\fix-lab6-ai-platform.ps1 -Fix -PlatformSubscriptionId <sub> -LabSubscriptionId <sub1>, <sub2>
-```
-
-It discovers everything itself: the event name and platform subscription from the `rg-ai-platform` tags, the labs and their lab6 project identities from Resource Graph, and the participants as the user Owner of each lab resource group. If no `rg-ai-platform` exists at all, pass `-PlatformSubscriptionId` (a subscription participants can't write to) and `-EventName` (the MicroHack event name).
-
-Lab resource groups carry no event tag. When more than one event has an `rg-ai-platform`, `-Fix` refuses to run until you pass `-LabSubscriptionId` (this event's lab subscriptions) or `-ResourceGroup`, so it never grants another event's participants access to this platform.
-
-The platform is reused only when deployment `ai-platform` succeeded **and** the `rg-ai-platform` tag `ai-platform-state` (read from Resource Manager) is `ready` or `deploying`. Otherwise `-Fix` redeploys it, which re-checks that participants can't write to the platform subscription.
-
-### What `-Fix` does, and where it runs in parallel
-
-1. **Platform**: runs only if deployment `ai-platform` hasn't succeeded, or if a central model deployment differs from `ai-platform-catalog.json`. A model differs if it is missing, has the wrong model or version, isn't `GlobalStandard`, is below `minimumCapacity`, or hasn't succeeded; detection prints each model's actual state.
-
-   The doctor runs `labautomation/ai-platform/deploy-ai-platform.ps1` as a background job via `scripts/invoke-ai-platform-deploy.ps1`, which stands in for MicroHack's `Get-MhhGroupName`, `Get-MhhStableHash` and `Update-MhhToken`. It reuses an existing platform's name suffix and existing model capacity. This is the long pole: roughly 15-40 minutes.
-2. **As soon as `ai-platform` succeeds**, the doctor stops waiting. The job keeps configuring telemetry and tagging the platform `ready` in parallel while the doctor fixes the labs.
-3. **Labs and viewers**: every missing piece becomes one ARM deployment, and all are submitted in parallel (`-ThrottleLimit`, default 24) over plain REST, with each template compiled once.
-   - `ai-platform-connections` in each lab resource group.
-   - `ai-platform-access` in each lab resource group. It writes the project identity's gateway roles into `rg-ai-platform`.
-   - `ai-platform-viewers-doctor-*` in `rg-ai-platform`, one per 100 participants.
-   - Gateway telemetry roles (Monitoring Reader, Monitoring Data Reader, Log Analytics Reader) on the Application Insights managed resource group, as direct role assignments: a deny assignment there blocks template deployments. Only checked on a reused platform; a redeploy grants them itself.
-
-   The doctor then polls the deployments in parallel until they finish.
-4. **Verify**: re-detects, prints before/after counts, and writes a JSON report (path printed). Resource Graph can lag role assignments by a few minutes, so rerun detection if roles still show missing right after a successful run.
-5. **Tag**: every lab resource group that was repaired and is now healthy, plus `rg-ai-platform` when the doctor deployed or extended it, gets the tag `DoctorFixed=lab6`. The tag is comma-appended to any earlier fixes, for example `lab5,lab6`. Find the tagged groups with Resource Graph: `resourcecontainers | where tags.DoctorFixed contains 'lab6'`.
-6. Prints the platform values (gateway URL, models endpoint, ...). MicroHack would normally publish these as participant credentials; share them with participants if the console doesn't.
-
-Rerunning is always safe and only fills gaps.
-
-### Known causes
-
-- **The global hook ran but `rg-ai-platform` is empty, tagged `deploying`, and has several `ai-platform-viewer-role-*` subscription deployments.** `ai-platform.bicep` used to create six role assignments per participant in one template. Above about 130 participants this exceeded ARM's 800-resource limit, so preflight failed every time. Fixed by `ai-platform-viewers.bicep` (batched modules). The event needs this fix merged, or the doctor run from a branch that has it.
-- **`rejected` tag:** participants can write to the platform subscription. Pick another subscription with `-PlatformSubscriptionId`.
-- **Different names after a MicroHack rerun:** MicroHack's real `Get-MhhStableHash` is not public, so a platform the doctor creates may use a different suffix than one the console creates. After the doctor has deployed the platform, don't rerun the global hook for that event.
-
-### Report fields
-
-Per lab: `ResourceGroup`, `SubscriptionId`, `Account`, `Participants`, `ProjectPrincipalId`, `MissingConnections`, `ProjectRoles` (expected: aliases + tool servers in `ai-platform-catalog.json`, currently 3), and `ViewerRolesMissing` (participants with fewer than 4 viewer roles on the platform: Reader on `rg-ai-platform`, Foundry Viewer, AI Gateway Developer, Log Analytics Reader).
-
-## Subscription Reader
-
-```powershell
-.\.agents\skills\bootcamp-doctor\scripts\fix-subscription-reader.ps1        # detect
-.\.agents\skills\bootcamp-doctor\scripts\fix-subscription-reader.ps1 -Fix   # remove, tag, re-detect
-```
-
-**Why:** the only direct grant participants should hold is Owner on their own lab resource group (`labautomation/README.md`, Participant RBAC). `deploy-lab.ps1` removes the participant's subscription `Reader` when the hook starts. MicroHack sometimes grants it again after the hook has run, so some labs end up with it and others don't.
-
-**Scope:**
-- Only Foundry participants: the user Owner of a `rg-labuser-*` resource group that holds a `foundry-bootcamp-*` account.
-- Only `Reader` assigned at exactly `/subscriptions/{lab subscription}`. Assignments are listed from ARM rather than Resource Graph, because Resource Graph's `authorizationresources` lags behind.
-- Each fixed resource group is tagged `DoctorFixed=subscription-reader`.
-- Rerun it if MicroHack grants the role again.
-
-## Project storage (File Search uploads)
-
-```powershell
-.\.agents\skills\bootcamp-doctor\scripts\fix-project-storage.ps1        # detect
-.\.agents\skills\bootcamp-doctor\scripts\fix-project-storage.ps1 -Fix   # grant, tag DoctorFixed=project-storage
-```
-
-**Symptom:** uploading in the portal (Toolbox → File search → Upload files, lab 1 step 2b) fails with `ResourceMsiTokenDoesntHavePermissionsOnStorage`: "Foundry project MSI …/lab1 doesn't have appropriate permissions on the storage account st…".
-
-**Why:** the portal stages uploads in the lab storage account using the project's own managed identity. Uploading through the API does not go through that account, so a test via the API succeeds and hides the problem. `foundry-core.bicep` used to grant Storage Blob Data Contributor only to the lab3 and lab5 project identities; it now grants it to every project.
-
-**How:** the script grants the role to each project identity that lacks it, in parallel. It names each assignment the way bicep's `guid(storage.id, project.id, roleDefinitionId)` would, so a later template run finds the existing assignment instead of failing with `RoleAssignmentExists`.
-
-**Run on 4 December 2026:** 1,795 grants across 359 labs in about 7 minutes.
-
-## Participant telemetry (trace annotations, #81)
-
-```powershell
-.\.agents\skills\bootcamp-doctor\scripts\fix-participant-telemetry.ps1        # detect
-.\.agents\skills\bootcamp-doctor\scripts\fix-participant-telemetry.ps1 -Fix   # grant role + enable local auth, tag DoctorFixed=annotations-81
-```
-
-**Symptom:** Tracing → trace → **Annotate** → save fails with 401 or 403.
-
-**Why:** a portal annotation is a telemetry write (`gen_ai.evaluation.result`) into the project's Application Insights. It needs **both**, and the script checks and repairs both:
-1. the participant's Entra token carries `Microsoft.Insights/Telemetry/Write` (Monitoring Metrics Publisher);
-2. local auth is enabled on the component (`DisableLocalAuth: false`).
-
-Since #82, `foundry-core.bicep` does both, so only events deployed from an older commit need this fix. Enabling local auth changes a security setting on every lab's Application Insights: get the user's explicit OK for it, as for the role rollout.
-- Without a token: 401 "Authentication required".
-- With a token but without the role: 403.
-
-Participants' resource-group Owner role has no data actions. PR #82 adds the grant to `foundry-core.bicep`.
-
-**How:** the participant is the User with Owner directly on `rg-labuser-*`. The script grants that user the role on `appi-<suffix>` and names the assignment like bicep's `guid(insights.id, participantId, roleDefinitionId)`, so PR #82's template finds it on a later run. Where `DisableLocalAuth` is `true`, it PUTs the component back with only its writable properties and `DisableLocalAuth: false`, keeping retention, ingestion and network settings.
-
-**Status, 4 December 2026:**
-- Only `rg-labuser-0115` is fixed (a hotfix); 359 labs are still missing the grant.
-- **Don't run `-Fix` on all labs until @MathieuRietman approves #81/#82.**
-
-## Learnings (December 2026 event, ~355 labs)
-
-### Who is who
-- **Foundry participant:** the user Owner of a `rg-labuser-NNNN` group that holds a `foundry-bootcamp-*` account. The group number is the user number (`labuser-NNNN@<tenant>`).
-- **Not every labuser is a Foundry participant.** User number ranges don't map to bootcamps: data bootcamp users have Reader on their lab group and `rg-agentic-data-lab05-*`. Always discover participants from the resources; never assume a range.
-- **Labs keep arriving during the event.** Seven appeared while fixes were running. Rerun detection before you report, and again later.
-
-### Azure limits to plan for
-| Limit | Hit when | Response |
-|---|---|---|
-| 800 resources per ARM template | 6 viewer roles × ~130 participants in `ai-platform.bicep` | Batch into nested modules of 100 (`ai-platform-viewers.bicep`); Pester asserts batch × roles ≤ 800 |
-| 4,000 role assignments per subscription | Platform subscription at ~350 participants: per participant 3 project-identity roles + 6 viewer + 3 telemetry, plus inherited ones | Prefer resource-group scope over per-resource roles. Per participant now: Reader on `rg-ai-platform`, Foundry Viewer, AI Gateway Developer, Log Analytics Reader, 3 telemetry roles. Next step, if needed: one Entra group |
-
-To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authorization/roleAssignments` and group by scope and role. `RoleAssignmentLimitExceeded` means the subscription is full.
-
-### Where the truth is
-- **Role assignments:** ARM `roleAssignments?api-version=2022-04-01`, one call per subscription in parallel (follow `nextLink`). Resource Graph `authorizationresources` lags behind and misses assignments: it reported a complete user as broken.
-- **Resources:** Resource Graph is current enough. It returns 429 under load, so retry.
-- **Foundry content (agents, datasets, toolboxes):** data plane only. Management-group Owner gets 403 there (see Prerequisites).
-
-### Speed
-- **Plain ARM REST in `ForEach-Object -Parallel`, using the az CLI token, for everything bulk.** For example, 676 lab deployments, 767 role grants, and 1,044 deletions each took a few minutes.
-- **Az cmdlets are slow at this scale.** `deploy-ai-platform.ps1` grants the telemetry roles one at a time with `New-AzRoleAssignment` (about 10 per minute), which blocks the `ready` tag for over an hour. When it hangs, grant the roles in parallel over REST, stop the job, and set the `rg-ai-platform` tags `ai-platform-state=ready` and `ai-platform-telemetry=enabled` yourself.
-- **The platform deployment takes about 16 minutes** (swedencentral). Labs can be fixed as soon as deployment `ai-platform` succeeds.
-
-### ARM behaviour
-- **409 `DeploymentActive` on a retried PUT** means ARM already accepted the first one. Poll it; don't fail.
-- **409 `RoleAssignmentExists`:** the same principal, role and scope already exist under a different assignment name. Templates name assignments `guid(scope, principal, role)`, so a grant made by hand blocks the template deployment that comes later. Either let the template make the grant, or delete the manual assignment before the doctor redeploys it.
-- **Deleting a narrower role that a broader one covers loses no access.** For example, Reader on a resource is redundant once the user has Reader on its resource group. This is how the platform subscription got back below its limit.
-
-### Activity Log noise (not a fault)
-- **`accounts/listkeys/action` BadRequest "Failed to list key. disableLocalAuth is set to be true"** is expected. It made up 99% of participant failures in the first three sessions: about 10k calls from 154 users. Almost all come from the Foundry portal (appid `cb2ff863-…`), which polls for keys. The labs are keyless by design (`disableLocalAuth: true` in `foundry-core.bicep`). The same users kept working through labs 1–3, and 130 of them had no other failure. Ignore these errors, and the `projects/listKeys` and `connections/listSecrets` failures with the same cause.
-- **Off-script errors seen in lab 1** were not platform faults. Participants created their own Foundry resources (policy denies West Europe), clicked Publish to Teams (`Microsoft.BotService` is not registered; step 5 is look-only), or created Logic Apps (keyless storage). Point participants back to the lab steps.
-
-### PowerShell and az gotchas
-- **`az ... --query "[?...]"` breaks in PowerShell** because of the az cmd wrapper ("was unexpected at this time"). Use `-o json | ConvertFrom-Json` and filter in PowerShell.
-- **`Set-StrictMode`:** wrap result sets in `@()` (a single result or none has no `.Count`). Check optional properties with `PSObject.Properties['x']`; a resource group without tags has no `tags` property at all.
-- **Runspaces and `pwsh -File` children** don't inherit functions or tokens. Pass the REST helper as a string (`$using:invokeArmText`) and the token via `$using:`.
-- **The KQL word `missing` is reserved.** Don't use it as a column name.
-
-### Known gaps (not automated yet)
-- **Telemetry roles are not checked by the doctor.** Participants need Monitoring Reader, Monitoring Data Reader and Log Analytics Reader on `ai_appi-<platform appi>_*_managed`. Grant them by REST for new participants.
-- **Partially provisioned labs are not repaired.** `rg-labuser-0075`, `0149` and `0210` are missing their lab3 and lab5 assets. `check-labs.ps1` finds them; no `fix-*` exists yet.
-- **Don't rerun the MicroHack global hook after the doctor has deployed the platform.** Its name suffix may differ (see Known causes).
+- [`scripts/faults.json`](scripts/faults.json): the fault catalog and the result contract.
+- [`references/scripts.md`](references/scripts.md): each script in depth (the former per-script capability table, Lab 6 platform, core redeploy, AI Search replace, partial-lab rerun, Subscription Reader, project storage, participant telemetry).
+- [`references/learnings.md`](references/learnings.md): limits, speed, precision, ARM and PowerShell gotchas, known gaps.
+- [`LOG.md`](LOG.md), [`STATUS.md`](STATUS.md), [`runs/`](runs/): what was done, the current fault status, the run records.
