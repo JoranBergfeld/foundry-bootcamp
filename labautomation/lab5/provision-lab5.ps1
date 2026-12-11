@@ -252,16 +252,19 @@ function Deploy-Copilot([hashtable]$Config) {
 }
 
 function Test-Lab5Runtime([hashtable]$Config, [object[]]$Records) {
-    if (-not $Config['VERIFY_LAB5']) { return }
-    Test-LabKnowledgeBase $Config
-    Test-LabKnowledgeMcp $Config
+    if ($Config['VERIFY_LAB5']) {
+        Test-LabKnowledgeBase $Config
+        Test-LabKnowledgeMcp $Config
+    }
     $key = Get-LabMcpKey $Config
     $headers = @{ 'x-functions-key' = $key; Accept = 'application/json, text/event-stream' }
     $initialized = Invoke-LabMcpRpc $Config $headers initialize @{
         protocolVersion = '2025-03-26'; capabilities = @{}; clientInfo = @{ name = 'lab5-seed-verification'; version = '1' }
     } 1
     $headers['MCP-Protocol-Version'] = $initialized.protocolVersion
-    Test-LabCallSeed $Config $headers $Records
+    # Always seed (#98); the full per-record read-back stays opt-in.
+    Invoke-LabCallSeed $Config $headers $Records
+    if ($Config['VERIFY_LAB5']) { Test-LabCallSeed $Config $headers $Records }
 }
 
 function Sync-Lab5EvaluationDataset([hashtable]$Config) {

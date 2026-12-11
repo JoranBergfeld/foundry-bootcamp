@@ -323,12 +323,14 @@ Copilot quality scores are expected, not a judge failure or a missing deployment
 step. Neither the notebook nor the traffic script tries to bypass this limit.
 
 Standard lab5 deployment performs no live retrieval, MCP tool-schema, call-ID
-or skill-download smoke tests and does not wait for knowledge ingestion.
+read-back or skill-download smoke tests and does not wait for knowledge ingestion.
 Set `BOOTCAMP_VERIFY_LAB5=true` only when those slower checks are explicitly
 wanted. Azure deployment errors, Function remote-build failures, resource
 ownership and version-pin checks still stop provisioning. The Function packages
-the call seed and imports missing Table rows on first MCP use; existing rows
-are never replaced.
+the call seed and imports missing Table rows on first MCP use, so provisioning
+always ends with one `list_calls` call (retried through a cold start) that
+triggers the seed; participants start with data (#98). Existing rows are never
+replaced.
 
 Both lab5 agents attach two MCP services directly, in order: `support-calls`
 through `lab5-support-calls`, then `knowledge-base` through
@@ -530,10 +532,12 @@ not another MCP tool. Console/system logs route to the existing Log Analytics
 workspace through Azure Monitor diagnostics without retrieving workspace keys.
 
 `mcp-time/server.py` and the pinned `mcp==1.26.0` requirement are embedded into
-the template at Bicep compilation. The app starts from `python:3.12.12-slim`,
+the template at Bicep compilation. The app starts from the MCR mirror of `python:3.11-slim`
+(`mcr.microsoft.com/mirror/docker/library/python:3.11-slim`; Docker Hub's
+anonymous pull limit returned HTTP 429 at event scale on scale-from-zero, #96),
 installs the SDK, then executes the packaged server. No registry, custom image
 build, service secret or separate deployment command is required. The environment
-needs outbound access to Docker Hub to pull the image, and PyPI to install the
+needs outbound access to MCR to pull the image, and PyPI to install the
 SDK and its dependencies on each cold start; installation failures terminate
 startup and appear in app logs. Startup/readiness/liveness probes protect
 traffic routing. Allow for cold-start latency; retry a timed-out first tool call.
@@ -561,7 +565,7 @@ no-auth service; no header or token is needed.
 
 | Resource | Choice |
 |---|---|
-| AI Search | `srch-<uniqueString>`, Serverless for new environments (no replicas/partitions), existing Basic retained at 1 replica/partition; semantic ranker free tier, system-assigned identity, `disableLocalAuth` (Entra only) |
+| AI Search | `srch-<uniqueString>`, or the one Search service already in the group under another name (a deleted failed service can hold its name for hours, so a replacement may be named differently; more than one service stops provisioning), Serverless for new environments (no replicas/partitions), existing Basic retained at 1 replica/partition; semantic ranker free tier, system-assigned identity, `disableLocalAuth` (Entra only) |
 | Storage | `st<uniqueString>`, StorageV2 Standard_LRS, public network access, `SecurityControl=Ignore`, shared key and public blob access disabled, OAuth default, TLS 1.2 |
 | Shared baseline container | `shared-baseline` (private); shared ticket dataset available to all six labs |
 | Shared articles container | `shared-articles` (private); support articles, not owned exclusively by one lab |
@@ -813,6 +817,12 @@ Indexer errors are reported to the operator.
 RBAC-related HTTP failures are retried for up to approximately ten minutes per
 request; indexer polling spans approximately one hour, plus request retries.
 Do not delete or reset participant resources to recover a failure.
+
+The hook records progress on the lab resource group as each step finishes:
+`lab-steps` (`core`, `baseline`, `lab3`, `lab4`, `lab5`, `credentials`, comma-separated, in that order;
+skipped labs are absent) and `lab-steps-at` (UTC). A lab that stopped partway shows its last step, so one Resource
+Graph query finds every partial lab (#106): `resourcecontainers | where name startswith 'rg-labuser-' |
+project name, steps = tostring(tags['lab-steps'])`. Tagging is best effort and never fails the lab.
 
 `ProjectManagedIdentity` is accepted by the Foundry resource provider and SDK
 but is not yet in the published `2025-06-01` Bicep types, so the template

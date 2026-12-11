@@ -274,12 +274,13 @@ Describe 'Deployment checks are opt-in' {
         Mock Get-LabMcpKey { 'test-key' }
         Mock Invoke-LabMcpRpc { @{ protocolVersion = '2025-03-26' } }
         Mock Test-LabCallSeed {}
+        Mock Invoke-LabCallSeed {}
     }
 
-    It 'does not query knowledge or call MCP tools during a standard deployment' {
-        Test-Lab5Runtime @{} @()
-        foreach ($command in @('Test-LabKnowledgeBase', 'Test-LabKnowledgeMcp', 'Get-LabMcpKey',
-            'Invoke-LabMcpRpc', 'Test-LabCallSeed')) {
+    It 'only triggers the support-call seed during a standard deployment (#98)' {
+        Test-Lab5Runtime @{} @(@{ customer_id = 'demo-alex'; call_id = 'CALL-1001' })
+        Should -Invoke Invoke-LabCallSeed -Times 1 -Exactly
+        foreach ($command in @('Test-LabKnowledgeBase', 'Test-LabKnowledgeMcp', 'Test-LabCallSeed')) {
             Should -Invoke $command -Times 0
         }
     }
@@ -288,7 +289,25 @@ Describe 'Deployment checks are opt-in' {
         Test-Lab5Runtime @{ VERIFY_LAB5 = $true } @()
         Should -Invoke Test-LabKnowledgeBase -Times 1 -Exactly
         Should -Invoke Test-LabKnowledgeMcp -Times 1 -Exactly
+        Should -Invoke Invoke-LabCallSeed -Times 1 -Exactly
         Should -Invoke Test-LabCallSeed -Times 1 -Exactly
+    }
+
+    It 'retries the seed trigger through a cold start, then fails loudly' {
+        $records = @(@{ customer_id = 'demo-alex'; call_id = 'CALL-1001' })
+        $script:SeedCalls = 0
+        Mock Invoke-LabMcpRpc -ModuleName McpDeployment {
+            $script:SeedCalls++
+            if ($script:SeedCalls -lt 2) { throw 'HTTP 503' }
+            @{ content = @() }
+        }
+        Mock Start-Sleep -ModuleName McpDeployment {}
+        & (Get-Module McpDeployment) { param($r) Invoke-LabCallSeed @{} @{} $r } $records
+        $script:SeedCalls | Should -Be 2
+
+        Mock Invoke-LabMcpRpc -ModuleName McpDeployment { throw 'HTTP 503' }
+        { & (Get-Module McpDeployment) { param($r) Invoke-LabCallSeed @{} @{} $r } $records } |
+            Should -Throw '*seed trigger failed*'
     }
 
     It 'reuses pinned skills without downloading their content by default' {

@@ -114,4 +114,25 @@ function Test-LabCallSeed {
     Write-Host "All $($Records.Count) supplied support-call IDs verified through MCP; existing records preserved."
 }
 
-Export-ModuleMember -Function Sync-LabMcpConnection, Test-LabMcp, Get-LabMcpKey, Invoke-LabMcpRpc, Test-LabCallSeed
+function Invoke-LabCallSeed {
+    # The Function seeds its table lazily on the first tool call; make that call so participants start with data (#98).
+    param([hashtable]$Config, [hashtable]$Headers, [object[]]$Records, [int]$Attempts = 3, [int]$DelaySeconds = 15)
+    $customer = [string]@($Records.customer_id | Sort-Object -Unique)[0]
+    if (-not $customer) { throw 'Support-call seed has no customer to trigger it with.' }
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            $result = Invoke-LabMcpRpc $Config $Headers 'tools/call' @{
+                name = 'list_calls'; arguments = @{ customer_id = $customer; limit = 1 }
+            } (100 + $attempt)
+            if ($result['isError']) { throw 'list_calls returned an error.' }
+            Write-Host 'Support-call table seeded through MCP list_calls.'
+            return
+        } catch {
+            # Cold starts of a fresh Function can fail the first call.
+            if ($attempt -ge $Attempts) { throw "Support-call seed trigger failed: $($_.Exception.Message)" }
+            Start-Sleep -Seconds $DelaySeconds
+        }
+    }
+}
+
+Export-ModuleMember -Function Sync-LabMcpConnection, Test-LabMcp, Get-LabMcpKey, Invoke-LabMcpRpc, Test-LabCallSeed, Invoke-LabCallSeed
