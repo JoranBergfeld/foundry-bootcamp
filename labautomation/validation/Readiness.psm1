@@ -16,6 +16,13 @@ function Get-ReadinessToken([hashtable]$Context, [string]$Audience) {
     $key = "Token:$Audience"
     $cached = $Context[$key]
     if ($cached -and $cached.At -gt (Get-Date).AddMinutes(-30)) { return $cached.Value }
+    # A parallel runner can hand in tokens (READINESS_TOKEN_MANAGEMENT, _AI, _SEARCH, _STORAGE): many concurrent az
+    # processes contend on the MSAL cache lock and take a minute per token.
+    $supplied = [Environment]::GetEnvironmentVariable("READINESS_TOKEN_$(([uri]$Audience).Host.Split('.')[0].ToUpperInvariant())")
+    if ($supplied) {
+        $Context[$key] = @{ Value = $supplied; At = Get-Date }
+        return $supplied
+    }
     $token = & az account get-access-token --subscription $Context.SubscriptionId --resource $Audience --query accessToken -o tsv --only-show-errors
     if ($LASTEXITCODE -ne 0 -or -not $token) { throw [System.IO.IOException]::new("Could not obtain an Entra token for $Audience. Sign in with az login.") }
     $Context[$key] = @{ Value = $token -join ''; At = Get-Date }
