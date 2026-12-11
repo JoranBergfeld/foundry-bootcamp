@@ -24,44 +24,19 @@ $tagValue = 'core'
 
 function Write-Step([string]$Message) { Write-Host "[doctor] $Message" -ForegroundColor Cyan }
 
-$token = (az account get-access-token --resource https://management.azure.com/ -o json | ConvertFrom-Json).accessToken
-if (-not $token) { throw 'az CLI returned no token. Run az login.' }
+Import-Module (Join-Path $PSScriptRoot 'DoctorCommon.psm1') -Force
+$doctor = Get-DoctorShare
+$null = Get-DoctorToken arm
 
-$invokeArmText = {
-    param([string]$Method, [string]$Path, [string]$Body, [string]$Token)
-    for ($attempt = 1; ; $attempt++) {
-        try {
-            $request = @{ Method = $Method; Uri = "https://management.azure.com$Path"; Headers = @{ Authorization = "Bearer $Token" }; SkipHttpErrorCheck = $true }
-            if ($Body) { $request.Body = $Body; $request.ContentType = 'application/json' }
-            $response = Invoke-WebRequest @request
-            $status = [int]$response.StatusCode; $content = "$($response.Content)"
-        } catch { $status = 0; $content = $_.Exception.Message }
-        if (($status -in @(0, 408, 429) -or $status -ge 500) -and $attempt -lt 6) { Start-Sleep -Seconds (5 * $attempt); continue }
-        return [pscustomobject]@{ Status = $status; Content = $content }
-    }
-}.ToString()
-${function:Invoke-Arm} = [scriptblock]::Create($invokeArmText)
-
-$labs = [Collections.Generic.List[object]]::new()
-$skip = $null
-do {
-    $options = @{ resultFormat = 'objectArray'; '$top' = 1000 }
-    if ($skip) { $options['$skipToken'] = $skip }
-    $body = @{ query = "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | distinct subscriptionId, resourceGroup"; options = $options } | ConvertTo-Json -Depth 4
-    $r = Invoke-Arm -Method POST -Path '/providers/Microsoft.ResourceGraph/resources?api-version=2022-10-01' -Body $body -Token $token
-    if ($r.Status -ne 200) { throw "Resource Graph query failed: HTTP $($r.Status) $($r.Content)" }
-    $json = $r.Content | ConvertFrom-Json
-    $json.data | ForEach-Object { $labs.Add($_) }
-    $skip = if ($json.PSObject.Properties['$skipToken']) { $json.'$skipToken' } else { $null }
-} while ($skip)
+$labs = @(Invoke-DoctorResourceGraph "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | distinct subscriptionId, resourceGroup")
 if ($ResourceGroup) { $labs = @($labs | Where-Object { $_.resourceGroup -in $ResourceGroup }) }
 Write-Step "Foundry labs: $(@($labs).Count)."
 
 function Get-CoreState {
     @($labs | ForEach-Object -ThrottleLimit 24 -Parallel {
-        ${function:Invoke-Arm} = [scriptblock]::Create($using:invokeArmText)
+        $d = $using:doctor; Import-Module $d.ModulePath; Use-DoctorShare $d
         $path = "/subscriptions/$($_.subscriptionId)/resourceGroups/$($_.resourceGroup)/providers/Microsoft.Resources/deployments/$($using:deploymentName)"
-        $r = Invoke-Arm -Method GET -Path "$path`?$($using:api)" -Token $using:token
+        $r = Invoke-DoctorArm -Method GET "$path`?$($using:api)"
         $state = if ($r.Status -eq 200) { ($r.Content | ConvertFrom-Json).properties.provisioningState } else { "HTTP $($r.Status)" }
         [pscustomobject]@{ SubscriptionId = $_.subscriptionId; ResourceGroup = $_.resourceGroup; Path = $path; State = $state }
     })
@@ -77,17 +52,18 @@ if (-not $Fix -or $failed.Count -eq 0) {
 }
 
 Write-Step "Resubmitting $($failed.Count) deployments with $ThrottleLimit in parallel..."
+$null = Get-DoctorToken arm
 $submitted = @($failed | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
-    ${function:Invoke-Arm} = [scriptblock]::Create($using:invokeArmText)
+    $d = $using:doctor; Import-Module $d.ModulePath; Use-DoctorShare $d
     $api = $using:api
-    $current = Invoke-Arm -Method GET -Path "$($_.Path)?$api" -Token $using:token
-    $export = Invoke-Arm -Method POST -Path "$($_.Path)/exportTemplate?$api" -Token $using:token
+    $current = Invoke-DoctorArm -Method GET "$($_.Path)?$api"
+    $export = Invoke-DoctorArm -Method POST "$($_.Path)/exportTemplate?$api"
     if ($current.Status -ne 200 -or $export.Status -ne 200) { return [pscustomobject]@{ Lab = $_; Status = "export HTTP $($export.Status)"; Content = $export.Content } }
     $parameters = [ordered]@{}
     $p = ($current.Content | ConvertFrom-Json).properties.parameters
     if ($p) { $p.PSObject.Properties | ForEach-Object { $parameters[$_.Name] = @{ value = $_.Value.value } } }
     $body = @{ properties = @{ mode = 'Incremental'; template = ($export.Content | ConvertFrom-Json).template; parameters = $parameters } } | ConvertTo-Json -Depth 100 -Compress
-    $put = Invoke-Arm -Method PUT -Path "$($_.Path)?$api" -Body $body -Token $using:token
+    $put = Invoke-DoctorArm -Method PUT "$($_.Path)?$api" -Body $body
     # 409 DeploymentActive on a retried PUT means ARM already accepted the first one.
     [pscustomobject]@{ Lab = $_; Status = $put.Status; Content = $put.Content }
 })
@@ -97,22 +73,26 @@ $targets = @($submitted | Where-Object { $_.Status -in @(200, 201, 409) } | ForE
 $deadline = [DateTime]::UtcNow.AddMinutes($TimeoutMinutes)
 do {
     Start-Sleep -Seconds 30
+    # The wait outlasts a token: refresh the shared cache once here rather than in every runspace.
+    $null = Get-DoctorToken arm
     $labs = $targets | ForEach-Object { [pscustomobject]@{ subscriptionId = $_.SubscriptionId; resourceGroup = $_.ResourceGroup } }
     $now = Get-CoreState
-    $running = @($now | Where-Object State -notin @('Succeeded', 'Failed', 'Canceled'))
+    # HTTP 401/403 after a token refresh is an access problem, not a running deployment; don't wait on it.
+    $running = @($now | Where-Object { $_.State -notin @('Succeeded', 'Failed', 'Canceled', 'HTTP 401', 'HTTP 403') })
     Write-Step "$(@($now | Where-Object State -eq 'Succeeded').Count) succeeded, $(@($now | Where-Object State -in @('Failed', 'Canceled')).Count) failed, $($running.Count) running."
 } while ($running.Count -and [DateTime]::UtcNow -lt $deadline)
 
 $fixed = @($now | Where-Object State -eq 'Succeeded')
 $now | Where-Object State -ne 'Succeeded' | ForEach-Object { Write-Warning "$($_.ResourceGroup): $deploymentName $($_.State)" }
+$null = Get-DoctorToken arm
 $tagged = @($fixed | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
-    ${function:Invoke-Arm} = [scriptblock]::Create($using:invokeArmText)
+    $d = $using:doctor; Import-Module $d.ModulePath; Use-DoctorShare $d
     $path = "/subscriptions/$($_.SubscriptionId)/resourceGroups/$($_.ResourceGroup)/providers/Microsoft.Resources/tags/default?api-version=2021-04-01"
-    $current = Invoke-Arm -Method GET -Path $path -Token $using:token
+    $current = Invoke-DoctorArm -Method GET $path
     $existing = ''
     if ($current.Status -eq 200) { $tags = ($current.Content | ConvertFrom-Json).properties.tags; if ($tags -and $tags.PSObject.Properties['DoctorFixed']) { $existing = $tags.DoctorFixed } }
     $value = (@($existing -split ',' | Where-Object { $_ }) + $using:tagValue | Sort-Object -Unique) -join ','
     $body = @{ operation = 'Merge'; properties = @{ tags = @{ DoctorFixed = $value } } } | ConvertTo-Json -Depth 4 -Compress
-    (Invoke-Arm -Method PATCH -Path $path -Body $body -Token $using:token).Status
+    (Invoke-DoctorArm -Method PATCH $path -Body $body).Status
 })
 Write-Step "Fixed $($fixed.Count) of $($failed.Count); tagged $(@($tagged | Where-Object { $_ -eq 200 }).Count) resource groups DoctorFixed=$tagValue. Rerun check-labs.ps1 for these labs."

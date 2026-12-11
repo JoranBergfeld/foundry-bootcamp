@@ -6,7 +6,9 @@
 param(
     [string]$OutDir = (Join-Path ([IO.Path]::GetTempPath()) "doctor-status-$([DateTime]::Now.ToString('yyyyMMdd-HHmm'))"),
     [string[]]$Only,
-    [switch]$FromOutDir
+    [switch]$FromOutDir,
+    # Skip preflight-auth.ps1 (run it yourself when the sweep needs fewer audiences).
+    [switch]$SkipPreflight
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,19 +17,17 @@ $ok = '✅'; $bad = '❌'; $unk = '⚠️'
 $null = New-Item -ItemType Directory -Force -Path $OutDir
 $s = $PSScriptRoot
 
-function Invoke-Graph([string]$Query) {
-    $rows = @(); $skip = $null
-    do {
-        $page = az graph query -q $Query --first 1000 @(if ($skip) { '--skip-token', $skip }) -o json | ConvertFrom-Json
-        $rows += @($page.data); $skip = if ($page.PSObject.Properties['skip_token']) { $page.skip_token } else { $null }
-    } while ($skip)
-    $rows
+Import-Module (Join-Path $PSScriptRoot 'DoctorCommon.psm1') -Force
+# Fail fast on a missing or expiring token instead of partway through a 15-minute run.
+if (-not $FromOutDir -and -not $SkipPreflight) {
+    & (Join-Path $PSScriptRoot 'preflight-auth.ps1')
+    if ($LASTEXITCODE) { throw 'Auth preflight failed; fix the login above and rerun.' }
 }
 
-$labs = @(Invoke-Graph "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | project subscriptionId, rg = resourceGroup")
+$labs = @(Invoke-DoctorResourceGraph "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | project subscriptionId, rg = resourceGroup")
 if ($Only) { $Only = @($Only -split ','); $labs = @($labs | Where-Object rg -in $Only) }
-$mgOf = @{}; Invoke-Graph "resourcecontainers | where type =~ 'microsoft.resources/subscriptions' | project subscriptionId, mg = tostring(properties.managementGroupAncestorsChain[0].name)" | ForEach-Object { $mgOf[$_.subscriptionId] = $_.mg }
-$platforms = @(Invoke-Graph "resourcecontainers | where type =~ 'microsoft.resources/subscriptions/resourcegroups' and name =~ 'rg-ai-platform' | project subscriptionId")
+$mgOf = @{}; Invoke-DoctorResourceGraph "resourcecontainers | where type =~ 'microsoft.resources/subscriptions' | project subscriptionId, mg = tostring(properties.managementGroupAncestorsChain[0].name)" | ForEach-Object { $mgOf[$_.subscriptionId] = $_.mg }
+$platforms = @(Invoke-DoctorResourceGraph "resourcecontainers | where type =~ 'microsoft.resources/subscriptions/resourcegroups' and name =~ 'rg-ai-platform' | project subscriptionId")
 $events = @($labs | Group-Object { $mgOf[$_.subscriptionId] } | Sort-Object { @($_.Group.rg | Sort-Object)[0] } | ForEach-Object -Begin { $i = 0 } -Process {
     $mg = $_.Name; $i++
     [pscustomobject]@{ Name = "E$i"; Mg = $mg; Platform = @($platforms | Where-Object { $mgOf[$_.subscriptionId] -eq $mg } | ForEach-Object subscriptionId)[0]

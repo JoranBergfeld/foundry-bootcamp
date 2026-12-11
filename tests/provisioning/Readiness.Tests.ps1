@@ -18,10 +18,35 @@ Describe 'Readiness validation primitives' {
         }
 
         It 'fetches one token per audience and reuses it' {
-            Mock az { $global:LASTEXITCODE = 0; "token-$($args[5])" }
+            Mock az { $global:LASTEXITCODE = 0; @{ accessToken = "token-$($args[5])"; expires_on = [DateTimeOffset]::UtcNow.AddMinutes(60).ToUnixTimeSeconds() } | ConvertTo-Json }
             Get-ReadinessToken $context 'https://search.azure.com/' | Should -Be 'token-https://search.azure.com/'
             Get-ReadinessToken $context 'https://search.azure.com/' | Should -Be 'token-https://search.azure.com/'
             Get-ReadinessToken $context 'https://ai.azure.com/' | Should -Be 'token-https://ai.azure.com/'
+            Should -Invoke az -Times 2 -Exactly
+        }
+
+        It 'refreshes a cached token by its expiry, not its age, and ignores a stale handed-in token' {
+            $global:ReadinessTestTokenCount = 0
+            Mock az {
+                $global:LASTEXITCODE = 0; $global:ReadinessTestTokenCount++
+                @{ accessToken = "cli-$global:ReadinessTestTokenCount"; expires_on = [DateTimeOffset]::UtcNow.AddMinutes(60).ToUnixTimeSeconds() } | ConvertTo-Json
+            }
+            # Fetched 5 minutes ago, but expires in 8: within the refresh margin.
+            $context['Token:https://management.azure.com/'] = @{
+                Value = 'old'; ExpiresOn = [DateTimeOffset]::UtcNow.AddMinutes(8); FetchedAt = [DateTimeOffset]::UtcNow.AddMinutes(-5)
+            }
+            Get-ReadinessToken $context 'https://management.azure.com/' | Should -Be 'cli-1'
+
+            $env:READINESS_TOKEN_SEARCH = 'handed-in'
+            try {
+                $env:READINESS_TOKEN_SEARCH_EXPIRES_ON = [string][DateTimeOffset]::UtcNow.AddMinutes(5).ToUnixTimeSeconds()
+                Get-ReadinessToken $context 'https://search.azure.com/' | Should -Be 'cli-2'
+                $context.Remove('Token:https://search.azure.com/')
+                $env:READINESS_TOKEN_SEARCH_EXPIRES_ON = [string][DateTimeOffset]::UtcNow.AddMinutes(50).ToUnixTimeSeconds()
+                Get-ReadinessToken $context 'https://search.azure.com/' | Should -Be 'handed-in'
+            } finally {
+                Remove-Item Env:READINESS_TOKEN_SEARCH, Env:READINESS_TOKEN_SEARCH_EXPIRES_ON -ErrorAction SilentlyContinue
+            }
             Should -Invoke az -Times 2 -Exactly
         }
 

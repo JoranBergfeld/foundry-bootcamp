@@ -11,6 +11,7 @@
 # partial lab never published them. A watchdog stops a lab that has gone idle (-IdleTimeoutMinutes) and reports it as
 # Hung; rerun it with a fresh -OutDir. Successful labs then get the SupportCalls seed and mcp-time image fixes.
 param(
+    # Resource group names (rg-labuser-*, every subscription that has one) or /subscriptions/<id>/resourceGroups/<name> ids.
     [Parameter(Mandatory = $true)] [string[]]$ResourceGroup,
     [switch]$Fix,
     [int]$ThrottleLimit = 4,
@@ -30,36 +31,54 @@ if ((Get-Content -Raw (Join-Path $repo 'labautomation\provision-evals.ps1')).Con
     throw "labautomation has CRLF line endings. Run from an LF worktree: git -c core.autocrlf=false worktree add --detach <dir> HEAD (set DOCTOR_ALLOW_CRLF=1 only for labs already provisioned from CRLF)."
 }
 $ownerRoleId = '8e3af657-a8ff-443c-a75c-2fe8c4bcb635'
+Import-Module (Join-Path $PSScriptRoot 'DoctorCommon.psm1') -Force
+$doctorModule = (Get-DoctorShare).ModulePath
 
-$names = ($ResourceGroup | ForEach-Object { "'$($_.ToLowerInvariant())'" }) -join ','
-$query = "resourcecontainers | where type =~ 'microsoft.resources/subscriptions/resourcegroups' and tolower(name) in ($names) | project name, subscriptionId, location, tags"
-$groups = @((az graph query -q $query --first 1000 -o json | ConvertFrom-Json).data)
-$missing = @($ResourceGroup | Where-Object { $_ -notin $groups.name })
-if ($missing.Count) { Write-Warning "Not found: $($missing -join ', ')" }
+# Only participant labs: rg-labuser-* groups that hold a foundry-bootcamp-* account. Names repeat across
+# subscriptions, so every lab is keyed by its subscription-qualified resource group id. -ResourceGroup takes names
+# (every subscription where that lab exists) or full /subscriptions/<id>/resourceGroups/<name> ids.
+$wanted = @($ResourceGroup | ForEach-Object { $_.Trim().TrimEnd('/').ToLowerInvariant() } | Where-Object { $_ })
+$foundry = @{}
+foreach ($a in Invoke-DoctorResourceGraph "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | distinct subscriptionId, resourceGroup") {
+    $foundry["/subscriptions/$($a.subscriptionId)/resourcegroups/$($a.resourceGroup)".ToLowerInvariant()] = $true
+}
+$groups = @(Invoke-DoctorResourceGraph "resourcecontainers | where type =~ 'microsoft.resources/subscriptions/resourcegroups' and name startswith 'rg-labuser-' | project id, name, subscriptionId, location" |
+    ForEach-Object { $_ | Add-Member -NotePropertyName Key -NotePropertyValue ("/subscriptions/$($_.subscriptionId)/resourcegroups/$($_.name)".ToLowerInvariant()) -PassThru } |
+    Where-Object { $foundry.ContainsKey($_.Key) -and ($_.Key -in $wanted -or $_.name.ToLowerInvariant() -in $wanted) })
+$missing = @($wanted | Where-Object { $w = $_; -not @($groups | Where-Object { $_.Key -eq $w -or $_.name.ToLowerInvariant() -eq $w }).Count })
+if ($missing.Count) { Write-Warning "Not found as an rg-labuser-* group with a foundry-bootcamp-* account: $($missing -join ', ')" }
 
-$labs = foreach ($g in ($groups | Sort-Object name)) {
+$labs = foreach ($g in ($groups | Sort-Object name, subscriptionId)) {
     $scope = "/subscriptions/$($g.subscriptionId)/resourceGroups/$($g.name)"
-    $ra = az rest --method get --url "https://management.azure.com$scope/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01" -o json | ConvertFrom-Json
+    $ra = (Invoke-DoctorArm -Method GET "$scope/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01" -ThrowOnError).Json
     $owners = @($ra.value | Where-Object {
         $_.properties.scope -eq $scope -and $_.properties.principalType -eq 'User' -and
         ($_.properties.roleDefinitionId -split '/')[-1] -eq $ownerRoleId
     } | ForEach-Object { $_.properties.principalId } | Select-Object -Unique)
-    [pscustomobject]@{ ResourceGroup = $g.name; SubscriptionId = $g.subscriptionId; Location = $g.location; Participants = $owners }
+    [pscustomobject]@{ Key = $g.Key; ResourceGroup = $g.name; SubscriptionId = $g.subscriptionId; Location = $g.location; Participants = $owners }
 }
 $labs | Format-Table ResourceGroup, SubscriptionId, Location, @{ n = 'Participants'; e = { $_.Participants -join ',' } } -AutoSize | Out-Host
 $noParticipant = @($labs | Where-Object { $_.Participants.Count -eq 0 })
-if ($noParticipant.Count) { throw "No participant Owner on: $($noParticipant.ResourceGroup -join ', '). Nothing was changed." }
+if ($noParticipant.Count) { throw "No participant Owner on: $($noParticipant.Key -join ', '). Nothing was changed." }
+if (-not @($labs).Count) { Write-Warning 'No labs to rerun.'; return }
 if (-not $Fix) { Write-Host 'Detect only. Rerun with -Fix to rerun deploy-lab.ps1 for these labs.'; return }
 
 $null = New-Item -ItemType Directory -Path $OutDir -Force
-$bicepDir = Join-Path $env:USERPROFILE '.azure\bin'
-if (-not (Get-Command bicep -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $bicepDir 'bicep.exe'))) { $env:PATH = "$bicepDir;$env:PATH" }
+# az CLI installs bicep under ~/.azure/bin (bicep.exe on Windows, bicep elsewhere). USERPROFILE is unset on Linux.
+$userHome = [Environment]::GetFolderPath('UserProfile'); if (-not $userHome) { $userHome = $HOME }
+$bicepDir = Join-Path (Join-Path $userHome '.azure') 'bin'
+if (-not (Get-Command bicep -ErrorAction SilentlyContinue) -and
+    ((Test-Path (Join-Path $bicepDir 'bicep.exe')) -or (Test-Path (Join-Path $bicepDir 'bicep')))) {
+    $env:PATH = "$bicepDir$([IO.Path]::PathSeparator)$env:PATH"
+}
 
 # Private azd config with the runner's pinned extensions; the operator's own azd setup is left untouched.
 $azdConfig = Join-Path $OutDir 'azd-config'
+. (Join-Path $repo 'labautomation\azd-bootstrap.ps1')
+# Installs azd when missing (Linux runner); it points AZD_CONFIG_DIR at its own directory, so set ours afterwards.
+Initialize-BootcampAzd
 $env:AZD_CONFIG_DIR = $azdConfig
 $env:AZURE_DEV_COLLECT_TELEMETRY = 'no'
-. (Join-Path $repo 'labautomation\azd-bootstrap.ps1')
 Invoke-BootcampAzd @('config', 'set', 'auth.useAzCliAuth', 'true')
 $azdTemp = Join-Path $OutDir 'azd-tmp'; $null = New-Item -ItemType Directory -Path $azdTemp -Force
 $saved = $env:TMP, $env:TEMP
@@ -73,8 +92,11 @@ Write-Host "azd extensions pinned in $azdConfig."
 
 $runner = Join-Path $OutDir 'run-lab.ps1'
 @'
-param([string]$Repo, [string]$SubscriptionId, [string]$ResourceGroupName, [string]$Location, [string[]]$Participants, [string]$CredentialFile)
+param([string]$Repo, [string]$SubscriptionId, [string]$ResourceGroupName, [string]$Location, [string[]]$Participants, [string]$CredentialFile, [string]$DoctorModule)
 $ErrorActionPreference = 'Stop'
+# pwsh -File hands "-Participants a,b" over as one string.
+$Participants = @($Participants | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+Import-Module $DoctorModule
 $null = Disable-AzContextAutosave -Scope Process
 $global:DoctorSubscription = $SubscriptionId
 $global:DoctorExpiresOn = 0
@@ -83,28 +105,22 @@ function global:Update-DoctorAz {
     # about 5 minutes before expiry, so a lab can start with only minutes left: reconnect whenever az has a newer one.
     # Two ARM audiences are cached separately; take the one that lives longest.
     $arm = @('https://management.azure.com/', 'https://management.core.windows.net/') | ForEach-Object {
-        az account get-access-token --resource $_ -o json 2>$null | ConvertFrom-Json
-    } | Where-Object { $_.accessToken } | Sort-Object { [long]$_.expires_on } | Select-Object -Last 1
+        try { Get-DoctorTokenInfo $_ } catch { }
+    } | Where-Object { $_ -and $_.Token } | Sort-Object { $_.ExpiresOn } | Select-Object -Last 1
     if (-not $arm) { if ($global:DoctorExpiresOn) { return }; throw 'az CLI returned no token. Run az login.' }
-    if ([long]$arm.expires_on -le $global:DoctorExpiresOn) { return }
+    if ($arm.ExpiresOn.ToUnixTimeSeconds() -le $global:DoctorExpiresOn) { return }
     $account = az account show -o json | ConvertFrom-Json
-    $graph = (az account get-access-token --resource-type ms-graph -o json | ConvertFrom-Json).accessToken
-    $null = Connect-AzAccount -AccessToken $arm.accessToken -MicrosoftGraphAccessToken $graph -AccountId $account.user.name `
+    $graph = Get-DoctorToken graph
+    $null = Connect-AzAccount -AccessToken $arm.Token -MicrosoftGraphAccessToken $graph -AccountId $account.user.name `
         -Tenant $account.tenantId -Subscription $global:DoctorSubscription -Scope Process -WarningAction SilentlyContinue
-    $global:DoctorExpiresOn = [long]$arm.expires_on
+    $global:DoctorExpiresOn = $arm.ExpiresOn.ToUnixTimeSeconds()
 }
 function global:Get-DoctorAccessToken {
     param([string]$ResourceUrl = 'https://management.azure.com/', [string]$ResourceTypeName, [switch]$AsSecureString, [string]$TenantId)
     if ($global:DoctorExpiresOn - [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -lt 600) { Update-DoctorAz }
-    Set-StrictMode -Off
-    # Parallel labs share the az CLI's MSAL cache; its lock file can briefly refuse access.
-    $t = $null
-    for ($i = 1; -not $t.accessToken -and $i -le 6; $i++) {
-        $t = az account get-access-token --resource $ResourceUrl -o json 2>$null | ConvertFrom-Json
-        if (-not $t.accessToken) { Start-Sleep -Seconds (5 * $i) }
-    }
-    if (-not $t.accessToken) { throw "az CLI returned no token for $ResourceUrl." }
-    [pscustomobject]@{ Token = $t.accessToken; ExpiresOn = [DateTimeOffset]::FromUnixTimeSeconds([long]$t.expires_on); Type = 'Bearer' }
+    # DoctorCommon caches per audience and retries the az CLI when parallel labs contend on its MSAL cache lock.
+    $t = Get-DoctorTokenInfo $ResourceUrl
+    [pscustomobject]@{ Token = $t.Token; ExpiresOn = $t.ExpiresOn; Type = 'Bearer' }
 }
 Update-DoctorAz
 # Az cmdlets don't pass through Get-AzAccessToken, so also refresh between statements.
@@ -112,7 +128,7 @@ $doctorTimer = [System.Timers.Timer]::new(60000)
 $null = Register-ObjectEvent -InputObject $doctorTimer -EventName Elapsed -Action { try { Update-DoctorAz } catch { } }
 $doctorTimer.Start()
 Set-Alias -Name Get-AzAccessToken -Value Get-DoctorAccessToken -Scope Global
-$env:TMP = $env:TEMP = $env:TMPDIR = Join-Path ([IO.Path]::GetTempPath()) "doctor-lab-$ResourceGroupName"
+$env:TMP = $env:TEMP = $env:TMPDIR = Join-Path ([IO.Path]::GetTempPath()) "doctor-lab-$SubscriptionId-$ResourceGroupName"
 $null = New-Item -ItemType Directory -Path $env:TMP -Force
 $out = & (Join-Path $Repo 'labautomation\deploy-lab.ps1') -DeploymentType resourcegroup -SubscriptionId $SubscriptionId `
     -ResourceGroupName $ResourceGroupName -PreferredLocation $Location -AllowedEntraUserIds $Participants
@@ -127,14 +143,14 @@ Write-Host "DOCTOR-DONE $ResourceGroupName credentials=$($credentials.Count)"
 $started = Get-Date
 $results = $labs | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
     $lab = $_
-    $log = Join-Path $using:OutDir "$($lab.ResourceGroup).log"
-    $cred = Join-Path $using:OutDir "$($lab.ResourceGroup)-credentials.json"
+    $log = Join-Path $using:OutDir "$($lab.SubscriptionId)-$($lab.ResourceGroup).log"
+    $cred = Join-Path $using:OutDir "$($lab.SubscriptionId)-$($lab.ResourceGroup)-credentials.json"
     $errLog = "$log.err"
     $idle = $using:IdleTimeoutMinutes
     $t0 = Get-Date
     $argList = @('-NoProfile', '-File', $using:runner, '-Repo', $using:repo, '-SubscriptionId', $lab.SubscriptionId,
         '-ResourceGroupName', $lab.ResourceGroup, '-Location', $lab.Location, '-Participants', ($lab.Participants -join ','),
-        '-CredentialFile', $cred) | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }
+        '-CredentialFile', $cred, '-DoctorModule', $using:doctorModule) | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }
     $proc = Start-Process pwsh -ArgumentList $argList -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError $errLog
     $null = $proc.Handle
     # Watchdog: a rerun hung on 11 December 2026 with no child process (az/azd/bicep) and an idle log for 30+ minutes.
@@ -157,13 +173,15 @@ $results = $labs | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
 }
 
 foreach ($r in @($results | Where-Object Status -eq 'Succeeded')) {
-    $id = "/subscriptions/$($r.SubscriptionId)/resourceGroups/$($r.ResourceGroup)"
-    $current = az tag list --resource-id $id -o json | ConvertFrom-Json
-    $existing = if ($current.properties.tags -and $current.properties.tags.PSObject.Properties['DoctorFixed']) { $current.properties.tags.DoctorFixed } else { '' }
-    $value = (@($existing -split ',' | Where-Object { $_ }) + 'lab-rerun' | Select-Object -Unique) -join ','
-    $null = az tag update --resource-id $id --operation Merge --tags "DoctorFixed=$value" -o none
+    $path = "/subscriptions/$($r.SubscriptionId)/resourceGroups/$($r.ResourceGroup)/providers/Microsoft.Resources/tags/default?api-version=2021-04-01"
+    try {
+        $current = (Invoke-DoctorArm -Method GET $path -ThrowOnError).Json
+        $existing = if ($current.properties.tags -and $current.properties.tags.PSObject.Properties['DoctorFixed']) { $current.properties.tags.DoctorFixed } else { '' }
+        $value = (@($existing -split ',' | Where-Object { $_ }) + 'lab-rerun' | Select-Object -Unique) -join ','
+        $null = Invoke-DoctorArm -Method PATCH $path -Body @{ operation = 'Merge'; properties = @{ tags = @{ DoctorFixed = $value } } } -ThrowOnError
+    } catch { Write-Warning "$($r.ResourceGroup) ($($r.SubscriptionId)): could not tag DoctorFixed: $_" }
 }
-$results | Format-Table ResourceGroup, Status, Log -AutoSize | Out-Host
+$results | Format-Table ResourceGroup, SubscriptionId, Status, Log -AutoSize | Out-Host
 $succeeded = @($results | Where-Object Status -eq 'Succeeded' | ForEach-Object ResourceGroup)
 if ($succeeded.Count -and -not $SkipFollowUp) {
     # A rerun doesn't seed SupportCalls (#98), and a core rerun puts mcp-time back on Docker Hub (#96).

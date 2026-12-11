@@ -6,32 +6,25 @@ param([int]$Throttle = 80, [string]$Out = (Join-Path ([IO.Path]::GetTempPath()) 
 $ErrorActionPreference = 'Stop'
 
 $q = "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | project subscriptionId, resourceGroup, account = name"
-$labs = @((az graph query -q $q --first 1000 -o json | ConvertFrom-Json).data)
+Import-Module (Join-Path $PSScriptRoot 'DoctorCommon.psm1') -Force
+$doctor = Get-DoctorShare
+$labs = @(Invoke-DoctorResourceGraph $q)
 if ($Only) { $Only = @($Only -split ','); $labs = @($labs | Where-Object resourceGroup -in $Only) }
 Write-Host "Labs: $($labs.Count)"
 
 $sw = [Diagnostics.Stopwatch]::StartNew()
-# az hands out cached tokens that may expire mid-sweep (a full sweep takes ~14 minutes), which shows up as HTTP 401.
-# Pass 2 rechecks only the labs that saw a 401, with freshly fetched tokens.
 $byRg = @{}; $todo = $labs
 for ($pass = 1; $pass -le 2 -and $todo; $pass++) {
-$tok = @{
-    arm = (az account get-access-token --resource https://management.azure.com/ -o json | ConvertFrom-Json).accessToken
-    search = (az account get-access-token --resource https://search.azure.com -o json | ConvertFrom-Json).accessToken
-    ai = (az account get-access-token --resource https://ai.azure.com -o json | ConvertFrom-Json).accessToken
-}
+# DoctorCommon shares one token cache across the runspaces, refreshes a token with less than 10 minutes left and
+# retries a 401 once with a fresh token. Pass 2 is a safety net that rechecks labs that still saw a 401.
+foreach ($audience in 'arm', 'search', 'foundry') { $null = Get-DoctorToken $audience -Force:($pass -gt 1) }
 $swept = $todo | ForEach-Object -ThrottleLimit $Throttle -Parallel {
-    $lab = $_; $tok = $using:tok
-    function Get([string]$Uri, [string]$Token, [hashtable]$Extra = @{}) {
-        $h = @{ Authorization = "Bearer $Token" } + $Extra
-        for ($i = 1; ; $i++) {
-            try { $r = Invoke-WebRequest -Uri $Uri -Headers $h -SkipHttpErrorCheck -TimeoutSec 60; $s = [int]$r.StatusCode; $c = "$($r.Content)" } catch { $s = 0; $c = $_.Exception.Message }
-            if (($s -in 0, 429 -or $s -ge 500) -and $i -lt 5) { Start-Sleep -Seconds (3 * $i); continue }
-            $j = $null; if ($c.TrimStart().StartsWith('{')) { try { $j = $c | ConvertFrom-Json -Depth 30 } catch {} }
-            return [pscustomobject]@{ S = $s; J = $j }
-        }
+    $lab = $_; $d = $using:doctor; Import-Module $d.ModulePath; Use-DoctorShare $d
+    function Get([string]$Uri, [string]$Resource, [hashtable]$Extra = @{}) {
+        $r = Invoke-DoctorRest -Uri $Uri -Resource $Resource -Headers $Extra -MaxAttempts 5 -TimeoutSec 60
+        return [pscustomobject]@{ S = $r.Status; J = $r.Json }
     }
-    function Arm([string]$Path) { Get "https://management.azure.com$Path" $tok.arm }
+    function Arm([string]$Path) { Get "https://management.azure.com$Path" 'arm' }
     function Vals($r) { if ($r.S -eq 200 -and $r.J -and $r.J.PSObject.Properties['value']) { @($r.J.value) } else { @() } }
     $issues = [Collections.Generic.List[string]]::new(); $unv = [Collections.Generic.List[string]]::new()
     $sets = [ordered]@{}
@@ -100,36 +93,36 @@ $swept = $todo | ForEach-Object -ThrottleLimit $Throttle -Parallel {
 
     # Data plane: Search ----------------------------------------------------------------------------------
     $se = "https://$srchName.search.windows.net"
-    $ix = Get "$se/indexes?api-version=2026-10-01&`$select=name" $tok.search
+    $ix = Get "$se/indexes?api-version=2026-10-01&`$select=name" 'search'
     if ($ix.S -eq 200) { $sets.indexes = @($ix.J.value.name) } elseif ($ix.S -in 401, 403) { $unv.Add("search indexes $($ix.S)") } else { $issues.Add("search indexes HTTP $($ix.S)") }
-    $kb = Get "$se/knowledgebases?api-version=2026-11-01-preview" $tok.search
+    $kb = Get "$se/knowledgebases?api-version=2026-11-01-preview" 'search'
     if ($kb.S -eq 200) { $sets.knowledgeBases = @($kb.J.value.name); if (-not $kb.J.value) { $issues.Add('no knowledge base') } } else { $issues.Add("knowledgebases HTTP $($kb.S)") }
-    $st = Get "$se/indexes('bootcamp-baseline-v1')/search.stats?api-version=2026-10-01" $tok.search
+    $st = Get "$se/indexes('bootcamp-baseline-v1')/search.stats?api-version=2026-10-01" 'search'
     if ($st.S -eq 200) { if ([int]$st.J.documentCount -lt 100000) { $issues.Add("baseline index only $($st.J.documentCount) docs") } } else { $issues.Add("baseline stats HTTP $($st.S)") }
-    $ixr = Get "$se/indexers?api-version=2026-10-01" $tok.search
+    $ixr = Get "$se/indexers?api-version=2026-10-01" 'search'
     foreach ($n in @($ixr.J.value.name)) {
-        $s = Get "$se/indexers('$n')/search.status?api-version=2026-10-01" $tok.search
+        $s = Get "$se/indexers('$n')/search.status?api-version=2026-10-01" 'search'
         if ($s.S -eq 200 -and $s.J.lastResult.status -notin 'success', 'inProgress') { $issues.Add("indexer $n last $($s.J.lastResult.status)") }
     }
 
     # Data plane: Foundry (needs a data-plane role such as Foundry User) --------------------------------
     $pe = "https://$($a.J.properties.customSubDomainName).services.ai.azure.com/api/projects"; $agents = @()
-    $probe = Get "$pe/lab1/agents?api-version=v1&limit=1" $tok.ai @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' }
+    $probe = Get "$pe/lab1/agents?api-version=v1&limit=1" 'foundry' @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' }
     $expected = if ($probe.S -in 401, 403) { $unv.Add("Foundry data plane $($probe.S): $(if ($probe.S -eq 403) { 'grant yourself Foundry User to check agents' } else { 'token rejected' })"); @{} } else {
         @{ lab3 = , 'bootcamp-support-agent'; 'lab4-dev' = , 'support-agent-dev'; 'lab4-prod' = , 'support-agent-prod'; lab5 = 'lab5-support-agent', 'lab5-support-agent-copilot', 'lab5-support-agent-hosted' } }
     foreach ($p in $expected.Keys) {
-        $r = Get "$pe/$p/agents?api-version=v1&limit=100" $tok.ai @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' }
+        $r = Get "$pe/$p/agents?api-version=v1&limit=100" 'foundry' @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' }
         if ($r.S -ne 200) { $issues.Add("agents $p HTTP $($r.S)"); continue }
         foreach ($x in @($r.J.data)) { $agents += "$p/$($x.name)"; if ($x.versions.latest.status -and $x.versions.latest.status -ne 'active') { $issues.Add("agent $p/$($x.name) $($x.versions.latest.status)") } }
         foreach ($e in $expected[$p]) { if ("$p/$e" -notin $agents) { $issues.Add("missing agent $p/$e") } }
     }
     foreach ($d in @(@('lab3', 'lab03-support-golden-jsonl-v2'), @('lab5', 'lab5-support-golden-v2')) | Where-Object { $expected.Count }) {
-        $r = Get "$pe/$($d[0])/datasets/$($d[1])/versions/1?api-version=v1" $tok.ai; if ($r.S -ne 200) { $issues.Add("dataset $($d[0])/$($d[1]) HTTP $($r.S)") }
+        $r = Get "$pe/$($d[0])/datasets/$($d[1])/versions/1?api-version=v1" 'foundry'; if ($r.S -ne 200) { $issues.Add("dataset $($d[0])/$($d[1]) HTTP $($r.S)") }
     }
     foreach ($t in @(@('lab3', 'bootcamp-support-evals'), @('lab5', 'support-toolbox'), @('lab5', 'lab5-hosted-support-tools')) | Where-Object { $expected.Count }) {
-        $r = Get "$pe/$($t[0])/toolboxes/$($t[1])?api-version=v1" $tok.ai; if ($r.S -ne 200) { $issues.Add("toolbox $($t[0])/$($t[1]) HTTP $($r.S)") }
+        $r = Get "$pe/$($t[0])/toolboxes/$($t[1])?api-version=v1" 'foundry'; if ($r.S -ne 200) { $issues.Add("toolbox $($t[0])/$($t[1]) HTTP $($r.S)") }
     }
-    $r = if ($expected.Count) { Get "$pe/lab5/evaluationrules?api-version=v1" $tok.ai @{ 'Foundry-Features' = 'Evaluations=V1Preview' } } else { [pscustomobject]@{ S = 0; J = $null } }
+    $r = if ($expected.Count) { Get "$pe/lab5/evaluationrules?api-version=v1" 'foundry' @{ 'Foundry-Features' = 'Evaluations=V1Preview' } } else { [pscustomobject]@{ S = 0; J = $null } }
     if ($expected.Count -and $r.S -ne 200) { $issues.Add("evaluationrules HTTP $($r.S)") } elseif ($expected.Count) {
         $rule = @(@($r.J.value) + @($r.J.data) | Where-Object { $_ -and ("$($_.id)$($_.name)" -like '*lab5-support-agent-continuous*') })
         if (-not $rule) { $issues.Add('missing eval rule lab5-support-agent-continuous') } elseif ($rule[0].enabled -eq $false) { $issues.Add('eval rule disabled') }

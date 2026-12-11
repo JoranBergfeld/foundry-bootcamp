@@ -4,7 +4,8 @@
     Runs the repository readiness validator (labautomation/validation/Test-AllLabs.ps1) on many labs in parallel.
 .DESCRIPTION
     Read-only. One pwsh child per lab, at most -Throttle at a time. Tokens are fetched once here and passed to the
-    children as READINESS_TOKEN_* environment variables (they last about an hour; split longer runs).
+    children as READINESS_TOKEN_* environment variables with their expiry; a child that outlives them falls back to
+    the az CLI.
     Writes one JSON per lab plus summary.json to -OutDir and prints progress every -ProgressSeconds.
     Input: -Labs as objects with rg and subscriptionId (for example from an events.json), or -ResourceGroup
     names, which are resolved through Resource Graph.
@@ -32,13 +33,15 @@ $testAll = (Resolve-Path (Join-Path $ValidationRoot 'Test-AllLabs.ps1')).Path
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 Write-Host "Validating $($Labs.Count) labs, throttle $Throttle, output $OutDir"
 
-# Fetch each audience's token once and hand it to every child (validators that honour READINESS_TOKEN_*);
-# a dozen concurrent az processes contend on the MSAL cache lock and take about a minute per token.
+# Fetch each audience's token once and hand it to every child (validators that honour READINESS_TOKEN_*), with its
+# expiry in READINESS_TOKEN_*_EXPIRES_ON; a child falls back to the az CLI once a handed-in token is close to expiry.
+# A dozen concurrent az processes contend on the MSAL cache lock and take about a minute per token.
+Import-Module (Join-Path $PSScriptRoot 'DoctorCommon.psm1') -Force
 foreach ($audience in 'management', 'ai', 'search', 'storage') {
-    $resource = @{ management = 'https://management.azure.com/'; ai = 'https://ai.azure.com/'; search = 'https://search.azure.com/'; storage = 'https://storage.azure.com/' }[$audience]
-    $token = az account get-access-token --resource $resource --query accessToken -o tsv --only-show-errors
-    if ($LASTEXITCODE -ne 0 -or -not $token) { throw "Could not get a token for $resource." }
-    [Environment]::SetEnvironmentVariable("READINESS_TOKEN_$($audience.ToUpperInvariant())", $token)
+    $resource = @{ management = 'arm'; ai = 'foundry'; search = 'search'; storage = 'storage' }[$audience]
+    $token = Get-DoctorTokenInfo $resource
+    [Environment]::SetEnvironmentVariable("READINESS_TOKEN_$($audience.ToUpperInvariant())", $token.Token)
+    [Environment]::SetEnvironmentVariable("READINESS_TOKEN_$($audience.ToUpperInvariant())_EXPIRES_ON", [string]$token.ExpiresOn.ToUnixTimeSeconds())
 }
 
 $job = $Labs | ForEach-Object -AsJob -ThrottleLimit $Throttle -Parallel {

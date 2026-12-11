@@ -7,25 +7,48 @@ $script:Arm = 'https://management.azure.com'
 $script:FoundryApi = '2025-06-01'
 $script:SearchApi = '2026-11-01-preview'
 
+$script:TokenRefreshMargin = [TimeSpan]::FromMinutes(10)
+
 function Assert-Ready([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw [InvalidOperationException]::new($Message) }
 }
 
+function Test-ReadinessTokenFresh($Entry) {
+    # Valid beyond the refresh margin, or (when az itself still hands back a token inside the margin) asked for less
+    # than a minute ago and not yet about to expire.
+    $now = [DateTimeOffset]::UtcNow
+    $Entry -and ($Entry.ExpiresOn -gt $now.Add($script:TokenRefreshMargin) -or
+        ($Entry.FetchedAt -gt $now.AddMinutes(-1) -and $Entry.ExpiresOn -gt $now.AddMinutes(1)))
+}
+
 function Get-ReadinessToken([hashtable]$Context, [string]$Audience) {
-    # One az call per audience and run: spawning az for every GET dominates the run time.
+    # One az call per audience while the token lasts: spawning az for every GET dominates the run time.
     $key = "Token:$Audience"
-    $cached = $Context[$key]
-    if ($cached -and $cached.At -gt (Get-Date).AddMinutes(-30)) { return $cached.Value }
-    # A parallel runner can hand in tokens (READINESS_TOKEN_MANAGEMENT, _AI, _SEARCH, _STORAGE): many concurrent az
-    # processes contend on the MSAL cache lock and take a minute per token.
-    $supplied = [Environment]::GetEnvironmentVariable("READINESS_TOKEN_$(([uri]$Audience).Host.Split('.')[0].ToUpperInvariant())")
-    if ($supplied) {
-        $Context[$key] = @{ Value = $supplied; At = Get-Date }
-        return $supplied
+    if (Test-ReadinessTokenFresh $Context[$key]) { return $Context[$key].Value }
+    # A parallel runner can hand in tokens (READINESS_TOKEN_MANAGEMENT, _AI, _SEARCH, _STORAGE) with their expiry in
+    # READINESS_TOKEN_*_EXPIRES_ON (Unix seconds): many concurrent az processes contend on the MSAL cache lock and take
+    # a minute per token. A handed-in token without expiry, or close to it, is ignored in favour of the CLI.
+    $name = "READINESS_TOKEN_$(([uri]$Audience).Host.Split('.')[0].ToUpperInvariant())"
+    $supplied = [Environment]::GetEnvironmentVariable($name)
+    $suppliedExpiry = 0L
+    if ($supplied -and [long]::TryParse([string][Environment]::GetEnvironmentVariable("${name}_EXPIRES_ON"), [ref]$suppliedExpiry)) {
+        $entry = @{ Value = $supplied; ExpiresOn = [DateTimeOffset]::FromUnixTimeSeconds($suppliedExpiry); FetchedAt = [DateTimeOffset]::MinValue }
+        if (Test-ReadinessTokenFresh $entry) {
+            $Context[$key] = $entry
+            return $supplied
+        }
     }
-    $token = & az account get-access-token --subscription $Context.SubscriptionId --resource $Audience --query accessToken -o tsv --only-show-errors
-    if ($LASTEXITCODE -ne 0 -or -not $token) { throw [System.IO.IOException]::new("Could not obtain an Entra token for $Audience. Sign in with az login.") }
-    $Context[$key] = @{ Value = $token -join ''; At = Get-Date }
+    $raw = & az account get-access-token --subscription $Context.SubscriptionId --resource $Audience -o json --only-show-errors
+    if ($LASTEXITCODE -ne 0 -or -not $raw) { throw [System.IO.IOException]::new("Could not obtain an Entra token for $Audience. Sign in with az login.") }
+    $response = ($raw -join "`n") | ConvertFrom-Json
+    # Expiry from the CLI's metadata: expires_on (Unix seconds) or, on older CLIs, expiresOn in local time.
+    $expiresOn = if ($response.PSObject.Properties['expires_on'] -and $response.expires_on) {
+        [DateTimeOffset]::FromUnixTimeSeconds([long]$response.expires_on)
+    } elseif ($response.PSObject.Properties['expiresOn'] -and $response.expiresOn) {
+        [DateTimeOffset]::new([datetime]::Parse([string]$response.expiresOn, [Globalization.CultureInfo]::InvariantCulture))
+    } else { [DateTimeOffset]::UtcNow }
+    if (-not $response.accessToken) { throw [System.IO.IOException]::new("Could not obtain an Entra token for $Audience. Sign in with az login.") }
+    $Context[$key] = @{ Value = [string]$response.accessToken; ExpiresOn = $expiresOn; FetchedAt = [DateTimeOffset]::UtcNow }
     return $Context[$key].Value
 }
 

@@ -388,7 +388,7 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 ### PowerShell and az gotchas
 - **`az ... --query "[?...]"` breaks in PowerShell** because of the az cmd wrapper ("was unexpected at this time"). Use `-o json | ConvertFrom-Json` and filter in PowerShell.
 - **`Set-StrictMode`:** wrap result sets in `@()` (a single result or none has no `.Count`). Check optional properties with `PSObject.Properties['x']`; a resource group without tags has no `tags` property at all.
-- **Runspaces and `pwsh -File` children** don't inherit functions or tokens. Pass the REST helper as a string (`$using:invokeArmText`) and the token via `$using:`.
+- **Runspaces and `pwsh -File` children** don't inherit functions or tokens. Use `scripts/DoctorCommon.psm1` (`Get-DoctorToken`, `Invoke-DoctorRest`/`Invoke-DoctorArm`: refresh under 10 minutes left, retry 429/5xx, refresh once on 401, never retry 403). In a runspace: `$d = $using:doctor; Import-Module $d.ModulePath; Use-DoctorShare $d` with `$doctor = Get-DoctorShare` outside, so all workers share one token cache.
 - **The KQL word `missing` is reserved.** Don't use it as a column name.
 - **`az.cmd` hangs silently on a multi-line argument,** such as here-string KQL passed to `az graph query`. Flatten it first: `-replace '\s*\r?\n\s*', ' '`.
 - **Graph CAE challenge (`TokenCreatedWithOutdatedPolicies`)** on `az ad …`: an `az login` in another console doesn't help, because this process keeps the cached Graph token. To get your own object ID, decode the `oid` claim of the ARM token (`az account get-access-token`) instead of calling `az ad signed-in-user show`.
