@@ -113,7 +113,7 @@ $results = $labs | ForEach-Object -ThrottleLimit $Throttle -Parallel {
     $pe = "https://$($a.J.properties.customSubDomainName).services.ai.azure.com/api/projects"; $agents = @()
     $probe = Get "$pe/lab1/agents?api-version=v1&limit=1" $tok.ai @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' }
     $expected = if ($probe.S -in 401, 403) { $unv.Add("Foundry data plane $($probe.S): grant yourself Foundry User to check agents"); @{} } else {
-        @{ lab3 = , 'bootcamp-support-agent'; 'lab4-dev' = , 'demo-agent-dev'; 'lab4-prod' = , 'demo-agent-prod'; lab5 = 'lab5-support-agent', 'lab5-support-agent-copilot', 'lab5-support-agent-hosted' } }
+        @{ lab3 = , 'bootcamp-support-agent'; 'lab4-dev' = , 'support-agent-dev'; 'lab4-prod' = , 'support-agent-prod'; lab5 = 'lab5-support-agent', 'lab5-support-agent-copilot', 'lab5-support-agent-hosted' } }
     foreach ($p in $expected.Keys) {
         $r = Get "$pe/$p/agents?api-version=v1&limit=100" $tok.ai @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' }
         if ($r.S -ne 200) { $issues.Add("agents $p HTTP $($r.S)"); continue }

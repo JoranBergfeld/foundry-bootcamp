@@ -2,6 +2,23 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-11 06:20 +01:00: re-check before more work; mcp-time moved off Docker Hub on all labs
+
+- **By:** @jochenvw (asked: re-check, others may have continued; mcp-time option A, all labs)
+- **Resource groups:** all 376 Foundry labs; mcp-time on 375 (`0660` has none)
+- **Re-check (`check-labs.ps1`, 05:20 UTC):**
+  - 80 of 376 labs have real issues. In 0500–0610, only `0604` (mcp-time).
+  - All 373 search services are now running. `srch-…r1` replacements exist (parallel session, PR #95), but their `bootcamp-core` reruns from about 00:05 still fail on the old name: about 45 labs in `0383`–`0440` and `0620`–`0632`. I left those alone.
+  - Someone reran `bootcamp-core` on `0345`, `0353` and `0354` at 05:19 UTC.
+  - About 33 partial labs below 500 still lack lab3/lab5 assets, last touched 21:22. Not taken, to avoid double work.
+  - `0551` lab5 provisioning finished (26 credentials).
+- **mcp-time:**
+  - **Cause:** the image `python:3.12.12-slim` is pulled from Docker Hub without authentication, and the app scales to zero. Docker Hub 429 → `ImagePullBackOff`, `/healthz` unreachable (seen on 6 labs).
+  - **Trial:** switched `0518` to `mcr.microsoft.com/mirror/docker/library/python:3.11-slim`. New revision healthy, `/healthz` 200. Then `0604`, `0542` and `0543`: 3/3 returned 200.
+  - **Rollout:** `fix-mcp-image.ps1 -Fix` (new) on all labs, throttle 10. It skips labs with a deployment in the last 60 minutes and tags the rest `DoctorFixed=mcp-image`.
+  - **Result:** see the next entry.
+- **Follow-up:** issue for `foundry-core.bicep` (MCR image). A `bootcamp-core` rerun reverts the image, so rerun `fix-mcp-image.ps1` after any core rerun.
+
 ## 2026-12-10 23:45 +01:00: AI Search replaced in rg-labuser-0383 (trial)
 
 - **By:** @jochenvw (asked: fix one lab; if it works, do the rest)

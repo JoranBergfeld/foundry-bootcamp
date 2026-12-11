@@ -45,17 +45,24 @@ $results = $failed | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
         $d = Call DELETE "$rg/providers/Microsoft.Search/searchServices/$($s.name)?$api"
         if ($d.S -notin 200, 202, 204, 404) { throw "delete HTTP $($d.S) $($d.J | ConvertTo-Json -Compress -Depth 5)" }
         $step = 'create'
-        $new = "$($s.name)r1"
         $body = @{ location = $s.location; sku = @{ name = 'serverless' }; identity = @{ type = 'SystemAssigned' }
             properties = @{ disableLocalAuth = $true; publicNetworkAccess = 'Enabled'; semanticSearch = 'free' } }
-        $c = Call PUT "$rg/providers/Microsoft.Search/searchServices/${new}?$api" $body
-        if ($c.S -notin 200, 201, 202) { throw "create HTTP $($c.S) $($c.J | ConvertTo-Json -Compress -Depth 5)" }
-        $state = ''
-        for ($i = 0; $i -lt 40; $i++) {
-            Start-Sleep 15
-            $state = (Call GET "$rg/providers/Microsoft.Search/searchServices/${new}?$api").J.properties.provisioningState
-            if ($state -in 'succeeded', 'failed') { break }
+        # A create that fails with an internal error locks its name too (ServiceNameUnavailable), so try the next one.
+        $state = ''; $new = ''; $errs = @()
+        foreach ($n in 'r1', 'r2', 'r3') {
+            $new = "$($s.name)$n"
+            $c = Call PUT "$rg/providers/Microsoft.Search/searchServices/${new}?$api" $body
+            if ($c.S -notin 200, 201, 202) { $errs += "$n HTTP $($c.S) $($c.J.error.code)"; Start-Sleep 10; continue }
+            for ($i = 0; $i -lt 40; $i++) {
+                Start-Sleep 15
+                $state = (Call GET "$rg/providers/Microsoft.Search/searchServices/${new}?$api").J.properties.provisioningState
+                if ($state -in 'succeeded', 'failed') { break }
+            }
+            if ($state -eq 'succeeded') { break }
+            $null = Call DELETE "$rg/providers/Microsoft.Search/searchServices/${new}?$api"
+            $errs += "$n $state"
         }
+        if ($state -ne 'succeeded') { throw ($errs -join '; ') }
         [pscustomobject]@{ ResourceGroup = $s.resourceGroup; Old = $s.name; New = $new; Status = $state; Error = '' }
     } catch {
         [pscustomobject]@{ ResourceGroup = $s.resourceGroup; Old = $s.name; New = ''; Status = "failed at $step"; Error = "$_" }
