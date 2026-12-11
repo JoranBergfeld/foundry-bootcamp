@@ -4,4 +4,5 @@ __pycache__/
 *.pyc
 .env
 .azure/
-/.github/
+/.github/*
+!/.github/workflows/
