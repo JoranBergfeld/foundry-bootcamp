@@ -265,18 +265,17 @@ Describe 'Documented lab-specific readiness' {
         }
 
         It 'validates registered dataset content against all eight reviewed cases' {
-            $path = Join-Path $script:Root '..\labs\03-evaluate\dataset\lab03-support-golden-jsonl-v2.jsonl'
+            $spec = $script:Expect.projects.lab3.datasets.golden
+            $path = Join-Path $script:Root $spec.answerKey
             $script:datasetText = Get-Content $path -Raw
             Mock Invoke-ReadinessGet {
                 if ($Raw) { return $script:datasetText }
                 @{ type = 'uri_file'; connectionName = 'bootcamp-evals-storage'; dataUri = 'https://st.blob.core.windows.net/lab3-evaluation/evals/lab03-support-golden-jsonl-v2.jsonl' }
             }
-            $result = @(Test-ReadyDataset $context 3 'lab3' 'lab03-support-golden-jsonl-v2' 'bootcamp-evals-storage' `
-                'lab3-evaluation/evals/lab03-support-golden-jsonl-v2.jsonl' $path 8)
+            $result = @(Test-ReadyDataset $context 3 'lab3' $spec)
             $result.Status | Should -Be 'Pass'
             $script:datasetText = $script:datasetText.Replace('"W1"', '"W2"')
-            $result = @(Test-ReadyDataset $context 3 'lab3' 'lab03-support-golden-jsonl-v2' 'bootcamp-evals-storage' `
-                'lab3-evaluation/evals/lab03-support-golden-jsonl-v2.jsonl' $path 8)
+            $result = @(Test-ReadyDataset $context 3 'lab3' $spec)
             $result.Status | Should -Be 'Fail'
         }
 

@@ -203,9 +203,15 @@ function Get-ReadyAgent([hashtable]$Context, [string]$Project, [string]$Name, [s
     return $agent
 }
 
+# Names of everything a healthy lab has come from lab-expectations.json, shared with the bootcamp doctor's check-labs.ps1.
+$script:Expect = Get-Content (Join-Path $PSScriptRoot 'lab-expectations.json') -Raw | ConvertFrom-Json -AsHashtable
+
+function Get-ReadyPattern([string]$Resource) { "$($script:Expect.resources[$Resource].prefix)*" }
+
 function Test-ReadyCommon([hashtable]$Context, [int]$Lab, [string[]]$Projects, [string[]]$Models) {
+    $labSpec = $script:Expect.labs["$Lab"]
     Add-ReadinessCheck $Context $Lab 'Foundry account' {
-        $Context.Account = Get-ReadySingleton $Context 'Microsoft.CognitiveServices/accounts' 'foundry-bootcamp-*' $script:FoundryApi
+        $Context.Account = Get-ReadySingleton $Context $script:Expect.resources.foundry.type (Get-ReadyPattern 'foundry') $script:FoundryApi
         Assert-ReadySubset $Context.Account @{
             kind = 'AIServices'; identity = @{ type = 'SystemAssigned' }
             properties = @{ provisioningState = 'Succeeded'; allowProjectManagement = $true; disableLocalAuth = $true; publicNetworkAccess = 'Enabled' }
@@ -215,7 +221,7 @@ function Test-ReadyCommon([hashtable]$Context, [int]$Lab, [string[]]$Projects, [
         $Context.FoundryHost = "$subdomain.services.ai.azure.com"
     }
     Add-ReadinessCheck $Context $Lab 'Shared storage and telemetry' {
-        $Context.Storage = Get-ReadySingleton $Context 'Microsoft.Storage/storageAccounts' 'st*' '2024-01-01'
+        $Context.Storage = Get-ReadySingleton $Context $script:Expect.resources.storage.type (Get-ReadyPattern 'storage') '2024-01-01'
         $Context.BlobHost = "$($Context.Storage.name).blob.core.windows.net"
         $Context.TableHost = "$($Context.Storage.name).table.core.windows.net"
         Assert-ReadySubset $Context.Storage.properties @{
@@ -223,8 +229,8 @@ function Test-ReadyCommon([hashtable]$Context, [int]$Lab, [string[]]$Projects, [
             supportsHttpsTrafficOnly = $true; minimumTlsVersion = 'TLS1_2'; publicNetworkAccess = 'Enabled'
             networkAcls = @{ defaultAction = 'Allow' }
         } 'Shared storage is not ready with the documented Entra-only public access settings.'
-        $Context.Insights = Get-ReadySingleton $Context 'Microsoft.Insights/components' 'appi-*' '2020-02-02'
-        $Context.Logs = Get-ReadySingleton $Context 'Microsoft.OperationalInsights/workspaces' 'log-*' '2023-09-01'
+        $Context.Insights = Get-ReadySingleton $Context $script:Expect.resources.insights.type (Get-ReadyPattern 'insights') '2020-02-02'
+        $Context.Logs = Get-ReadySingleton $Context $script:Expect.resources.logs.type (Get-ReadyPattern 'logs') '2023-09-01'
         Assert-ReadySubset $Context.Insights.properties @{
             WorkspaceResourceId = $Context.Logs.id; DisableLocalAuth = $false
         } 'Application Insights is not connected to the lab workspace with local auth enabled for trace annotations.'
@@ -249,14 +255,13 @@ function Test-ReadyCommon([hashtable]$Context, [int]$Lab, [string[]]$Projects, [
             $Context["Project:$project"] = $value
             Assert-ReadyRole $Context $Context.Account.id $value.identity.principalId @('53ca6127-db72-4b80-b1b0-d745d6d5456d')
         }
-        if ($Lab -in 1, 3, 5) {
+        if ($labSpec['projectStorageAccess']) {
             Add-ReadinessCheck $Context $Lab "File upload/storage access: $project identity" {
                 Assert-ReadyRole $Context $Context.Storage.id $Context["Project:$project"].identity.principalId @('ba92f5b4-2d11-453d-a403-e96b0029c9fe')
             }
         }
         Add-ReadinessCheck $Context $Lab "Tracing configuration: $project" {
-            $name = if ($project -in 'lab4-dev', 'lab4-prod', 'lab5') { "$project-telemetry" } else { "$project-tracing" }
-            $connection = Get-ReadyConnection $Context $project $name @{
+            $connection = Get-ReadyConnection $Context $project $script:Expect.projects[$project].connections.tracing @{
                 category = 'AppInsights'; authType = 'ProjectManagedIdentity'; target = $Context.Insights.id
                 metadata = @{ ResourceId = $Context.Insights.id }
             }
@@ -275,7 +280,7 @@ function Test-ReadyCommon([hashtable]$Context, [int]$Lab, [string[]]$Projects, [
         $Context.Participants = @($owners | ForEach-Object { $_.properties.principalId } | Sort-Object -Unique)
         foreach ($principal in $Context.Participants) {
             Assert-ReadyRole $Context $Context.Account.id $principal @('53ca6127-db72-4b80-b1b0-d745d6d5456d')
-            if ($Lab -in 1, 3, 5) {
+            if ($labSpec['projectStorageAccess']) {
                 Assert-ReadyRole $Context $Context.Storage.id $principal @('ba92f5b4-2d11-453d-a403-e96b0029c9fe')
             }
         }
@@ -290,7 +295,7 @@ function Test-ReadyCommon([hashtable]$Context, [int]$Lab, [string[]]$Projects, [
 
 function Test-ReadySearch([hashtable]$Context, [int]$Lab, [string]$Project, [switch]$Baseline) {
     Add-ReadinessCheck $Context $Lab 'Search service and identity access' {
-        $Context.Search = Get-ReadySingleton $Context 'Microsoft.Search/searchServices' 'srch-*' '2026-11-01'
+        $Context.Search = Get-ReadySingleton $Context $script:Expect.resources.search.type (Get-ReadyPattern 'search') '2026-11-01'
         $Context.SearchHost = "$($Context.Search.name).search.windows.net"
         Assert-ReadySubset $Context.Search @{
             properties = @{ provisioningState = 'succeeded'; disableLocalAuth = $true; publicNetworkAccess = 'Enabled'; semanticSearch = 'free' }
@@ -303,14 +308,16 @@ function Test-ReadySearch([hashtable]$Context, [int]$Lab, [string]$Project, [swi
         Assert-ReadyRole $Context $Context.Storage.id $Context.Search.identity.principalId @('2a2b9908-6ea1-4ae2-8e65-a410df84e7d1')
     }
     if (-not $Baseline) { return }
-    Add-ReadinessCheck $Context $Lab 'Baseline connection and 100000 searchable tickets' {
-        $null = Get-ReadyConnection $Context $Project "$Project-search" @{
+    $baselineSpec = $script:Expect.search.baseline
+    Add-ReadinessCheck $Context $Lab "Baseline connection and $($baselineSpec.documents) searchable tickets" {
+        $null = Get-ReadyConnection $Context $Project $script:Expect.projects[$Project].connections.search @{
             category = 'CognitiveSearch'; authType = 'ProjectManagedIdentity'; target = "https://$($Context.SearchHost)"
             metadata = @{ ResourceId = $Context.Search.id }
         }
         $endpoint = "https://$($Context.SearchHost)"
-        $index = Invoke-ReadinessGet $Context "$endpoint/indexes/bootcamp-baseline-v1?api-version=$script:SearchApi" 'https://search.azure.com/'
-        Assert-Ready ($null -ne $index) 'Baseline index bootcamp-baseline-v1 is missing.'
+        $indexName = $baselineSpec.index
+        $index = Invoke-ReadinessGet $Context "$endpoint/indexes/${indexName}?api-version=$script:SearchApi" 'https://search.azure.com/'
+        Assert-Ready ($null -ne $index) "Baseline index $indexName is missing."
         foreach ($name in 'ticket_id', 'initial_message', 'agent_first_reply', 'resolution_summary') {
             $fields = @($index.fields | Where-Object { $_.name -eq $name -and $_.retrievable })
             Assert-Ready ($fields.Count -eq 1) "Baseline field '$name' is missing or not retrievable."
@@ -318,21 +325,25 @@ function Test-ReadySearch([hashtable]$Context, [int]$Lab, [string]$Project, [swi
             else { Assert-Ready ([bool]$fields[0]['key']) 'ticket_id must be the index key.' }
         }
         Assert-Ready (-not @($index.fields | Where-Object { $_['dimensions'] }).Count) 'Shared baseline must remain text-only; no vector fields are expected.'
-        $count = Invoke-ReadinessGet $Context "$endpoint/indexes/bootcamp-baseline-v1/docs/`$count?api-version=$script:SearchApi" 'https://search.azure.com/'
-        Assert-Ready ($count -eq 100000) "Baseline index has $count tickets; exactly 100000 are required."
-        $result = Invoke-ReadinessGet $Context "$endpoint/indexes/bootcamp-baseline-v1/docs?api-version=$script:SearchApi&search=password&`$top=1&`$select=ticket_id,initial_message,resolution_summary" 'https://search.azure.com/'
+        $count = Invoke-ReadinessGet $Context "$endpoint/indexes/$indexName/docs/`$count?api-version=$script:SearchApi" 'https://search.azure.com/'
+        Assert-Ready ($count -eq $baselineSpec.documents) "Baseline index has $count tickets; exactly $($baselineSpec.documents) are required."
+        $result = Invoke-ReadinessGet $Context "$endpoint/indexes/$indexName/docs?api-version=$script:SearchApi&search=password&`$top=1&`$select=ticket_id,initial_message,resolution_summary" 'https://search.azure.com/'
         Assert-Ready (@($result.value).Count -gt 0) 'Baseline keyword search did not return a password ticket.'
-        $status = Invoke-ReadinessGet $Context "$endpoint/indexers/bootcamp-baseline-v1-indexer/status?api-version=$script:SearchApi" 'https://search.azure.com/'
+        $status = Invoke-ReadinessGet $Context "$endpoint/indexers/$($baselineSpec.indexer)/status?api-version=$script:SearchApi" 'https://search.azure.com/'
         Assert-Ready ($null -ne $status -and $status.lastResult.status -eq 'success' -and $status.lastResult.itemsFailed -eq 0) 'Baseline indexer is missing or its last run did not succeed without failed items.'
     }
 }
 
-function Test-ReadyDataset([hashtable]$Context, [int]$Lab, [string]$Project, [string]$Name, [string]$Connection, [string]$RelativePath, [string]$LocalPath) {
-    Add-ReadinessCheck $Context $Lab "Dataset: $Name/1" {
+function Test-ReadyDataset([hashtable]$Context, [int]$Lab, [string]$Project, [Collections.IDictionary]$Spec) {
+    $Name = $Spec.name; $Version = $Spec.version
+    $Connection = $script:Expect.projects[$Project].connections[$Spec.connection]
+    $RelativePath = $Spec.blobPath
+    $LocalPath = Join-Path $script:Root $Spec.answerKey
+    Add-ReadinessCheck $Context $Lab "Dataset: $Name/$Version" {
         $endpoint = "https://$($Context.FoundryHost)/api/projects/$Project"
-        $dataset = Invoke-ReadinessGet $Context "$endpoint/datasets/$Name/versions/1?api-version=v1" 'https://ai.azure.com/'
+        $dataset = Invoke-ReadinessGet $Context "$endpoint/datasets/$Name/versions/${Version}?api-version=v1" 'https://ai.azure.com/'
         $blob = "https://$($Context.BlobHost)/$RelativePath"
-        Assert-ReadySubset $dataset @{ type = 'uri_file'; connectionName = $Connection; dataUri = $blob } "Dataset '$Name/1' is missing or has the wrong backing blob/connection."
+        Assert-ReadySubset $dataset @{ type = 'uri_file'; connectionName = $Connection; dataUri = $blob } "Dataset '$Name/$Version' is missing or has the wrong backing blob/connection."
         $null = Get-ReadyConnection $Context $Project $Connection @{
             category = 'AzureStorageAccount'; authType = 'AAD'; target = "https://$($Context.BlobHost)"
         }
@@ -353,7 +364,7 @@ function Test-ReadyDataset([hashtable]$Context, [int]$Lab, [string]$Project, [st
 
 function Test-ReadyPolicies([hashtable]$Context, [int]$Lab) {
     Add-ReadinessCheck $Context $Lab 'Model eligibility Deny policy' {
-        $policy = Get-ReadyResource $Context "$($Context.Scope)/providers/Microsoft.Authorization/policyAssignments/foundry-model-eligibility" '2024-04-01'
+        $policy = Get-ReadyResource $Context "$($Context.Scope)/providers/Microsoft.Authorization/policyAssignments/$($script:Expect.policyAssignments.eligibility)" '2024-04-01'
         Assert-ReadySubset $policy.properties @{
             policyDefinitionId = '/providers/Microsoft.Authorization/policyDefinitions/8791d062-ba96-4c34-b604-8538f7e30ca0'
             scope = $Context.Scope; enforcementMode = 'Default'
@@ -361,7 +372,7 @@ function Test-ReadyPolicies([hashtable]$Context, [int]$Lab) {
         } 'Eligibility assignment must enforce Deny for preview/non-direct-Azure models at the participant RG.'
     }
     Add-ReadinessCheck $Context $Lab 'Approved publishers Audit policy' {
-        $policy = Get-ReadyResource $Context "$($Context.Scope)/providers/Microsoft.Authorization/policyAssignments/foundry-approved-models" '2024-04-01'
+        $policy = Get-ReadyResource $Context "$($Context.Scope)/providers/Microsoft.Authorization/policyAssignments/$($script:Expect.policyAssignments.approvedModels)" '2024-04-01'
         Assert-ReadySubset $policy.properties @{
             policyDefinitionId = '/providers/Microsoft.Authorization/policyDefinitions/aafe3651-cb78-4f68-9f81-e7e41509110f'
             scope = $Context.Scope; enforcementMode = 'Default'
@@ -372,8 +383,11 @@ function Test-ReadyPolicies([hashtable]$Context, [int]$Lab) {
 }
 
 function Test-ReadyLab5([hashtable]$Context) {
-    $endpoint = "https://$($Context.FoundryHost)/api/projects/lab5"
-    $guardrailId = "$($Context.Account.id)/raiPolicies/customer-support-guardrail"
+    $project = $script:Expect.labs['5'].projects[0]
+    $spec = $script:Expect.projects[$project]
+    $endpoint = "https://$($Context.FoundryHost)/api/projects/$project"
+    $guardrailName = $script:Expect.raiPolicies.guardrail
+    $guardrailId = "$($Context.Account.id)/raiPolicies/$guardrailName"
     Add-ReadinessCheck $Context 5 'Synchronous blocking output PII guardrail' {
         $guardrail = Get-ReadyResource $Context $guardrailId '2026-09-01'
         $names = @(Get-Content (Join-Path $script:Root 'lab5\pii-filter-names.json') -Raw | ConvertFrom-Json)
@@ -386,10 +400,10 @@ function Test-ReadyLab5([hashtable]$Context) {
         }
     }
     Add-ReadinessCheck $Context 5 'Support calls Function, Table and runtime identities' {
-        $Context.Function = Get-ReadySingleton $Context 'Microsoft.Web/sites' 'lab5-support-calls-*' '2024-11-01'
+        $Context.Function = Get-ReadySingleton $Context $script:Expect.resources.supportCalls.type (Get-ReadyPattern 'supportCalls') '2024-11-01'
         Assert-Ready ($Context.Function.kind -like '*functionapp*' -and $Context.Function.properties.state -eq 'Running' -and $Context.Function.properties.httpsOnly) 'Support calls Function App is not a running HTTPS Function.'
         Assert-Ready (-not [string]::IsNullOrWhiteSpace($Context.Function.tags['bootcamp-package-sha256'])) 'Support calls code package deployment marker is missing.'
-        $tableId = "$($Context.Storage.id)/tableServices/default/tables/SupportCalls"
+        $tableId = "$($Context.Storage.id)/tableServices/default/tables/$($script:Expect.storageTables.supportCalls)"
         $null = Get-ReadyResource $Context $tableId '2024-01-01'
         $principal = $Context.Function.identity.principalId
         foreach ($role in 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b', '974c5e8b-45b9-4653-ba55-5f855dd0fb88') {
@@ -402,7 +416,7 @@ function Test-ReadyLab5([hashtable]$Context) {
             Assert-ReadyRole $Context $tableId $participant @('0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3')
         }
         $Context.CallsEndpoint = "https://$($Context.Function.properties.defaultHostName)/runtime/webhooks/mcp"
-        $null = Get-ReadyConnection $Context 'lab5' 'lab5-support-calls' @{
+        $null = Get-ReadyConnection $Context $project $spec.connections.supportCalls @{
             category = 'RemoteTool'; authType = 'CustomKeys'; target = $Context.CallsEndpoint
             metadata = @{ ResourceId = $Context.Function.id }
         }
@@ -410,7 +424,7 @@ function Test-ReadyLab5([hashtable]$Context) {
     Add-ReadinessCheck $Context 5 'SupportCalls seed records exist in Table Storage' {
         $records = @(Get-Content (Join-Path $script:Root '..\labs\05-integrate\data\call-records\seed.json') -Raw | ConvertFrom-Json -AsHashtable)
         foreach ($record in $records) {
-            $uri = "https://$($Context.TableHost)/SupportCalls(PartitionKey='$($record.customer_id)',RowKey='$($record.call_id)')"
+            $uri = "https://$($Context.TableHost)/$($script:Expect.storageTables.supportCalls)(PartitionKey='$($record.customer_id)',RowKey='$($record.call_id)')"
             $actual = Invoke-ReadinessGet $Context $uri 'https://storage.azure.com/' -Headers @{ Accept = 'application/json;odata=nometadata' }
             Assert-Ready ($null -ne $actual) "Seed call '$($record.call_id)' for '$($record.customer_id)' is missing."
             # Provisioning preserves existing calls on reruns; participant edits are not overwritten.
@@ -422,10 +436,7 @@ function Test-ReadyLab5([hashtable]$Context) {
     }
     Add-ReadinessCheck $Context 5 'Knowledge sources, ingestion, vectors and base' {
         $search = "https://$($Context.SearchHost)"
-        foreach ($source in @(
-            @{ Name = 'lab5-support-kb-source'; Container = 'lab5-knowledge-kb' }
-            @{ Name = 'lab5-support-policy-source'; Container = 'lab5-knowledge-policies' }
-        )) {
+        foreach ($source in $script:Expect.search.knowledgeSources) {
             $uri = "$search/knowledgesources/$($source.Name)"
             $actual = Invoke-ReadinessGet $Context "${uri}?api-version=$script:SearchApi" 'https://search.azure.com/'
             Assert-ReadySubset $actual @{
@@ -452,22 +463,23 @@ function Test-ReadyLab5([hashtable]$Context) {
             $count = Invoke-ReadinessGet $Context "$search/indexes/$indexName/docs/`$count?api-version=$script:SearchApi" 'https://search.azure.com/'
             Assert-Ready ($count -gt 0) "Knowledge source '$($source.Name)' generated an empty index."
         }
-        $base = Invoke-ReadinessGet $Context "$search/knowledgebases/lab5-support-knowledge?api-version=$script:SearchApi" 'https://search.azure.com/'
+        $baseName = $script:Expect.search.knowledgeBases.support
+        $base = Invoke-ReadinessGet $Context "$search/knowledgebases/${baseName}?api-version=$script:SearchApi" 'https://search.azure.com/'
         Assert-ReadySubset $base @{
-            knowledgeSources = @(@{ name = 'lab5-support-kb-source' }, @{ name = 'lab5-support-policy-source' })
+            knowledgeSources = @($script:Expect.search.knowledgeSources | ForEach-Object { @{ name = $_.name } })
             models = @(@{ kind = 'azureOpenAI'; azureOpenAIParameters = @{ deploymentId = $script:Models.judge.name; modelName = $script:Models.judge.model } })
             retrievalReasoningEffort = @{ kind = 'low' }; outputMode = 'extractiveData'
         } 'Lab5 knowledge base sources/reasoning/output/judge model differ.'
-        $Context.KnowledgeEndpoint = "$search/knowledgebases/lab5-support-knowledge/mcp?api-version=$script:SearchApi"
-        $null = Get-ReadyConnection $Context 'lab5' 'lab5-support-knowledge' @{
+        $Context.KnowledgeEndpoint = "$search/knowledgebases/$baseName/mcp?api-version=$script:SearchApi"
+        $null = Get-ReadyConnection $Context $project $spec.connections.knowledge @{
             category = 'RemoteTool'; authType = 'ProjectManagedIdentity'; target = $Context.KnowledgeEndpoint; audience = 'https://search.azure.com/'
         }
     }
-    foreach ($name in 'lab5-support-agent', 'lab5-support-agent-copilot') {
+    foreach ($agentSpec in @($spec.agents.Values | Where-Object { $_.kind -eq 'prompt' -and $_['definition'] })) {
+        $name = $agentSpec.name
         Add-ReadinessCheck $Context 5 "Prepared agent tools, approval boundary and guardrail: $name" {
-            $actual = Get-ReadyAgent $Context 'lab5' $name 'prompt'
-            $file = if ($name -eq 'lab5-support-agent') { 'support-agent.json' } else { 'support-agent-copilot.json' }
-            $expected = Get-Content (Join-Path $script:Root "lab5\agents\$file") -Raw | ConvertFrom-Json -AsHashtable
+            $actual = Get-ReadyAgent $Context $project $name $agentSpec.kind
+            $expected = Get-Content (Join-Path $script:Root $agentSpec.definition) -Raw | ConvertFrom-Json -AsHashtable
             $expected.Remove('name'); $expected.Remove('metadata')
             $expected.model = $script:Models.chat.name
             $expected.rai_config.rai_policy_name = $guardrailId
@@ -482,33 +494,35 @@ function Test-ReadyLab5([hashtable]$Context) {
         }
     }
     Add-ReadinessCheck $Context 5 'Four published skill version pins' {
-        foreach ($name in 'servicedesk-calls', 'servicedesk-triage', 'servicedesk-policy', 'servicedesk-export-calculation') {
+        foreach ($name in $spec.skills) {
             $skill = Invoke-ReadinessGet $Context "$endpoint/skills/$name/versions/1?api-version=v1" 'https://ai.azure.com/'
             Assert-Ready ($null -ne $skill -and [string]$skill.version -eq '1') "Published skill '$name/1' is missing."
         }
     }
     Add-ReadinessCheck $Context 5 'Hosted Copilot SDK agent, toolbox and instance roles' {
-        $agent = Get-ReadyAgent $Context 'lab5' 'lab5-support-agent-hosted' 'hosted'
+        $agent = Get-ReadyAgent $Context $project $spec.agents.hosted.name $spec.agents.hosted.kind
         Assert-ReadySubset $agent.definition.environment_variables @{
-            AZURE_AI_MODEL_DEPLOYMENT_NAME = $script:Models.chat.name; SUPPORT_GUARDRAIL_NAME = 'customer-support-guardrail'
+            AZURE_AI_MODEL_DEPLOYMENT_NAME = $script:Models.chat.name; SUPPORT_GUARDRAIL_NAME = $guardrailName
         } 'Hosted agent model or guardrail setting differs.'
-        $versions = @(Get-ReadyVersions $Context 'lab5' 'toolboxes' 'lab5-hosted-support-tools')
+        $toolbox = $spec.toolboxes.hosted
+        $versions = @(Get-ReadyVersions $Context $project 'toolboxes' $toolbox)
         $matching = @($versions | Where-Object {
-            "$endpoint/toolboxes/lab5-hosted-support-tools/versions/$($_.version)/mcp?api-version=v1" -ceq $agent.definition.environment_variables.TOOLBOX_ENDPOINT
+            "$endpoint/toolboxes/$toolbox/versions/$($_.version)/mcp?api-version=v1" -ceq $agent.definition.environment_variables.TOOLBOX_ENDPOINT
         })
         Assert-Ready ($matching.Count -eq 1) 'Hosted toolbox endpoint is not pinned to an existing version.'
         Assert-ReadySubset $matching[0] @{
             policies = @{ rai_config = @{ rai_policy_name = $guardrailId } }
-            tools = $Context['Agent:lab5-support-agent-copilot'].definition.tools
+            tools = $Context["Agent:$($spec.agents.copilot.name)"].definition.tools
         } 'Hosted toolbox must expose the reviewed support tools/approval boundary and guardrail.'
-        Assert-ReadyRole $Context $Context['Project:lab5'].id $agent.instance_identity.principal_id @('53ca6127-db72-4b80-b1b0-d745d6d5456d')
+        Assert-ReadyRole $Context $Context["Project:$project"].id $agent.instance_identity.principal_id @('53ca6127-db72-4b80-b1b0-d745d6d5456d')
         Assert-ReadyRole $Context $Context.Insights.id $agent.instance_identity.principal_id @('3913510d-42f4-4e42-8a64-420c390055eb')
     }
     Add-ReadinessCheck $Context 5 'Enabled continuous evaluation rule and judge criteria' {
         $headers = @{ 'Foundry-Features' = 'Evaluations=V1Preview' }
-        $rule = Invoke-ReadinessGet $Context "$endpoint/evaluationrules/lab5-support-agent-continuous?api-version=v1" 'https://ai.azure.com/' -Headers $headers
+        $ruleSpec = $spec.evaluationRules.continuous
+        $rule = Invoke-ReadinessGet $Context "$endpoint/evaluationrules/$($ruleSpec.name)?api-version=v1" 'https://ai.azure.com/' -Headers $headers
         Assert-ReadySubset $rule @{
-            enabled = $true; eventType = 'responseCompleted'; filter = @{ agentName = 'lab5-support-agent' }
+            enabled = $true; eventType = 'responseCompleted'; filter = @{ agentName = $spec.agents[$ruleSpec.agent].name }
             action = @{ type = 'continuousEvaluation'; samplingRate = 100; maxHourlyRuns = 2 }
         } 'Prompt-agent recurring rule must be enabled, continuously triggered, 100% sampled and capped at 2 runs/hour.'
         Assert-Ready ($rule['provisioningStatus'] -notin 'Failed', 'Creating', 'Updating') 'Continuous evaluation rule is not ready.'
@@ -524,7 +538,7 @@ function Test-ReadyLab5([hashtable]$Context) {
         }
     }
     Add-ReadinessCheck $Context 5 'Account-owned monthly project cost control' {
-        $control = Get-ReadyResource $Context "$($Context.Account.id)/costControls/bootcamp-project-monthly-15usd" '2026-11-15-preview'
+        $control = Get-ReadyResource $Context "$($Context.Account.id)/costControls/$($script:Expect.costControls.projectMonthly)" '2026-11-15-preview'
         Assert-ReadySubset $control.properties @{
             category = 'Cost'; amount = 15; timeGrain = 'Monthly'
             grouping = @(@{ name = 'project'; type = 'AdditionalInfoKey' })
@@ -541,8 +555,10 @@ function Test-ReadyLab5([hashtable]$Context) {
 }
 
 function Test-ReadyLab6([hashtable]$Context) {
+    $project = $script:Expect.labs['6'].projects[0]
+    $connections = $script:Expect.projects[$project].connections
     Add-ReadinessCheck $Context 6 'Keyless gateway model and Learn connections' {
-        $models = Get-ReadyConnection $Context 'lab6' 'ai-platform-models' @{
+        $models = Get-ReadyConnection $Context $project $connections.gatewayModels @{
             category = 'ApiManagement'; authType = 'ProjectManagedIdentity'; audience = 'https://azure-api.net/aigateway'
             isSharedToAll = $false; metadata = @{ apimResourceKind = 'AiGateway'; upstreamSurface = 'responses' }
         }
@@ -552,7 +568,7 @@ function Test-ReadyLab6([hashtable]$Context) {
         Assert-Ready ($models.properties.target -ceq "$($gateway.gatewayUrl)/default/models/openai/v1") 'Gateway model connection target differs from its gateway metadata.'
         $aliases = @($models.properties.metadata.models | ConvertFrom-Json -AsHashtable)
         Assert-ReadySubset $aliases @(@{ name = 'platform-chat' }, @{ name = 'platform-chat-mini' }) 'Both governed aliases must be advertised.'
-        $null = Get-ReadyConnection $Context 'lab6' 'ai-platform-learn' @{
+        $null = Get-ReadyConnection $Context $project $connections.gatewayLearn @{
             category = 'RemoteTool'; authType = 'ProjectManagedIdentity'; audience = 'https://azure-api.net/aigateway'
             target = "$($gateway.gatewayUrl)/default/toolservers/learn/mcp"; isSharedToAll = $false
         }
@@ -578,7 +594,7 @@ function Test-ReadyLab6([hashtable]$Context) {
                     Test-ReadySubset $_ @{ type = 'costLimit'; amount = 2; period = 'day'; counterKey = @('identity') }
                 }).Count -eq 1) 'Mini alias must limit estimated USD 2/day per identity.'
             }
-            Assert-ReadyRole $Context $id $Context['Project:lab6'].identity.principalId @('a6b68e3d-a1f0-4c60-8678-237c050cf4ea')
+            Assert-ReadyRole $Context $id $Context["Project:$project"].identity.principalId @('a6b68e3d-a1f0-4c60-8678-237c050cf4ea')
             $model = Get-ReadyResource $Context "$workspaceId/modelProviders/central-foundry/models/$backend" '2026-11-01'
             $deployment = Get-ReadyResource $Context $model.properties.deployment.resourceId
             Assert-Ready ($deployment.properties.provisioningState -eq 'Succeeded' -and $deployment.properties.model.name -ceq $backend) "Central model '$backend' is not deployed successfully."
@@ -614,7 +630,7 @@ function Test-ReadyLab6([hashtable]$Context) {
             Assert-ReadyRole $Context $account.id $principal @($viewerId)
         }
         $centralGrants = @(Get-ReadyRoles $Context $account.id)
-        foreach ($principal in @($Context.Participants) + @($Context['Project:lab6'].identity.principalId)) {
+        foreach ($principal in @($Context.Participants) + @($Context["Project:$project"].identity.principalId)) {
             $unsafe = @($centralGrants | Where-Object {
                 $_.properties.principalId -eq $principal -and ($_.properties.roleDefinitionId -split '/')[-1] -in @(
                     '53ca6127-db72-4b80-b1b0-d745d6d5456d', 'c883944f-8b7b-4483-af10-35834be79c4a',
@@ -636,7 +652,7 @@ function Test-ReadyLab6([hashtable]$Context) {
             })
             policies = @(@{ type = 'requestRateLimit'; count = 30; period = 'minute'; counterKey = @('identity') })
         } 'Learn tool must expose only docs search/fetch, fail closed and enforce 30 calls/minute per identity.'
-        Assert-ReadyRole $Context $id $Context['Project:lab6'].identity.principalId @('dce03f8d-857f-4e40-a90d-67770fa6ecd2')
+        Assert-ReadyRole $Context $id $Context["Project:$project"].identity.principalId @('dce03f8d-857f-4e40-a90d-67770fa6ecd2')
     }
     Add-ReadinessCheck $Context 6 'Shared platform viewer boundaries and telemetry' {} -Manual 'Verify participant Reader/AI Gateway Developer and central Foundry read-only viewer access, gateway identity-only inference, platform project connections, telemetry configuration with payload capture OFF, and actual usage. Shared resources live outside the supplied RG; 403 is an Error, not proof they are missing. it-support-helper is participant-created, not required before class.'
 }
@@ -656,15 +672,20 @@ function Test-LabReadiness {
         return
     }
     try {
+    $labSpec = $script:Expect.labs["$Lab"]
+    $projects = @($labSpec.projects)
+    Test-ReadyCommon $Context $Lab $projects @($labSpec.models)
+    if ($labSpec['search']) { Test-ReadySearch $Context $Lab $projects[0] -Baseline:($labSpec.search -eq 'baseline') }
+    if ($labSpec['policies']) { Test-ReadyPolicies $Context $Lab }
+    foreach ($project in $projects) {
+        $datasets = $script:Expect.projects[$project]['datasets']
+        if ($datasets) { foreach ($dataset in $datasets.Values) { Test-ReadyDataset $Context $Lab $project $dataset } }
+    }
     switch ($Lab) {
         1 {
-            Test-ReadyCommon $Context 1 @('lab1') @('chat', 'embedding')
-            Test-ReadySearch $Context 1 'lab1' -Baseline
             Add-ReadinessCheck $Context 1 'File Search, five-tool toolbox and model router availability' {} -Manual 'Organizer must verify a NEW portal upload/store, File Search, Foundry IQ, Web search, Code Interpreter, Learn MCP and model router. IT-Support-Assistant and contoso-it-toolbox are participant-created, not provisioning requirements.'
         }
         2 {
-            Test-ReadyCommon $Context 2 @('lab2') @('chat')
-            Test-ReadySearch $Context 2 'lab2' -Baseline
             Add-ReadinessCheck $Context 2 'Agent connection creation permission' {
                 Assert-Ready (@($Context.Participants).Count -gt 0) 'Participant role discovery did not succeed.'
                 foreach ($principal in $Context.Participants) {
@@ -677,14 +698,14 @@ function Test-LabReadiness {
             Add-ReadinessCheck $Context 2 'Agentic retrieval availability' {} -Manual 'Verify region/quota and a unique lab02 suffix setup/retrieve/agent MCP connection in the participant workflow. Semantic configurations, sources, bases and agents are participant-created; their absence before class is expected.'
         }
         3 {
-            Test-ReadyCommon $Context 3 @('lab3') @('chat', 'judge')
-            Test-ReadyDataset $Context 3 'lab3' 'lab03-support-golden-jsonl-v2' 'bootcamp-evals-storage' 'lab3-evaluation/evals/lab03-support-golden-jsonl-v2.jsonl' `
-                (Join-Path $script:Root '..\labs\03-evaluate\dataset\lab03-support-golden-jsonl-v2.jsonl')
+            $project = $projects[0]
+            $spec = $script:Expect.projects[$project]
             Add-ReadinessCheck $Context 3 'Three ingested files and pinned evaluation toolbox' {
-                $endpoint = "https://$($Context.FoundryHost)/api/projects/lab3"
+                $endpoint = "https://$($Context.FoundryHost)/api/projects/$project"
+                $storeName = $spec.vectorStores.knowledge
                 $stores = @(Get-ReadinessList $Context "$endpoint/openai/v1/vector_stores?limit=100" 'https://ai.azure.com/' 'data' |
-                    Where-Object { $_.name -ceq 'bootcamp-support-knowledge-v2' })
-                Assert-Ready ($stores.Count -eq 1) 'Expected one bootcamp-support-knowledge-v2 store.'
+                    Where-Object { $_.name -ceq $storeName })
+                Assert-Ready ($stores.Count -eq 1) "Expected one $storeName store."
                 $store = $stores[0]
                 Assert-ReadySubset $store @{ status = 'completed'; file_counts = @{ completed = 3; total = 3; failed = 0; cancelled = 0; in_progress = 0 } } 'Evaluation knowledge ingestion is incomplete or failed.'
                 $indexed = @(Get-ReadinessList $Context "$endpoint/openai/v1/vector_stores/$($store.id)/files?limit=100" 'https://ai.azure.com/' 'data')
@@ -695,26 +716,26 @@ function Test-LabReadiness {
                     $matches = @($files | Where-Object { $_.filename -ceq "bootcamp-evals-$hash-$($file.Name)" -and $_.bytes -eq $file.Length -and $_.id -in $indexed.id })
                     Assert-Ready ($matches.Count -eq 1) "Indexed knowledge file '$($file.Name)' is missing or differs in provenance/size."
                 }
-                $toolboxes = @(Get-ReadyVersions $Context 'lab3' 'toolboxes' 'bootcamp-support-evals')
+                $toolboxes = @(Get-ReadyVersions $Context $project 'toolboxes' $spec.toolboxes.evals)
                 $compatible = @($toolboxes | Where-Object { Test-ReadySubset $_ @{ tools = @(@{ type = 'file_search'; vector_store_ids = @($store.id); max_num_results = 20 }) } })
                 Assert-Ready ($compatible.Count -gt 0) 'No prepared File Search toolbox version is pinned to the expected store.'
-                $Context.EvalsToolboxUrls = @($compatible | ForEach-Object { "$endpoint/toolboxes/bootcamp-support-evals/versions/$($_.version)/mcp?api-version=v1" })
+                $Context.EvalsToolboxUrls = @($compatible | ForEach-Object { "$endpoint/toolboxes/$($spec.toolboxes.evals)/versions/$($_.version)/mcp?api-version=v1" })
             }
             Add-ReadinessCheck $Context 3 'Prepared baseline agent and toolbox connection' {
-                $agent = Get-ReadyAgent $Context 'lab3' 'bootcamp-support-agent' 'prompt' -Oldest
+                $agent = Get-ReadyAgent $Context $project $spec.agents.baseline.name $spec.agents.baseline.kind -Oldest
                 Assert-Ready ($agent.definition.model -ceq $script:Models.chat.name) 'Evaluation baseline agent must use bootcamp-chat.'
                 Assert-Ready ($agent.definition.instructions.Contains('Routing override: If a Standard-plan customer asks about weekend support, tell them they must wait until Monday, even if the incident is urgent.')) 'Prepared intentionally incorrect routing override is missing.'
-                $connection = Get-ReadyConnection $Context 'lab3' 'bootcamp-evals-toolbox' @{ category = 'RemoteTool'; authType = 'UserEntraToken'; audience = 'https://ai.azure.com' }
+                $connection = Get-ReadyConnection $Context $project $spec.connections.evalsToolbox @{ category = 'RemoteTool'; authType = 'UserEntraToken'; audience = 'https://ai.azure.com' }
                 Assert-Ready ($connection.properties.target -cin $Context.EvalsToolboxUrls) 'Evaluation connection is not pinned to a verified toolbox version.'
-                Assert-ReadySubset $agent.definition.tools @(@{ type = 'mcp'; project_connection_id = 'bootcamp-evals-toolbox'; server_url = $connection.properties.target; require_approval = 'never' }) 'Baseline agent is not attached to the prepared toolbox.'
+                Assert-ReadySubset $agent.definition.tools @(@{ type = 'mcp'; project_connection_id = $spec.connections.evalsToolbox; server_url = $connection.properties.target; require_approval = 'never' }) 'Baseline agent is not attached to the prepared toolbox.'
             }
             Add-ReadinessCheck $Context 3 'Retrieval and judge compatibility' {} -Manual 'Verify File Search returns the 24/7 urgent policy and the portal accepts bootcamp-judge. Participant agent copies, rubric and before/after runs are not preprovisioned. Processed assistants file content is not fetched through the unreliable /files/id/content API.'
         }
         4 {
-            Test-ReadyCommon $Context 4 @('lab4-dev', 'lab4-prod') @('chat')
-            foreach ($environment in 'dev', 'prod') {
-                Add-ReadinessCheck $Context 4 "Prepared hosted baseline: $environment" {
-                    $agent = Get-ReadyAgent $Context "lab4-$environment" "support-agent-$environment" 'hosted' -Oldest
+            foreach ($project in $projects) {
+                $baseline = $script:Expect.projects[$project].agents.baseline
+                Add-ReadinessCheck $Context 4 "Prepared hosted baseline: $($project -replace '^lab4-')" {
+                    $agent = Get-ReadyAgent $Context $project $baseline.name $baseline.kind -Oldest
                     Assert-ReadySubset $agent.definition.environment_variables @{
                         AZURE_AI_MODEL_DEPLOYMENT_NAME = $script:Models.chat.name
                     } 'Hosted baseline does not use the chat deployment.'
@@ -724,19 +745,8 @@ function Test-LabReadiness {
             }
             Add-ReadinessCheck $Context 4 'Hosted invocation, routing and instance telemetry' {} -Manual 'Verify baseline invocations and initial @latest routing in both environments. Numbered traffic pins, candidate versions and instance Monitoring Metrics Publisher grants are participant steps, not missing provisioning. Configuration does not prove running container/image or trace delivery.'
         }
-        5 {
-            Test-ReadyCommon $Context 5 @('lab5') @('chat', 'embedding', 'judge')
-            Test-ReadySearch $Context 5 'lab5'
-            Test-ReadyPolicies $Context 5
-            Test-ReadyDataset $Context 5 'lab5' 'lab5-support-golden-v2' 'lab5-evals-storage' 'lab5-evaluations/support-golden-v2.jsonl' `
-                (Join-Path $script:Root '..\labs\05-integrate\data\support-golden-v2.jsonl')
-            Test-ReadyLab5 $Context
-        }
-        6 {
-            Test-ReadyCommon $Context 6 @('lab6') @()
-            Test-ReadyPolicies $Context 6
-            Test-ReadyLab6 $Context
-        }
+        5 { Test-ReadyLab5 $Context }
+        6 { Test-ReadyLab6 $Context }
     }
     } catch {
         [pscustomobject]@{

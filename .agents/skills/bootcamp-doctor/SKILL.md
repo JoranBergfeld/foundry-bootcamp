@@ -370,6 +370,7 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
   - and it fetched a new token per request, at 215 s per lab.
 
   Fixed in PR #97. Trial it on one lab and read each failure before you trust a fleet-wide run.
+- **Expected names come from one manifest.** `check-labs.ps1` and `Readiness.psm1` both read `labautomation/validation/lab-expectations.json` (#110). To add or rename an expected artifact, edit the manifest, not either script. `tests/provisioning/LabExpectations.Tests.ps1` checks it against `foundry-core.bicep` and the provisioning scripts.
 - **Run the validator from the LF worktree** (`-ValidationRoot <lf worktree>\labautomation\validation`). From a CRLF checkout, lab3 `KB-BIL-003` reports "differs in size" (#100).
 - **HTTP 401 `PermissionDenied` on a single-item GET is not a lab fault when the list call works.** With Foundry User, `GET …/datasets/<name>/versions/1` and `GET …/evaluationrules/<id>` returned 401, while `…/datasets` and `…/evaluationrules` listed both items (0520). Confirm with the list call before you call a dataset or rule missing.
 - **Group validator failures by check plus the start of the detail, and print the lab list next to each.** Faults that hit every lab, partial labs (dozens of checks on the same ~15 labs), and transients (one lab each, "An error occurred while sending the request" or a cascading "property … cannot be found") separate at a glance.
