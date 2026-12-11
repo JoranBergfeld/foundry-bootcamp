@@ -22,7 +22,21 @@ Record of every bootcamp-doctor action on a live event, newest first. Format: se
   - User chose to retry. A loop deletes the failed environment and reruns every 10 minutes, up to 12 attempts (`%TEMP%\doctor-rerun-0660-r<N>`).
 - **Follow-ups:** seed `0420` and `0660` after their reruns; run `check-labs` and the validator on both.
 
-## 2026-12-11 10:30 +01:00: single-lab checks on participant request: 0555, 0538, 0509 (all healthy, nothing fixed)
+## 2026-12-11 10:44 +01:00: live-event re-check of all 376 Foundry labs (events 1–4)
+
+- **By:** @jochenvw (asked: check that all Foundry bootcamp labs are in order for today)
+- **Detectors (in parallel):** `check-labs.ps1` (376 labs, 790 s), `fix-mcp-image.ps1` (4 s), `fix-support-calls-seed.ps1` (20 s).
+- **Events 2–4 (275 labs):** clean on every check.
+- **Event 1:**
+  - **mcp-time:** 10 labs back on Docker Hub, after core reruns at 06:49. Fixed 8 (`0423`–`0425`, `0433`–`0437`). `0420` was skipped as active.
+  - **0420:** the other session reran it at 10:43–10:55. Now complete: image ok, seeded (me).
+  - **0395:** missing lab6 `ai-platform-*` connections, the gateway role and 3 telemetry roles. Fixed with `fix-lab6-ai-platform.ps1 -Fix -PlatformSubscriptionId 053bed6d… -ResourceGroup rg-labuser-0395`; now healthy.
+  - **0520:** the dataset 401 was the checker's token; a direct GET returns 200.
+  - **88 labs:** Foundry data plane 403, so agents, datasets and toolboxes are unverified. I have no Foundry User at the event 1 management group. Control plane is clean.
+- **0660:** not mapped to any event. The `bootcamp-core` rerun (other session, 10:54) failed with `ManagedEnvironmentCapacityHeavyUsageError`: no Container Apps capacity in the region. Left with the other session.
+
+## 2026-12-11 10:30 +01:00: single-lab checks
+ on participant request: 0555, 0538, 0509 (all healthy, nothing fixed)
 
 - **By:** @jochenvw (asked: investigate `hacker-555`, fix anything broken; then check `labuser-0538` for errors and lab `0509`)
 - **Run:** `check-labs.ps1 -Only <rg>`; `fix-support-calls-seed.ps1`, `fix-subscription-reader.ps1`, `fix-project-storage.ps1` and `fix-participant-telemetry.ps1` (detect); `az monitor activity-log list --offset 24h --status Failed`. For `0555`, also `validate-labs.ps1`.
