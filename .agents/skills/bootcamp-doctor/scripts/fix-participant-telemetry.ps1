@@ -109,6 +109,10 @@ $results = @($labs | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
 $broken = @($results | Where-Object { $_.Missing.Count -gt 0 })
 Write-Step "Participants missing Monitoring Metrics Publisher on their lab's Application Insights: $($broken.Count) of $($results.Count) labs."
 Write-Step "Application Insights with local auth disabled: $(@($results | Where-Object LocalAuthDisabled).Count) of $($results.Count) labs."
+# One line per affected lab, read by doctor.ps1 (named-labs adapter).
+$results | Where-Object { $_.Missing.Count -gt 0 -or $_.LocalAuthDisabled } | Sort-Object Lab | ForEach-Object {
+    Write-Host "  $($_.Lab): $((@(if ($_.Missing.Count) { 'role missing' }) + @(if ($_.LocalAuthDisabled) { 'local auth disabled' })) -join ', ')"
+}
 foreach ($e in $results | Where-Object { $_.Errors.Count -gt 0 }) { $e.Errors | ForEach-Object { Write-Warning "$($e.Lab): $_" } }
 if (-not $Fix) { Write-Step 'Report only. Rerun with -Fix to grant the roles and enable local auth.'; return }
 

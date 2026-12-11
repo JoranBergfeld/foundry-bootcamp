@@ -17,7 +17,8 @@ Set-StrictMode -Version Latest
 $filter = if ($ResourceGroup) { "and tolower(resourceGroup) in ($(($ResourceGroup | ForEach-Object { "'$($_.ToLowerInvariant())'" }) -join ','))" } else { '' }
 $query = "resources | where type =~ 'microsoft.search/searchservices' and resourceGroup startswith 'rg-labuser-' $filter | extend ps = tostring(properties.provisioningState) | where ps =~ 'failed' | project resourceGroup, name, subscriptionId, location, sku = tostring(sku.name) | order by resourceGroup asc"
 $failed = @((az graph query -q $query --first 1000 -o json | ConvertFrom-Json).data)
-$failed | Format-Table -AutoSize | Out-Host
+# One line per lab on the information stream, so doctor.ps1 (named-labs adapter) can read it from a job.
+foreach ($f in $failed) { Write-Host "  $($f.resourceGroup): $($f.name) failed ($($f.location), $($f.sku), $($f.subscriptionId))" }
 Write-Host "$($failed.Count) failed Search services."
 if (-not $Fix -or -not $failed.Count) { if (-not $Fix) { Write-Host 'Detect only. Rerun with -Fix to cancel, delete and replace.' }; return }
 

@@ -85,6 +85,8 @@ $broken = @($results | Where-Object { $_.Missing.Count -gt 0 })
 $missingTotal = ($broken | ForEach-Object { $_.Missing.Count } | Measure-Object -Sum).Sum
 Write-Step "Missing: $missingTotal project identities in $($broken.Count) labs."
 $broken | Group-Object { ($_.Missing | Sort-Object) -join ',' } | Sort-Object Count -Descending | ForEach-Object { Write-Host "  $($_.Count) labs missing: $($_.Name)" }
+# One line per affected lab, read by doctor.ps1 (named-labs adapter) and status-table.ps1.
+$broken | Sort-Object Lab | ForEach-Object { Write-Host "  $($_.Lab): missing $(($_.Missing | Sort-Object) -join ',')" }
 foreach ($e in $results | Where-Object { $_.Errors.Count -gt 0 }) { $e.Errors | ForEach-Object { Write-Warning "$($e.Lab): $_" } }
 if (-not $Fix) { Write-Step 'Report only. Rerun with -Fix to grant them.'; return }
 
