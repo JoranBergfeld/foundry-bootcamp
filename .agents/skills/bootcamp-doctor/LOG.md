@@ -1,5 +1,12 @@
 # Bootcamp doctor action log
 
+## 2026-12-11T10:41:15+01:00 - Both Lab 2 indexes populated
+
+Operator: Copilot. Read-only Search REST GET of indexer status and index
+statistics for `rg-labuser-0407` and `rg-labuser-0504`: each processed 17
+documents with zero failures and now reports 66 indexed chunks. Participant portal
+visibility and the original portal creation failure are still unverified.
+
 ## 2026-12-11T10:38:56+01:00 - 0504 ingestion follow-up
 
 Operator: Copilot. Resource group: `rg-labuser-0504`, subscription
