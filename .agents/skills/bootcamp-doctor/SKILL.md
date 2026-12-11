@@ -90,7 +90,7 @@ How to read the results:
   - `Failure-Anomalies-Alert-Rule-Deployment-*` failures (`MissingSubscriptionRegistration` for `microsoft.alertsmanagement`).
   - `PolicyDeployment_*` failures, which come from tenant governance.
 - **Still provisioning:** labs whose `bootcamp-core` deployment ran within the last hour. Recheck them later.
-- **Where the hook stopped:** `deploy-lab.ps1` provisions lab3 evaluations, then lab4, then lab5, and throws on any missing output, which leaves no credentials. The first missing step tells you where it stopped. For example, `missing agent lab4-dev/demo-agent-dev` together with no lab5 assets means it stopped in lab4.
+- **Where the hook stopped:** `deploy-lab.ps1` provisions lab3 evaluations, then lab4, then lab5, and throws on any missing output, which leaves no credentials. The first missing step tells you where it stopped. For example, `missing agent lab4-dev/support-agent-dev` together with no lab5 assets means it stopped in lab4.
 
 ## Lab 6: AI Gateway
 
@@ -270,6 +270,24 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 - **Az cmdlets are slow at this scale.** `deploy-ai-platform.ps1` grants the telemetry roles one at a time with `New-AzRoleAssignment` (about 10 per minute), which blocks the `ready` tag for over an hour. When it hangs, grant the roles in parallel over REST, stop the job, and set the `rg-ai-platform` tags `ai-platform-state=ready` and `ai-platform-telemetry=enabled` yourself.
 - **The platform job's token expires after about an hour** (`ExpiredAuthenticationToken`), often while it is still granting those telemetry roles. On 10 December 2026 this hit all three platforms after `ai-platform` had succeeded. Set the two tags above, then rerun `fix-lab6-ai-platform.ps1 -Fix` with the same scope. It now treats the platform as reused and grants the missing telemetry roles over REST.
 - **The platform deployment takes about 16 minutes** (swedencentral). Labs can be fixed as soon as deployment `ai-platform` succeeds.
+- **Use a targeted detector for a known fault and `check-labs.ps1` for discovery.** One Resource Graph query for the mcp-time image took 4 s for 376 labs; a full `check-labs.ps1` sweep takes about 220 s. Rerun only the targeted detector after a fix.
+- **Roll out in widening rings: 1 lab, then the 3–5 known-broken ones, then everything.** For mcp-time, the trial on 0518, the 3 broken labs and the 374-lab rollout took about 30 minutes in total. The rings caught nothing new, but each ring is cheap insurance.
+- **Rerun only the missing step, not all of `deploy-lab.ps1`.** A full rerun takes 7–16 minutes per lab and can trip the lab3 guards. If only lab5 or cost telemetry is missing, call `provision-lab5.ps1 -Outputs <core outputs + Region>` or `Sync-LabCostTelemetry`. That function isn't exported, so call it as `& (Get-Module Lab5Deployment) { … }`.
+- **`fix-lab-rerun.ps1` at throttle 4:** expect about 1 in 8 labs to hit a transient error (a 60-second HttpClient timeout creating a toolbox, a connection reset, or az MSAL `msal_token_cache.bin.lockfile` contention between parallel az processes). Rerun just those; each attempt is idempotent. The token shim retries 6 times with backoff and runs with `Set-StrictMode -Off`, because `deploy-lab.ps1`'s StrictMode applies inside it.
+
+### Working alongside others
+- **Re-check before you act.** Several people and agent sessions fix the same event, so the state can change within an hour: the 40 failed AI Search services were replaced by a parallel session and the core reruns were done by Joran. Rerun the detectors first and compare them with the last `LOG.md` entry.
+- **Find out who is working on a lab from the Activity Log:** `az monitor activity-log list -g <rg> --subscription <sub> --offset 3h`, then read `caller` on `Microsoft.Resources/deployments/write` (for example `mhh-<alias>@…` is a MicroHack console user). The REST `eventtypes/management/values` URL returned 404.
+- **Skip labs with a deployment running, or one finished in the last ~15 minutes.** The `fix-*` scripts must not race someone else's ARM deployment.
+- **A `bootcamp-core` rerun reverts every in-place resource patch.** On 11 December 2026, 15 labs went back to the Docker Hub image within an hour. Fix the template first (#96), or rerun the patch detector after each wave of core reruns, and tell whoever is rerunning core.
+- **Shared working tree:** another session may hold uncommitted edits on the same branch. Run `git status` before every commit and `git add` only your own files, never `git add -A`.
+
+### Detector precision
+- **Derive expected names from the repository, not from memory.** `check-labs.ps1` expected the lab4 agents `demo-agent-*` after the repo had renamed them `support-agent-*`, which produced false positives on every lab with data-plane access. When a finding hits almost every verified lab, suspect the detector first.
+- **The health check of a scale-to-zero app includes a cold start of about 30 s.** Use a 150-second timeout and probe twice before calling it down: after a successful fix, a single probe reported `0315` down.
+- **Resource Graph lags a fix by 1–2 minutes.** Wait about 90 s before re-detecting, or a fixed lab still shows as affected.
+- **Classify by explicit categories, not by keyword regexes over issue text.** For example, "knowledge" matches both a missing lab5 knowledge base and a missing search connection.
+- **Pull public images from MCR, not Docker Hub.** Anonymous Docker Hub pulls hit HTTP 429 at event scale, and a scale-to-zero app pulls on every cold start. `mcr.microsoft.com/mirror/docker/library/<image>` mirrors only some tags, so list them via `https://mcr.microsoft.com/v2/<repo>/tags/list`.
 
 ### ARM behaviour
 - **409 `DeploymentActive` on a retried PUT** means ARM already accepted the first one. Poll it; don't fail.
@@ -285,6 +303,8 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 - **`Set-StrictMode`:** wrap result sets in `@()` (a single result or none has no `.Count`). Check optional properties with `PSObject.Properties['x']`; a resource group without tags has no `tags` property at all.
 - **Runspaces and `pwsh -File` children** don't inherit functions or tokens. Pass the REST helper as a string (`$using:invokeArmText`) and the token via `$using:`.
 - **The KQL word `missing` is reserved.** Don't use it as a column name.
+- **`az.cmd` hangs silently on a multi-line argument,** such as here-string KQL passed to `az graph query`. Flatten it first: `-replace '\s*\r?\n\s*', ' '`.
+- **`ForEach-Object -Parallel -AsJob` with `Receive-Job -Keep`** gives the results so far without stopping the job. `Watch-DoctorJob` (`scripts/doctor-progress.ps1`) builds the minute-by-minute progress on this.
 
 ### Known gaps (not automated yet)
 - **Telemetry roles are not checked by the doctor.** Participants need Monitoring Reader, Monitoring Data Reader and Log Analytics Reader on `ai_appi-<platform appi>_*_managed`. Grant them by REST for new participants.

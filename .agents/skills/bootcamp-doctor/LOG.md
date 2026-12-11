@@ -2,6 +2,11 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-11 07:10 +01:00: learnings captured in SKILL.md (no Azure changes)
+
+- **By:** @jochenvw (asked: reflect on the skill run; capture learnings for precision and speed)
+- **Changed:** SKILL.md Learnings. Added to Speed: targeted detectors, rings, rerunning only the missing step, and `fix-lab-rerun.ps1` transients. New sections: Working alongside others, Detector precision. Added the `az.cmd` multi-line hang and `-AsJob` progress to the gotchas.
+
 ## 2026-12-11 07:05 +01:00: mcp-time recipe run (detect → parallel fix with progress → re-detect)
 
 - **By:** @jochenvw (asked: make detection efficient, size the impact, fix in parallel with progress each minute, re-detect; add the recipe to the skill)
