@@ -29,6 +29,23 @@ Record of every bootcamp-doctor action on a live event, newest first. Format: se
 - **Outcome:** all 6 **OK** on the first retry. The rule-only labs took 2 minutes each and the others 6–7 minutes. `check-labs.ps1 -Only <6>`: no issues. The only drift item is the `0553` lab2 indexer `ks-it-desk-lab2-indexer`, which the participant created. `fix-mcp-image.ps1`: 6 ok. `fix-support-calls-seed.ps1`: 6 ok. Tagged `DoctorFixed+=lab5-rerun`.
 - **Learning:** a lab5-only rerun takes 2–7 minutes, compared with 7–16 for `deploy-lab.ps1`, and leaves the mcp-time image alone. Logs from `pwsh -File … *> log` stay empty until the process exits; check for `doctor-lab-<rg>` under the worker's TEMP instead.
 
+## 2026-12-11 15:00 +01:00: rg-labuser-0660 retry loop ended; the lab was removed upstream
+
+- **By:** @jochenvw (doctor session)
+- **Resource group:** rg-labuser-0660 (swedencentral, platform traininglab-53)
+- **Run:** `files\retry-0660.ps1`: delete the failed ACA environment, run `fix-lab-rerun.ps1 -Fix`, wait 10 minutes, repeat.
+- **Outcome:**
+  - **Attempts 1–8** (11:07–14:07): `ManagedEnvironmentCapacityHeavyUsageError` every time. Sweden Central had no Container Apps capacity for about 3.5 hours.
+  - **Attempt 9** (14:28): the same capacity error, plus 6 × `PrincipalNotFound`. The participant had been removed.
+  - **Attempt 10** (14:55): `fix-lab-rerun.ps1` stopped at its safety check ("No participant Owner on rg-labuser-0660"). Nothing was changed.
+- **Current state:**
+  - ARM shows the resource group as `Deleting`. The doctor didn't delete it; MicroHack probably deprovisioned the lab.
+  - Participant `08ee4e2d-…` has no role assignments left in microhack-hub-dirty.
+  - 0660 is still the highest lab number, so the participant has no replacement lab.
+- **Follow-up:**
+  - None for the doctor.
+  - Capacity details and the structural option (a separate MCP region) are on #92.
+
 ## 2026-12-11 12:05 +01:00: learnings turned into tooling (PR #104) and issue updates
 
 - **By:** @jochenvw (asked: reflect on all learnings; fix up the skill or open PRs)
