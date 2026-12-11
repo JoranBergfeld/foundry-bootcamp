@@ -2,6 +2,13 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-11 15:25 +01:00: organizer data roles at tenant root
+
+- **Why:** per-subscription and per-event data-role grants left gaps (event 1 had none, so the validator reported 403s on 0491). The user chose one grant at tenant root.
+- **Did:** `grant-organizer-data-roles.ps1 -Fix` (new in #117) granted the organizer (`c075744c`) Search Index Data Reader, Storage Blob Data Reader, Storage Table Data Reader and Foundry User at management group `6cfcaa71-...` (tenant root).
+- **Verified:** data plane returned 200 within a minute, including on rg-labuser-0547 (event 1, never granted before); `preflight-auth` reports Foundry, Search and Storage all at 200.
+- **Cleanup:** none; the tenant is deleted after the event (user decision). The same goes for lab 0660.
+
 ## 2026-12-11 13:20 +01:00: doctor design reflection; LOG.md moved to main
 
 - **What:** no Azure changes. `LOG.md` moved to `main` (`AGENTS.md`: docs and context go to `main`), taken from #95, which contains every entry of #105 too.
