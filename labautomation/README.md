@@ -405,7 +405,7 @@ never fails the event, and the labs never depend on it. Set
   limit per subscription/region for N participants (Basic for retained existing environments).
   Provide Az.Accounts (including `Invoke-AzRestMethod`), Az.Resources (including
   `New-AzResourceGroup` and `New-AzRoleAssignment`), an installed Bicep compiler and the
-  PowerShell 7.2 or later, and the current MicroHack helpers `Get-MhhStableHash`,
+  PowerShell 7.4 or later (the MicroHack job runner ships 7.7.1), and the current MicroHack helpers `Get-MhhStableHash`,
   `Invoke-MhhDeploymentWithRegionFallback`, and `Remove-MhhResourceGroup`.
   Pin/test the platform runner's helper version before the event; helpers are
   platform-supplied, not downloaded by the hook.
@@ -823,7 +823,11 @@ the MicroHack validation deployment; trace ingestion remains unverified.
 
 The shared `provisioning-http.ps1` helper requires **PowerShell 7.4+** for
 persistent `WebRequestSession` connections. Pools are private to the participant
-job and keyed by scheme, host, port and token audience, not URL path. Child
+job and keyed by scheme, host, port, token audience and request timeout, not URL
+path. The timeout is part of the key because a `WebRequestSession` rebuilds its
+HttpClient, and opens a new connection, whenever `-TimeoutSec` changes; mixing
+`-NoRetry` (15 seconds) and retried (60 seconds) calls on one session would
+otherwise discard the pool on every switch. Child
 provisioning scripts inherit the deployment's pool registry, which is disposed
 when the snapshot job finishes, including on failure. Standalone scripts and
 separate PowerShell module scopes keep their own pools; no connections or
@@ -837,10 +841,12 @@ Retries use exponential backoff with equal jitter (1-2 seconds initially,
 cap. The default **600-second elapsed retry budget** includes requests and
 sleeps, with 61 attempts as a secondary limit. `-RetryTimeoutSec` can override
 the budget (1-3600 seconds); a server delay that cannot fit fails rather than
-retrying prematurely. Connection and read timeouts are reduced to the remaining
-budget. This is a retry deadline, not hard cancellation of an in-flight
-request: DNS, authentication and repeated response reads can exceed it.
-`-NoRetry` means one attempt, no sleeps and at most 15-second connection/read
+retrying prematurely. Request timeouts stay fixed (60 seconds, or 15 with
+`-NoRetry`) so the pooled connection survives; the budget is checked between
+attempts and can be overrun by at most one request timeout. This is a retry
+deadline, not hard cancellation of an in-flight request: DNS, authentication
+and repeated response reads can exceed it.
+`-NoRetry` means one attempt, no sleeps and 15-second connection/read
 timeouts, including Foundry routing-pending responses.
 
 Only GET/HEAD/PUT transport failures and server errors are replayed. POST/PATCH
@@ -1037,7 +1043,7 @@ the caller accepts ordinary 404 responses. If routing remains unavailable, the
 hook fails with the original error; confirm the account and its ARM-reported
 endpoint before rerunning. Other 404s and ambiguous write failures are not retried.
 
-Run from the **repository root** in **PowerShell 7.2 or later (`pwsh`)**,
+Run from the **repository root** in **PowerShell 7.4 or later (`pwsh`)**,
 using an organizer-owned disposable environment. This is a real, paid Azure
 deployment, not a dry run. Meet the [operator prerequisites](#operator-prerequisites)
 first: Az.Accounts, Az.Resources, Azure CLI, Bicep, azd with the Foundry

@@ -97,6 +97,16 @@ function Get-ProvisioningToken { param($ResourceUrl) 'loopback-test-only' }
         @($ports | Sort-Object -Unique).Count | Should -Be 1
     }
 
+    It 'keeps one connection per timeout mode when NoRetry and retried requests alternate' {
+        . $script:Helper
+        function Get-ProvisioningToken { param($ResourceUrl) 'loopback-test-only' }
+        $ports = @(1..6 | ForEach-Object {
+            (Invoke-ProvisioningRequest -Uri "$($script:Server.Uri)/mixed/$_" -Method Get `
+                -ResourceUrl 'loopback-mixed' -NoRetry:($_ % 2 -eq 0)).Content
+        })
+        @($ports | Sort-Object -Unique).Count | Should -Be 2
+    }
+
     It 'refreshes bearer tokens and clears per-request headers without closing the pooled connection' {
         . $script:Helper
         $script:Token = 'first-token'

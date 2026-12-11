@@ -182,9 +182,15 @@ Describe 'Provisioning HTTP pooling and bounded retries' {
             Should -Throw '*10s deadline*HTTP 503*'
         $script:Calls | Should -Be 3
         $script:Elapsed | Should -Be 6
-        Should -Invoke Invoke-WebRequest -Times 1 -Exactly -ParameterFilter {
-            $TimeoutSec -eq 4 -and $OperationTimeoutSeconds -eq 4 -and $MaximumRetryCount -eq 0
+        Should -Invoke Invoke-WebRequest -Times 3 -Exactly -ParameterFilter {
+            $TimeoutSec -eq 60 -and $OperationTimeoutSeconds -eq 60 -and $MaximumRetryCount -eq 0
         }
+    }
+
+    It 'sends a request with the smallest accepted retry budget' {
+        Mock Get-ProvisioningElapsedSeconds { 0.2 }
+        Mock Invoke-WebRequest { [pscustomobject]@{ StatusCode = 200; Content = 'ok' } }
+        (Invoke-ProvisioningRequest @script:Request -Method Get -RetryTimeoutSec 1).Content | Should -Be 'ok'
     }
 
     It 'does not truncate server guidance or send another request past the deadline' {

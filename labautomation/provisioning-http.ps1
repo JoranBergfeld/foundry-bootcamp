@@ -2,12 +2,13 @@ $existingSessions = Get-Variable -Name ProvisioningSessions -ErrorAction Silentl
 $script:ProvisioningSessions = if ($existingSessions) { $existingSessions.Value } else { @{} }
 Remove-Variable existingSessions
 
-function Get-ProvisioningSession([string]$Uri, [string]$ResourceUrl) {
+function Get-ProvisioningSession([string]$Uri, [string]$ResourceUrl, [int]$TimeoutSec) {
     if ($PSVersionTable.PSVersion -lt [version]'7.4') {
         throw 'Provisioning HTTP connection reuse requires PowerShell 7.4 or later.'
     }
     # Script scope stays inside the participant job, never in shared process/static state.
-    $key = "$(([uri]$Uri).GetLeftPart([UriPartial]::Authority))|$ResourceUrl"
+    # A session rebuilds its HttpClient (new connection) whenever TimeoutSec changes, so pool per timeout.
+    $key = "$(([uri]$Uri).GetLeftPart([UriPartial]::Authority))|$ResourceUrl|$TimeoutSec"
     if (-not $script:ProvisioningSessions.ContainsKey($key)) {
         $script:ProvisioningSessions[$key] = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
     }
@@ -90,7 +91,8 @@ function Invoke-ProvisioningRequest {
         [ValidateRange(1, 3600)]
         [int]$RetryTimeoutSec = 600
     )
-    $session = Get-ProvisioningSession $Uri $ResourceUrl
+    $requestTimeout = if ($NoRetry) { 15 } else { 60 }
+    $session = Get-ProvisioningSession $Uri $ResourceUrl $requestTimeout
     $safeReplay = $Method -in @('Get', 'Head', 'Put')
     $maxAttempts = if ($NoRetry) { 1 } else { 61 }
     $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -99,12 +101,12 @@ function Invoke-ProvisioningRequest {
     $failure = 'No request completed.'
     for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
         $remaining = $budget - (Get-ProvisioningElapsedSeconds $timer)
-        if ($remaining -lt 1) {
+        if ($remaining -le 0) {
             throw "Provisioning $Method request to $target exceeded its ${budget}s retry deadline. $failure"
         }
         $Headers.Authorization = "Bearer $(Get-ProvisioningToken $ResourceUrl)"
         $remaining = $budget - (Get-ProvisioningElapsedSeconds $timer)
-        if ($remaining -lt 1) {
+        if ($remaining -le 0) {
             throw "Provisioning $Method request to $target exceeded its ${budget}s retry deadline during authentication. $failure"
         }
         if ($ResourceUrl -eq 'https://storage.azure.com/') {
@@ -119,8 +121,10 @@ function Invoke-ProvisioningRequest {
             Headers = $Headers
             SkipHttpErrorCheck = $true
             WebSession = $session
-            TimeoutSec = [int][Math]::Min($(if ($NoRetry) { 15 } else { 60 }), [Math]::Ceiling($remaining))
-            OperationTimeoutSeconds = [int][Math]::Min($(if ($NoRetry) { 15 } else { 60 }), [Math]::Ceiling($remaining))
+            # Fixed per session: a changed TimeoutSec would discard the pooled connection.
+            # The retry budget is enforced between attempts instead (may overrun by one request timeout).
+            TimeoutSec = $requestTimeout
+            OperationTimeoutSeconds = $requestTimeout
             MaximumRetryCount = 0
             ErrorAction = 'Stop'
         }
