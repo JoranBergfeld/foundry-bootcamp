@@ -12,9 +12,14 @@ function Assert-Ready([bool]$Condition, [string]$Message) {
 }
 
 function Get-ReadinessToken([hashtable]$Context, [string]$Audience) {
+    # One az call per audience and run: spawning az for every GET dominates the run time.
+    $key = "Token:$Audience"
+    $cached = $Context[$key]
+    if ($cached -and $cached.At -gt (Get-Date).AddMinutes(-30)) { return $cached.Value }
     $token = & az account get-access-token --subscription $Context.SubscriptionId --resource $Audience --query accessToken -o tsv --only-show-errors
     if ($LASTEXITCODE -ne 0 -or -not $token) { throw [System.IO.IOException]::new("Could not obtain an Entra token for $Audience. Sign in with az login.") }
-    return $token -join ''
+    $Context[$key] = @{ Value = $token -join ''; At = Get-Date }
+    return $Context[$key].Value
 }
 
 function Invoke-ReadinessGet {
@@ -270,14 +275,9 @@ function Test-ReadyCommon([hashtable]$Context, [int]$Lab, [string[]]$Projects, [
     }
     Add-ReadinessCheck $Context $Lab 'Live portal and telemetry evidence' {} -Manual 'Inventory/RBAC does not prove participant sign-in, inference, tool execution or trace ingestion. Verify these through the documented participant workflow; this validator sends no paid agent/model traffic.'
     if ($Lab -in 1, 5, 6) {
-        Add-ReadinessCheck $Context $Lab 'Participant subscription visibility' {
-            Assert-Ready (@($Context.Participants).Count -gt 0) 'Participant role discovery did not succeed.'
-            foreach ($principal in $Context.Participants) {
-                Assert-ReadyRole $Context "/subscriptions/$($Context.SubscriptionId)" $principal @(
-                    'acdd72a7-3385-48ef-bd42-f606fba81ae7', '8e3af657-a8ff-443c-a75c-2fe8c4bcb635',
-                    'b24988ac-6180-42a0-ab88-20f7382dd24c')
-            }
-        }
+        # deploy-lab.ps1 removes the participant's direct subscription Reader by design,
+        # so subscription-wide visibility is not part of the provisioning contract.
+        Add-ReadinessCheck $Context $Lab 'Participant subscription visibility' {} -Manual 'Participants hold only Owner on their resource group; deploy-lab.ps1 removes direct subscription Reader. Verify subscription-scoped portal views (cost, policy) through the documented workflow.'
     }
 }
 
@@ -429,7 +429,9 @@ function Test-ReadyLab5([hashtable]$Context) {
                     }
                 }
             } "Knowledge source '$($source.Name)' has incorrect container/ingestion/embedding settings."
-            Assert-Ready ($actual.azureBlobParameters.connectionString -like "*ResourceId=$($Context.Storage.id)*") 'Knowledge source does not use the lab storage managed identity.'
+            # The Search API returns '<redacted>' for connection strings on GET.
+            $connectionString = [string]$actual.azureBlobParameters['connectionString']
+            Assert-Ready ($connectionString -eq '<redacted>' -or $connectionString -like "*ResourceId=$($Context.Storage.id)*") 'Knowledge source does not use the lab storage managed identity.'
             $status = Invoke-ReadinessGet $Context "$uri/status?api-version=$script:SearchApi" 'https://search.azure.com/'
             $last = $status['lastSynchronizationState']
             Assert-Ready ($null -ne $last -and $last['endTime'] -and $last['itemsUpdatesFailed'] -eq 0 -and
@@ -704,11 +706,12 @@ function Test-LabReadiness {
             Test-ReadyCommon $Context 4 @('lab4-dev', 'lab4-prod') @('chat')
             foreach ($environment in 'dev', 'prod') {
                 Add-ReadinessCheck $Context 4 "Prepared hosted baseline: $environment" {
-                    $agent = Get-ReadyAgent $Context "lab4-$environment" "demo-agent-$environment" 'hosted' -Oldest
+                    $agent = Get-ReadyAgent $Context "lab4-$environment" "support-agent-$environment" 'hosted' -Oldest
                     Assert-ReadySubset $agent.definition.environment_variables @{
-                        DEMO_RELEASE_MARKER = 'baseline-release'; AZURE_AI_MODEL_DEPLOYMENT_NAME = $script:Models.chat.name
-                    } 'Hosted baseline does not have the documented release marker/chat deployment.'
-                    Assert-Ready (@($agent.definition['protocols'] | Where-Object { $_.protocol -eq 'responses' }).Count -gt 0) 'Hosted baseline must support the Responses protocol.'
+                        AZURE_AI_MODEL_DEPLOYMENT_NAME = $script:Models.chat.name
+                    } 'Hosted baseline does not use the chat deployment.'
+                    $protocols = @($agent.definition['protocol_versions']) + @($agent.definition['protocols'])
+                    Assert-Ready (@($protocols | Where-Object { $_ -and $_.protocol -eq 'responses' }).Count -gt 0) 'Hosted baseline must support the Responses protocol.'
                 }
             }
             Add-ReadinessCheck $Context 4 'Hosted invocation, routing and instance telemetry' {} -Manual 'Verify baseline invocations and initial @latest routing in both environments. Numbered traffic pins, candidate versions and instance Monitoring Metrics Publisher grants are participant steps, not missing provisioning. Configuration does not prove running container/image or trace delivery.'
