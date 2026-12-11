@@ -2,6 +2,33 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-11 07:40 +01:00: autopilot readiness run for events 2, 3 and 4 (in progress)
+
+- **By:** @jochenvw (asked, overnight: validate events 2–4 with the validation scripts, fix whatever isn't ready, report the end state)
+- **Scope:** 275 labs. foundry-bootcamp-2 has 100 (`mh-lab-2q0jq…`, platform traininglab-48); foundry-bootcamp-3 has 100 (`mh-lab-154bc…`, traininglab-27); foundry-bootcamp-4 has 75 (`mh-lab-1ra4o…`, traininglab-52). Mapped from the `MH <event>` management groups.
+- **Organizer roles (mine, read-only data plane):** Foundry User, Search Index Data Reader, Storage Blob Data Reader and Storage Table Data Reader at the three event management groups. Needed because the validator reads datasets, indexes and tables. Storage RBAC at management-group scope took more than 25 minutes to become effective.
+- **Validator drift:** `labautomation/validation/Readiness.psm1` from `main` fails every lab on three checks the labs actually meet.
+  - **Subscription Reader:** it requires participant subscription Reader, but `deploy-lab.ps1` removes that by design.
+  - **Lab 4 agents:** it expects `demo-agent-*` with `DEMO_RELEASE_MARKER` and `protocols`; PR #89 provisions `support-agent-*` with `protocol_versions`.
+  - **Knowledge source:** it reads the connection string, but the Search API returns `<redacted>` for it.
+  - **Fix:** branch `fix/readiness-validator-drift`, which also caches tokens per audience (215 s → 63 s per lab).
+- **Fast triage (`check-labs.ps1`, 06:18 UTC):**
+  - 37 of 275 labs not ready: about 30 partial (lab3/4/5 missing), 7 with `bootcamp-core` failed (`0626`–`0632`), and `0344` mcp-time.
+  - Others are active: Joran is rerunning core on `0344`–`0358`. The parallel session is running `fix-lab-rerun.ps1` on `0408`–`0419`, `0424`–`0425`, `0433`–`0440` and `0620`–`0632`.
+- **Mine:** `fix-lab-rerun.ps1` (subagent, throttle 4) on the 18 unclaimed partial labs: `0309`, `0347`–`0349`, `0357`, `0359`, `0360`, `0432`, `0454`, `0456`, `0458`–`0460`, `0482`–`0484`, `0497`, `0636`.
+- **Storage roles at subscription scope:** management-group grants still returned 403 after 45 minutes, while a resource-group grant worked within 2 minutes. Granted Storage Blob/Table Data Reader on all 28 event subscriptions (56 assignments).
+- **Validation run (`validate-labs.ps1`, throttle 12, 194/275, stopped):** every lab failed. Causes:
+  - **Validator drift:** the lab5 dataset row count was hardcoded to 6, but the answer key has 8. Fixed in PR #97 (now derived from the file).
+  - **Real fault in every lab:** the `SupportCalls` table is empty. The Function seeds lazily on its first MCP call, and provisioning makes that call only when `VERIFY_LAB5` is set. Issue #98.
+  - **Partial labs:** already in the rerun queues.
+  - **Transient:** the rest, plus 403s from before the grants.
+- **Seed fix (`fix-support-calls-seed.ps1`, new):**
+  - **Detect:** 275/275 empty, in 20 s.
+  - **Fix:** throttle 10, 7 minutes. 266 seeded, `0305` (the test lab) ok, 8 errors:
+    - `0347`, `0359`, `0360`, `0459`, `0460`, `0622`, `0626` have no MCP key, because lab5 is not yet deployed (rerun queue).
+    - `0638` is transient.
+  - Seeded labs are tagged `DoctorFixed=support-calls-seed`.
+
 ## 2026-12-11 07:10 +01:00: learnings captured in SKILL.md (no Azure changes)
 
 - **By:** @jochenvw (asked: reflect on the skill run; capture learnings for precision and speed)

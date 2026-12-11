@@ -16,6 +16,8 @@ Repairs a **live event** after the MicroHack platform under-delivered. Principle
 | Partial labs | `scripts/fix-lab-rerun.ps1` | Labs where core succeeded but the hook stopped before lab3, lab4 or lab5 (no evals toolbox, knowledge base, cost control or cost telemetry, and no credentials). Reruns `deploy-lab.ps1` per lab, a few at a time, and saves the credentials |
 | MCP time image (#96) | `scripts/fix-mcp-image.ps1` | mcp-time `/healthz` unreachable, revision `ImagePullBackOff`: Docker Hub's anonymous pull limit (429) on `python:3.12.12-slim`, pulled again on every scale-from-zero. Detects in seconds (`at-risk` = Docker Hub image; `-ProbeHealth` for actually down). `-Fix` switches only the image to the MCR mirror `python:3.11-slim`, 10 at a time with progress, then re-detects. A core rerun reverts it, so rerun this afterwards |
 | Subscription Reader | `scripts/fix-subscription-reader.ps1` | Removes the direct subscription `Reader` that MicroHack grants participants on their lab subscription after `deploy-lab.ps1` has already removed it |
+| Readiness validation | `scripts/validate-labs.ps1` | Nothing; read-only. Runs the repo's `labautomation/validation/Test-AllLabs.ps1` (the strict readiness contract) for many labs in parallel, with progress each minute, per-lab JSON and `summary.json`. About 60 s per lab; 275 labs at throttle 12 take about 25 minutes. Use it for the final verdict, and `check-labs.ps1` for fast triage |
+| Lab 5 call seed (#98) | `scripts/fix-support-calls-seed.ps1` | Empty `SupportCalls` table: the Function seeds lazily on its first MCP call, which provisioning skips. Detects in about 20 s for 275 labs (Table REST). `-Fix` makes one MCP `list_calls` call per lab (throttle 10, about 7 minutes for 275), re-reads the table and tags `DoctorFixed=support-calls-seed`. Only inserts. Run it after every `fix-lab-rerun.ps1`, because a rerun doesn't seed either |
 | Project storage | `scripts/fix-project-storage.ps1` | Missing Storage Blob Data Contributor for project identities on the lab storage account; without it, portal File Search uploads fail |
 | Participant telemetry (#81) | `scripts/fix-participant-telemetry.ps1` | Missing Monitoring Metrics Publisher for the participant on the lab's Application Insights; without it, saving portal trace annotations fails (401/403). **The rollout needs approval** |
 
@@ -59,6 +61,7 @@ Use this for every new fault. `scripts/fix-mcp-image.ps1` is the reference imple
 - PowerShell 7+, `az login` to the event tenant as an identity with Owner on the platform subscription and the lab subscriptions (management-group Owner works). Az PowerShell modules (`Az.Accounts`, `Az.Resources`) are installed; the doctor signs them in with the az CLI token, so `Connect-AzAccount` is not needed.
 - `bicep.exe` on PATH or in `%USERPROFILE%\.azure\bin` (`az bicep install`).
 - For `check-labs.ps1`'s Foundry checks (agents, datasets, toolboxes, evaluation rule): a Foundry data-plane role. Management-group Owner is control plane only and gets HTTP 403. Grant yourself `Foundry User` (`53ca6127-db72-4b80-b1b0-d745d6d5456d`) once, at the management group that holds the Foundry lab subscriptions. Without it those checks are reported as unverified.
+- For `validate-labs.ps1` and `fix-support-calls-seed.ps1`, you also need Search Index Data Reader, plus Storage Blob Data Reader and Storage Table Data Reader. **Grant the storage roles at subscription scope.** At management-group scope they still returned 403 after 45 minutes; at subscription or resource-group scope they work within about 2 minutes.
 
 ## All labs: check
 
@@ -288,6 +291,15 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 - **Resource Graph lags a fix by 1–2 minutes.** Wait about 90 s before re-detecting, or a fixed lab still shows as affected.
 - **Classify by explicit categories, not by keyword regexes over issue text.** For example, "knowledge" matches both a missing lab5 knowledge base and a missing search connection.
 - **Pull public images from MCR, not Docker Hub.** Anonymous Docker Hub pulls hit HTTP 429 at event scale, and a scale-to-zero app pulls on every cold start. `mcr.microsoft.com/mirror/docker/library/<image>` mirrors only some tags, so list them via `https://mcr.microsoft.com/v2/<repo>/tags/list`.
+- **The readiness validator drifts too.** On 11 December 2026 `Readiness.psm1` failed every lab on 5 checks the labs met:
+  - subscription Reader, which is removed by design;
+  - lab4 `demo-agent-*`, which had been renamed;
+  - the knowledge-source `<redacted>` connection string;
+  - a hardcoded dataset row count (6, where the answer key has 8);
+  - and it fetched a new token per request, at 215 s per lab.
+
+  Fixed in PR #97. Trial it on one lab and read each failure before you trust a fleet-wide run.
+- **Group validator failures by check plus the start of the detail, and print the lab list next to each.** Faults that hit every lab, partial labs (dozens of checks on the same ~15 labs), and transients (one lab each, "An error occurred while sending the request" or a cascading "property … cannot be found") separate at a glance.
 
 ### ARM behaviour
 - **409 `DeploymentActive` on a retried PUT** means ARM already accepted the first one. Poll it; don't fail.
