@@ -2,7 +2,7 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
-## 2026-12-11 09:00 +01:00: AI Search failed in 40 labs, replace and rerun (37 done, 0622 retrying, 0625/0626 with Joran)
+## 2026-12-11 09:00 +01:00: AI Search failed in 40 labs, replace and rerun (38 done, 0625/0626 with Joran)
 
 - **By:** @jochenvw (asked: identify the labs with a failed search service, fix one, then the rest)
 - **Resource groups (40):** `0383`–`0386`, `0398`, `0408`–`0419`, `0423`–`0425`, `0433`–`0438`, `0440`, `0620`–`0632`. Search service `srch-*` in uksouth was `provisioningState: failed`, so `bootcamp-core` never finished and lab3–5 and the credentials were missing.
@@ -31,7 +31,8 @@ Record of every bootcamp-doctor action on a live event, newest first. Format: se
   - `0423`–`0425` and `0433`–`0438` returned 403, because I had no table role in their subscriptions. I granted myself Storage Table Data Reader on those 9 resource groups.
   - The tables were empty, so I ran `fix-support-calls-seed.ps1 -Fix`: 9 seeded.
 - **Credentials:** `%TEMP%\doctor-credentials-search-fix` (one file per lab, from the run that succeeded).
-- **Follow-ups:** finish `0622` (then seed it); hand `0625`/`0626` to Joran; issues #99 (search name lock, fixed by PR #95) and #100 (provision-evals line endings); transport retries added to #75.
+- **0622 (09:09):** attempt `0622i` succeeded in 13 minutes; seeded, and `check-labs` is clean.
+- **Follow-ups:** hand `0625`/`0626` to Joran; issues #99 (search name lock, fixed by PR #95) and #100 (provision-evals line endings); transport retries added to #75.
 
 ## 2026-12-11 07:40 +01:00: autopilot readiness run for events 2, 3 and 4 (in progress)
 
