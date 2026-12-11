@@ -20,6 +20,7 @@ BeforeAll {
     function Remove-AzRoleAssignment { param($ObjectId, $RoleDefinitionId, $Scope) }
     function New-AzResourceGroup { param($Name, $Location) }
     function New-AzRoleAssignment { param($ObjectId, $RoleDefinitionId, $Scope) }
+    function Update-AzTag { param($ResourceId, $Tag, $Operation) }
     function New-AzResourceGroupDeployment {
         param($Name, $ResourceGroupName, $TemplateFile, $TemplateParameterObject, $Mode)
     }
@@ -360,6 +361,7 @@ Describe 'MicroHack Foundry provisioning hook' {
             }
         }
         Mock New-AzRoleAssignment {}
+        Mock Update-AzTag {}
         Mock Remove-AzRoleAssignment {}
         Mock Remove-MhhResourceGroup {
             @{ ManifestCaptured = $true; Errors = @(); SoftDeletedResidual = @() }
@@ -738,6 +740,33 @@ $global:Lab4ProvisionInputs += $Outputs
         }
         Should -Invoke Invoke-MhhDeploymentWithRegionFallback -Times 0
         Should -Invoke Remove-MhhResourceGroup -Times 0
+    }
+
+    It 'records each finished step on the lab resource group as it completes (#106)' {
+        $global:LabStepTags = [Collections.Generic.List[string]]::new()
+        Mock Update-AzTag { $global:LabStepTags.Add($Tag['lab-steps']) } -ParameterFilter {
+            $ResourceId -eq '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/participant' -and
+            $Operation -eq 'Merge'
+        }
+        & $script:Hook @script:Inputs | Out-Null
+        $steps = @($global:LabStepTags)
+        Remove-Variable -Name LabStepTags -Scope Global
+        $steps | Should -Be @('core', 'core,baseline', 'core,baseline,lab3', 'core,baseline,lab3,credentials')
+    }
+
+    It 'does not fail the lab when the step tag cannot be written' {
+        Mock Update-AzTag { throw 'tag write denied' }
+        $credentials = @(& $script:Hook @script:Inputs 3>$null | Where-Object { $_ -is [hashtable] -and $_.ContainsKey('HackboxCredential') })
+        $credentials.Count | Should -BeGreaterThan 0
+    }
+
+    It 'reuses a replacement Search service under a non-default name' {
+        Mock Get-AzResource { @{ ResourceType = 'Microsoft.Search/searchServices'; Name = 'srch-exampler1' } }
+        Mock Invoke-AzRestMethod { @{ Content = '{"sku":{"name":"serverless"}}' } }
+        & $script:Hook @script:Inputs | Out-Null
+        Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
+            $TemplateParameterObject.searchServiceName -eq 'srch-exampler1'
+        }
     }
 
     It 'fails before deployment when an existing Search SKU cannot be read: <Response>' -ForEach @(

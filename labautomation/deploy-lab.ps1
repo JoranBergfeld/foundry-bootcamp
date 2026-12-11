@@ -163,6 +163,12 @@ $parameters = @{
     enableLab4 = $enableLab4
     existingFunctionAppTags = $existingFunctionAppTags
 }
+# Reuse a replacement Search service created under another name (see labautomation/README.md, AI Search).
+if ($existingSearchServiceSkus.Count -eq 1) {
+    $parameters.searchServiceName = @($existingSearchServiceSkus.Keys)[0]
+} elseif ($existingSearchServiceSkus.Count -gt 1) {
+    throw "Resource group '$ResourceGroupName' holds more than one Search service; keep exactly one before provisioning."
+}
 
 # The MicroHack helper can delete the entire RG on recycle, including same-region retries.
 if ($env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING -ceq 'true' -and $resources.Count -eq 0) {
@@ -241,6 +247,20 @@ if ($env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING -ceq 'true' -and $resources.Cou
     $coreDeployment = @{ LocationUsed = $group.Location; Outputs = $outputs }
 }
 
+# Record each finished step on the lab resource group as soon as it finishes, so a lab that stops partway shows
+# where in one Resource Graph query (#106). Best effort: a tagging failure never fails the lab.
+$completedSteps = [Collections.Generic.List[string]]::new()
+function Add-LabStep([string]$Step) {
+    $completedSteps.Add($Step)
+    try {
+        $null = Update-AzTag -ResourceId "/subscriptions/$SubscriptionId/resourceGroups/$ResourceGroupName" -Operation Merge `
+            -Tag @{ 'lab-steps' = ($completedSteps -join ','); 'lab-steps-at' = [DateTime]::UtcNow.ToString('o') }
+    } catch {
+        Write-Warning "Could not record lab step '$Step': $($_.Exception.Message)"
+    }
+}
+Add-LabStep 'core'
+
 $requiredOutputs = @(
     'Lab1ProjectEndpoint', 'Lab2ProjectEndpoint', 'Lab3ProjectEndpoint', 'Lab3ProjectResourceId',
     'Lab6ProjectEndpoint', 'Lab6ProjectResourceId', 'ChatDeploymentName', 'EmbeddingDeploymentName',
@@ -279,6 +299,7 @@ if ([string]::IsNullOrWhiteSpace($baselineIndexName)) {
 & (Join-Path $PSScriptRoot 'provision-articles.ps1') `
     -StorageAccountName $coreDeployment.Outputs.StorageAccountName `
     -ContainerName $coreDeployment.Outputs.StorageArticlesContainerName
+Add-LabStep 'baseline'
 
 $evals = & (Join-Path $PSScriptRoot 'provision-evals.ps1') `
     -ProjectEndpoint $coreDeployment.Outputs.Lab3ProjectEndpoint `
@@ -293,6 +314,7 @@ foreach ($key in @('EvalsDatasetName', 'EvalsDatasetVersion', 'EvalsVectorStoreI
         throw "Evaluation provisioning is missing '$key'. No credentials were published."
     }
 }
+Add-LabStep 'lab3'
 
 $lab4Values = @{}
 if ($enableLab4) {
@@ -307,6 +329,7 @@ if ($enableLab4) {
             throw "Lab4 provisioning is missing '$key'. No credentials were published."
         }
     }
+    Add-LabStep 'lab4'
 }
 
 $lab5Values = @{}
@@ -329,6 +352,7 @@ if ($enableLab5) {
             throw "Lab5 provisioning is missing '$key'. No credentials were published."
         }
     }
+    Add-LabStep 'lab5'
 }
 
 $credentialValues = [ordered]@{
@@ -354,6 +378,7 @@ foreach ($key in $lab5Values.Keys) { $credentialValues[$key] = $lab5Values[$key]
 foreach ($name in $credentialValues.Keys) {
     @{ HackboxCredential = @{ name = $name; value = $credentialValues[$name] } }
 }
+Add-LabStep 'credentials'
 
 # Optional event-level AI platform (ai-platform\README.md), connected to the lab6 project only. It publishes no credentials, and its failure never fails
 # this lab, which is already complete at this point.
