@@ -249,7 +249,7 @@ Participants' resource-group Owner role has no data actions. PR #82 adds the gra
 ## Learnings (December 2026 event, ~355 labs)
 
 ### Who is who
-- **Foundry participant:** the user Owner of a `rg-labuser-NNNN` group that holds a `foundry-bootcamp-*` account. The group number is the user number (`labuser-NNNN@<tenant>`).
+- **Foundry participant:** the user Owner of a `rg-labuser-NNNN` group that holds a `foundry-bootcamp-*` account. The group number is the user number (`labuser-NNNN@<tenant>`). The console's `hacker-NNN` name does **not** match it (hacker-921 is `labuser-0480`; the earlier hacker-555 → `0555` was an unverified assumption): ask for the `labuser-NNNN` UPN.
 - **Not every labuser is a Foundry participant.** User number ranges don't map to bootcamps: data bootcamp users have Reader on their lab group and `rg-agentic-data-lab05-*`. Always discover participants from the resources; never assume a range.
 - **Labs keep arriving during the event.** Seven appeared while fixes were running. Rerun detection before you report, and again later.
 
@@ -280,6 +280,7 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 - **After every rerun, run `fix-support-calls-seed.ps1 -Fix` and `fix-mcp-image.ps1 -Fix` on the rerun labs.** A rerun doesn't seed `SupportCalls` (#98), and a core rerun puts the mcp-time image back on Docker Hub (#96).
 - **Hand tokens to parallel validators.** With 12 az processes each fetching tokens, the MSAL lock pushed every token call to about 60 s and stalled the run. `validate-labs.ps1` fetches one token per audience up front and passes them in as `READINESS_TOKEN_*` variables: about 100 s per lab, 275 labs in 26 minutes at throttle 12. The tokens last 60–90 minutes, so split longer runs.
 - **Spotting a hung rerun:** the worker `pwsh` (`<OutDir>\run-lab.ps1`) has no child process (`az`, `azd` or `bicep`), and its log hasn't changed for 30+ minutes. Seen on 0622, after "Functions MCP connection synchronized". Stop that PID and rerun with a fresh `-OutDir`. The log is buffered, so it can lag the real progress: check the worker's child process (for example `azd deploy support-agent -e lab4-dev`) before calling it stuck.
+- **Checking a few labs fast:** start the detectors as thread jobs in parallel (`Start-ThreadJob` for `check-labs.ps1 -Only`, plus the seed, mcp-image, subscription-reader and project-storage detectors), then run `validate-labs.ps1` on all of them at once from the PR #97 / LF worktree. 4 labs took about 2 minutes in total.
 - **A failed lab4 hosted-agent build can't be fixed by a rerun.** `provision-lab4.ps1` reuses the lowest existing version and throws if it failed. The version list can show `active` while the version's own GET shows `failed`. Delete the agent (`DELETE {project endpoint}/agents/<name>?api-version=v1`), then rerun. This happened on 0636 (Oryx build `CodeError`).
 
 ### Working alongside others

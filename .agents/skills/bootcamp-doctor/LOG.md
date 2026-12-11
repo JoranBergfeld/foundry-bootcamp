@@ -2,6 +2,13 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-11 11:15 +01:00: single-lab checks 0407, 0475, 0480, 0486 (all Ready); hacker-921 has no lab
+
+- **By:** @jochenvw (asked: check `407`, `475`, `hacker-921`, `labuser 480`, `486`, as fast as possible)
+- **Run:** per pair of labs, 5 detectors at once as thread jobs: `check-labs.ps1 -Only`, and `fix-support-calls-seed.ps1`, `fix-mcp-image.ps1`, `fix-subscription-reader.ps1` and `fix-project-storage.ps1` in detect mode. About 1 minute per pair. Then `validate-labs.ps1 -ResourceGroup <4 labs> -ValidationRoot %TEMP%\foundry-bootcamp-pr97\labautomation\validation`, which took 1 minute.
+- **Outcome:** all 4 are clean on every detector and **Ready** (only manual checks left). Nothing fixed. Validator report: `%TEMP%\bootcamp-doctor-validate-20261211-111545`.
+- **hacker-921** is `labuser-0480` (from @jochenvw), so it is covered above. Console hacker numbers don't match lab numbers: ask for the `labuser-NNNN` UPN.
+
 ## 2026-12-11 10:40 +01:00: lab 0520 check: 91 unseeded labs seeded; 0420 and 0660 rerun
 
 - **By:** @jochenvw (asked: check lab `520`)
