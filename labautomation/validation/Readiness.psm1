@@ -320,7 +320,7 @@ function Test-ReadySearch([hashtable]$Context, [int]$Lab, [string]$Project, [swi
     }
 }
 
-function Test-ReadyDataset([hashtable]$Context, [int]$Lab, [string]$Project, [string]$Name, [string]$Connection, [string]$RelativePath, [string]$LocalPath, [int]$Rows) {
+function Test-ReadyDataset([hashtable]$Context, [int]$Lab, [string]$Project, [string]$Name, [string]$Connection, [string]$RelativePath, [string]$LocalPath) {
     Add-ReadinessCheck $Context $Lab "Dataset: $Name/1" {
         $endpoint = "https://$($Context.FoundryHost)/api/projects/$Project"
         $dataset = Invoke-ReadinessGet $Context "$endpoint/datasets/$Name/versions/1?api-version=v1" 'https://ai.azure.com/'
@@ -331,6 +331,8 @@ function Test-ReadyDataset([hashtable]$Context, [int]$Lab, [string]$Project, [st
         }
         $text = Invoke-ReadinessGet $Context $blob 'https://storage.azure.com/' -Raw
         Assert-Ready ($null -ne $text) "Dataset backing blob '$RelativePath' is missing."
+        $expected = @(Get-Content -LiteralPath $LocalPath | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable })
+        $Rows = $expected.Count
         $actual = @($text.TrimStart([char]0xFEFF).Trim() -split '\r\n|\n|\r' | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable })
         Assert-Ready ($actual.Count -eq $Rows -and @($actual.id | Sort-Object -Unique).Count -eq $Rows) "Dataset must contain $Rows unique cases."
         foreach ($row in $actual) {
@@ -338,7 +340,6 @@ function Test-ReadyDataset([hashtable]$Context, [int]$Lab, [string]$Project, [st
                 Assert-Ready ($row[$field] -is [string] -and -not [string]::IsNullOrWhiteSpace($row[$field])) "Dataset has missing or empty '$field'."
             }
         }
-        $expected = @(Get-Content -LiteralPath $LocalPath | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable })
         Assert-ReadySubset $actual $expected 'Dataset cases differ from the reviewed answer key (contents are not included in reports).'
     }
 }
@@ -671,7 +672,7 @@ function Test-LabReadiness {
         3 {
             Test-ReadyCommon $Context 3 @('lab3') @('chat', 'judge')
             Test-ReadyDataset $Context 3 'lab3' 'lab03-support-golden-jsonl-v2' 'bootcamp-evals-storage' 'lab3-evaluation/evals/lab03-support-golden-jsonl-v2.jsonl' `
-                (Join-Path $script:Root '..\labs\03-evaluate\dataset\lab03-support-golden-jsonl-v2.jsonl') 8
+                (Join-Path $script:Root '..\labs\03-evaluate\dataset\lab03-support-golden-jsonl-v2.jsonl')
             Add-ReadinessCheck $Context 3 'Three ingested files and pinned evaluation toolbox' {
                 $endpoint = "https://$($Context.FoundryHost)/api/projects/lab3"
                 $stores = @(Get-ReadinessList $Context "$endpoint/openai/v1/vector_stores?limit=100" 'https://ai.azure.com/' 'data' |
@@ -721,7 +722,7 @@ function Test-LabReadiness {
             Test-ReadySearch $Context 5 'lab5'
             Test-ReadyPolicies $Context 5
             Test-ReadyDataset $Context 5 'lab5' 'lab5-support-golden-v2' 'lab5-evals-storage' 'lab5-evaluations/support-golden-v2.jsonl' `
-                (Join-Path $script:Root '..\labs\05-integrate\data\support-golden-v2.jsonl') 6
+                (Join-Path $script:Root '..\labs\05-integrate\data\support-golden-v2.jsonl')
             Test-ReadyLab5 $Context
         }
         6 {
