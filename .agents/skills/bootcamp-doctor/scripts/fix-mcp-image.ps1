@@ -27,6 +27,8 @@ param(
     [int]$ProgressSeconds = 60,
     [string]$OutDir = (Join-Path $env:TEMP "bootcamp-doctor-mcp-image-$(Get-Date -Format yyyyMMdd-HHmmss)")
 )
+# `pwsh -File x.ps1 -ResourceGroup a,b` passes one string 'a,b'; split it so lists work from -File and -Command alike.
+foreach ($listParam in 'ResourceGroup', 'Only', 'Lab', 'LabSubscriptionId', 'SubscriptionId') { if ($PSBoundParameters.ContainsKey($listParam)) { Set-Variable $listParam @($PSBoundParameters[$listParam] -split ',' | ForEach-Object Trim | Where-Object { $_ }) } }
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\doctor-progress.ps1"

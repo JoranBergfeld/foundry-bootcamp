@@ -22,6 +22,8 @@ param(
     [string]$ConfigPath = (Join-Path $PSScriptRoot '../../../../labautomation/lab-config.json'),
     [int]$Throttle = 10
 )
+# `pwsh -File x.ps1 -ResourceGroup a,b` passes one string 'a,b'; split it so lists work from -File and -Command alike.
+foreach ($listParam in 'ResourceGroup', 'Only', 'Lab', 'LabSubscriptionId', 'SubscriptionId') { if ($PSBoundParameters.ContainsKey($listParam)) { Set-Variable $listParam @($PSBoundParameters[$listParam] -split ',' | ForEach-Object Trim | Where-Object { $_ }) } }
 
 function Get-PreflightRequirement {
     # Per-lab requirements from lab-config.json (the file foundry-core.bicep loads for its model deployments).

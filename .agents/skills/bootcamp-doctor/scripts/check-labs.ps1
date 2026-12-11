@@ -3,6 +3,8 @@
 # projects, connections, policies, RAI, cost control, containers, apps), Search (indexes, knowledge base, baseline doc count,
 # indexers) and Foundry (agents, datasets, toolboxes, eval rule). Then it lists items most labs have (>= 90%) but some lack.
 param([int]$Throttle = 80, [string]$Out = (Join-Path ([IO.Path]::GetTempPath()) "bootcamp-doctor-labs-$([DateTime]::UtcNow.ToString('yyyyMMddHHmmss')).json"), [string[]]$Only)
+# `pwsh -File x.ps1 -ResourceGroup a,b` passes one string 'a,b'; split it so lists work from -File and -Command alike.
+foreach ($listParam in 'ResourceGroup', 'Only', 'Lab', 'LabSubscriptionId', 'SubscriptionId') { if ($PSBoundParameters.ContainsKey($listParam)) { Set-Variable $listParam @($PSBoundParameters[$listParam] -split ',' | ForEach-Object Trim | Where-Object { $_ }) } }
 $ErrorActionPreference = 'Stop'
 
 # What a healthy lab has comes from the provisioning-owned manifest shared with labautomation/validation/Readiness.psm1.

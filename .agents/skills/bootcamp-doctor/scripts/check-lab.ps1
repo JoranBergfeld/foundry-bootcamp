@@ -6,6 +6,8 @@ param(
     [string]$ValidationRoot = (Join-Path $PSScriptRoot '..\..\..\..\labautomation\validation'),
     [switch]$SkipValidation
 )
+# `pwsh -File x.ps1 -ResourceGroup a,b` passes one string 'a,b'; split it so lists work from -File and -Command alike.
+foreach ($listParam in 'ResourceGroup', 'Only', 'Lab', 'LabSubscriptionId', 'SubscriptionId') { if ($PSBoundParameters.ContainsKey($listParam)) { Set-Variable $listParam @($PSBoundParameters[$listParam] -split ',' | ForEach-Object Trim | Where-Object { $_ }) } }
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
