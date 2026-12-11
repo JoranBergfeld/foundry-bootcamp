@@ -2,6 +2,25 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-11 10:30 +01:00: single-lab checks on participant request: 0555, 0538, 0509 (all healthy, nothing fixed)
+
+- **By:** @jochenvw (asked: investigate `hacker-555`, fix anything broken; then check `labuser-0538` for errors and lab `0509`)
+- **Run:** `check-labs.ps1 -Only <rg>`; `fix-support-calls-seed.ps1`, `fix-subscription-reader.ps1`, `fix-project-storage.ps1` and `fix-participant-telemetry.ps1` (detect); `az monitor activity-log list --offset 24h --status Failed`. For `0555`, also `validate-labs.ps1`.
+- **0555:**
+  - All detectors are clean, and it has 18 resources like `0554` and `0556`.
+  - `validate-labs.ps1` from this checkout: 17 failures, none of them real.
+    - 10 are token errors from slow `az` calls (30 s per token), plus the "property … cannot be found" errors that follow from them.
+    - 6 are known validator drift.
+    - 1 is Lab 3 `KB-BIL-003` "differs in size": a CRLF checkout computes a bigger expected size (#100). The blobs are byte-identical to `0509`'s.
+  - Rerun with PR #97's validator from an LF worktree (`-ValidationRoot %TEMP%\foundry-bootcamp-pr97\labautomation\validation`): **Ready** (only manual checks left), in 1 minute.
+- **0538:** clean. Activity Log: 12 portal key-listing calls (`listkeys`, keyless by design) and 1 policy audit. Earlier fleet fixes: lab6, mcp-image, support-calls-seed.
+- **0509:** clean. Activity Log:
+  - 15 ARM throttling failures (role assignments and a container) at 17:21–17:22 on 10 December, during the original hook. That's why it was partial; the rerun repaired it at 23:00.
+  - Container-exists failures from the reruns, plus `listkeys` noise.
+- **Learnings:**
+  - Run the readiness validator from an LF checkout, with PR #97.
+  - A Graph CAE challenge (`TokenCreatedWithOutdatedPolicies`) persists after `az login` in another console, until the cached Graph token expires.
+
 ## 2026-12-11 09:00 +01:00: AI Search failed in 40 labs, replace and rerun (38 done, 0625/0626 with Joran)
 
 - **By:** @jochenvw (asked: identify the labs with a failed search service, fix one, then the rest)
