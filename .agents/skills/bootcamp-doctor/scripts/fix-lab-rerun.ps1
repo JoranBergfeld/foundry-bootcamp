@@ -8,11 +8,16 @@
 #   Connect-AzAccount can't mint), reconnecting Az whenever the az CLI has a newer token (checked every minute);
 # - a private azd config with the extension versions pinned in labautomation/azd-bootstrap.ps1.
 # The HackboxCredential values deploy-lab.ps1 would publish to the MicroHack console are saved per lab, because a
-# partial lab never published them.
+# partial lab never published them. A watchdog stops a lab that has gone idle (-IdleTimeoutMinutes) and reports it as
+# Hung; rerun it with a fresh -OutDir. Successful labs then get the SupportCalls seed and mcp-time image fixes.
 param(
     [Parameter(Mandatory = $true)] [string[]]$ResourceGroup,
     [switch]$Fix,
     [int]$ThrottleLimit = 4,
+    # Stop a lab's rerun when its log hasn't grown and it has had no child process for this long.
+    [int]$IdleTimeoutMinutes = 25,
+    # Skip the follow-up fixes a rerun always needs: SupportCalls seed (#98) and the MCR mcp-time image (#96).
+    [switch]$SkipFollowUp,
     [string]$OutDir = (Join-Path ([IO.Path]::GetTempPath()) "bootcamp-doctor-rerun-$(Get-Date -Format yyyyMMddHHmmss)")
 )
 
@@ -124,12 +129,29 @@ $results = $labs | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
     $lab = $_
     $log = Join-Path $using:OutDir "$($lab.ResourceGroup).log"
     $cred = Join-Path $using:OutDir "$($lab.ResourceGroup)-credentials.json"
+    $errLog = "$log.err"
+    $idle = $using:IdleTimeoutMinutes
     $t0 = Get-Date
-    & pwsh -NoProfile -File $using:runner -Repo $using:repo -SubscriptionId $lab.SubscriptionId `
-        -ResourceGroupName $lab.ResourceGroup -Location $lab.Location -Participants ($lab.Participants -join ',') `
-        -CredentialFile $cred *> $log
-    $ok = $LASTEXITCODE -eq 0 -and (Select-String -LiteralPath $log -Pattern "DOCTOR-DONE $($lab.ResourceGroup)" -Quiet)
-    $status = if ($ok) { 'Succeeded' } else { 'Failed' }
+    $argList = @('-NoProfile', '-File', $using:runner, '-Repo', $using:repo, '-SubscriptionId', $lab.SubscriptionId,
+        '-ResourceGroupName', $lab.ResourceGroup, '-Location', $lab.Location, '-Participants', ($lab.Participants -join ','),
+        '-CredentialFile', $cred) | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }
+    $proc = Start-Process pwsh -ArgumentList $argList -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError $errLog
+    $null = $proc.Handle
+    # Watchdog: a rerun hung on 11 December 2026 with no child process (az/azd/bicep) and an idle log for 30+ minutes.
+    $hung = $false; $lastActivity = Get-Date; $lastSize = -1
+    while (-not $proc.WaitForExit(30000)) {
+        $size = (Get-Item -LiteralPath $log, $errLog -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+        $children = if ($IsWindows) { @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id)" -ErrorAction SilentlyContinue | Where-Object Name -ne 'conhost.exe') } else { @() }
+        if ($size -ne $lastSize -or $children.Count) { $lastActivity = Get-Date; $lastSize = $size }
+        if (((Get-Date) - $lastActivity).TotalMinutes -ge $idle) {
+            Write-Host "[doctor] $($lab.ResourceGroup): no output and no child process for $idle min; stopping PID $($proc.Id)"
+            $proc.Kill($true)
+            $hung = $true; break
+        }
+    }
+    if (Test-Path -LiteralPath $errLog) { Get-Content -LiteralPath $errLog | Add-Content -LiteralPath $log; Remove-Item -LiteralPath $errLog }
+    $ok = -not $hung -and $proc.ExitCode -eq 0 -and (Select-String -LiteralPath $log -Pattern "DOCTOR-DONE $($lab.ResourceGroup)" -Quiet)
+    $status = if ($hung) { 'Hung' } elseif ($ok) { 'Succeeded' } else { 'Failed' }
     Write-Host "[doctor] $($lab.ResourceGroup): $status after $([int]((Get-Date) - $t0).TotalMinutes) min (log $log)"
     [pscustomobject]@{ ResourceGroup = $lab.ResourceGroup; SubscriptionId = $lab.SubscriptionId; Status = $status; Log = $log; Credentials = $(if ($ok) { $cred }) }
 }
@@ -142,6 +164,13 @@ foreach ($r in @($results | Where-Object Status -eq 'Succeeded')) {
     $null = az tag update --resource-id $id --operation Merge --tags "DoctorFixed=$value" -o none
 }
 $results | Format-Table ResourceGroup, Status, Log -AutoSize | Out-Host
+$succeeded = @($results | Where-Object Status -eq 'Succeeded' | ForEach-Object ResourceGroup)
+if ($succeeded.Count -and -not $SkipFollowUp) {
+    # A rerun doesn't seed SupportCalls (#98), and a core rerun puts mcp-time back on Docker Hub (#96).
+    Write-Host "[doctor] Follow-up on $($succeeded.Count) rerun labs: SupportCalls seed and mcp-time image."
+    & (Join-Path $PSScriptRoot 'fix-support-calls-seed.ps1') -ResourceGroup $succeeded -Fix -OutDir (Join-Path $OutDir 'support-calls-seed') | Out-Host
+    & (Join-Path $PSScriptRoot 'fix-mcp-image.ps1') -ResourceGroup $succeeded -Fix -OutDir (Join-Path $OutDir 'mcp-image') | Out-Host
+}
 $report = Join-Path $OutDir 'report.json'
 $results | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $report -Encoding utf8
 Write-Host "[doctor] $(@($results | Where-Object Status -eq 'Succeeded').Count)/$(@($results).Count) labs rerun in $([int]((Get-Date) - $started).TotalMinutes) min. Report: $report. Verify with check-labs.ps1 -Only."
