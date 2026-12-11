@@ -2,6 +2,17 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-11 12:25 +01:00: status table of all 376 labs: 375 green, 0660 red (Azure capacity)
+
+- **By:** orchestrator session (asked for one table: a row per resource group, a column per check, a green tick when OK, and a fix for anything red)
+- **Checks (columns):** `check-labs.ps1` (Core, Search/KB, Lab3, Lab4, Lab5, Lab6 connections; agents, datasets, toolboxes and eval rule on the data plane), `fix-lab6-ai-platform.ps1` per event platform (connections, gateway roles, viewer roles), `fix-mcp-image.ps1`, `fix-support-calls-seed.ps1`, `fix-subscription-reader.ps1`, `fix-project-storage.ps1`. All were read-only.
+- **Results:**
+  - Events 1–4: 100/100, 100/100, 100/100, 75/75 green in every column.
+  - 0660: red everywhere. `bootcamp-core` still fails with `ManagedEnvironmentCapacityHeavyUsageError` in swedencentral (latest attempt 12:00). The other session's retry loop owns it, so I made no fix.
+- **Checker artifact:** the full sweep (818 s) left 62 labs, spread over all events, "unverified" with Foundry 401. My token expired mid-sweep; this was not an access gap. `check-labs.ps1 -Only <62>` took 45 s and found them all clean. 0520's dataset 401 also came back clean.
+- **Fixes:** none needed.
+- **Table:** `%TEMP%\doctor-status\status.md` and `status.csv`, built by `<session>\files\build-status-table.ps1`.
+
 ## 2026-12-11 11:17 +01:00: lab5 gaps filled in 6 event-1 labs with provision-lab5.ps1 only (no core redeploy)
 
 - **By:** sub-agent for the orchestrator (asked: fill lab5 gaps without redeploying `bootcamp-core`, because participants are in labs 1–3)
