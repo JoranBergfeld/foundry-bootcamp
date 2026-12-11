@@ -17,7 +17,8 @@ Record of every bootcamp-doctor action on a live event, newest first. Format: se
   - **Trial:** switched `0518` to `mcr.microsoft.com/mirror/docker/library/python:3.11-slim`. New revision healthy, `/healthz` 200. Then `0604`, `0542` and `0543`: 3/3 returned 200.
   - **Rollout:** `fix-mcp-image.ps1 -Fix` (new) on all labs, throttle 10. It skips labs with a deployment in the last 60 minutes and tags the rest `DoctorFixed=mcp-image`.
   - **Result:** see the next entry.
-- **Follow-up:** issue for `foundry-core.bicep` (MCR image). A `bootcamp-core` rerun reverts the image, so rerun `fix-mcp-image.ps1` after any core rerun.
+  - **Result (06:52):** 354 of 375 apps on MCR with `/healthz` 200 (`0315` needed a second health probe; `0396` a retry). 21 skipped because `bootcamp-core` was rerun in the last hour by `mhh-jbergfeld` (Joran): `0343`, `0345`, `0352`–`0355`, `0384`–`0386`, `0398`, `0408`–`0413`, `0415`, `0423`, `0498`, `0508`, `0537`. Report: `%TEMP%\bootcamp-doctor-mcp-image-20261211-065034.json`.
+- **Follow-up:** #96 (MCR image in `foundry-core.bicep`). A `bootcamp-core` rerun reverts the image, so rerun `fix-mcp-image.ps1` after any core rerun.
 
 ## 2026-12-10 23:45 +01:00: AI Search replaced in rg-labuser-0383 (trial)
 

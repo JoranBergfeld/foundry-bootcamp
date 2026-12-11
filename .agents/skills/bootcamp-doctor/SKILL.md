@@ -160,7 +160,11 @@ For each lab, `-Fix` cancels a `Running` `bootcamp-core`, deletes the failed (em
 
 **Symptom:** `check-labs.ps1` reports missing `bootcamp-evals-toolbox`, `lab5-support-calls`, `bootcamp-cost-telemetry`, knowledge base or cost control, while `bootcamp-core` succeeded. The hook stopped after core, so no credentials were published either.
 
-**How:** reruns `labautomation/deploy-lab.ps1 -DeploymentType resourcegroup` for each lab, from this checkout. Check first that `labautomation/` matches the event's branch. The script is idempotent: core is redeployed incrementally, then lab3, lab4 and lab5 fill their gaps. Each lab runs in its own pwsh process:
+**How:** reruns `labautomation/deploy-lab.ps1 -DeploymentType resourcegroup` for each lab, from this checkout. Check first that `labautomation/` matches the event's branch.
+
+**Run it from an LF checkout.** `provision-evals.ps1` compares the lab3 agent instructions byte for byte. A Windows checkout with `core.autocrlf=true` has CRLF, so every lab where lab3 already ran fails with "no compatible provisioning baseline", and new agents get CRLF instructions. Create the checkout with `git -c core.autocrlf=false worktree add --detach $env:TEMP\foundry-bootcamp-lf HEAD`. Don't set `core.autocrlf` in the worktree: worktrees share the repository config. The script refuses to run from CRLF unless `DOCTOR_ALLOW_CRLF=1`, which is only for labs whose lab3 agent was itself created from CRLF (the reruns from a Windows checkout on 10–11 December 2026; check `instructions` for `\r`).
+
+The script is idempotent: core is redeployed incrementally, then lab3, lab4 and lab5 fill their gaps. Each lab runs in its own pwsh process:
 - **Process-scoped Az context,** so parallel labs on different subscriptions don't overwrite each other.
 - **`Get-AzAccessToken` aliased to the az CLI.** The provisioning scripts need data-plane tokens that an access-token `Connect-AzAccount` can't mint, and Az reconnects every 30 minutes.
 - **A private azd config** with the extensions pinned in `azd-bootstrap.ps1`.
