@@ -12,6 +12,7 @@ Everything goes through one runner, `scripts/doctor.ps1`, over the fault catalog
 | Verb | What it does | Changes Azure? |
 |---|---|---|
 | `doctor.ps1 preflight` | Auth preflight for ARM, Graph, Foundry, Search and Storage; exit 1 = log in again | No |
+| `grant-organizer-data-roles.ps1 [-Fix]` | Start of day: the organizer's data-plane read roles at tenant root, so data checks don't return 403 | With `-Fix`: role assignments |
 | `doctor.ps1 faults` | The catalog: each fault's tier, runner, approval, `DoctorFixed` tag and structural issue | No |
 | `doctor.ps1 detect [-Fault x] [-Lab 383,...] [-MaxTier 1] [-Suspects]` | Tier 0 on all labs (seconds), higher tiers where asked; prints the impact matrix fault × event | No |
 | `doctor.ps1 lab 383` | One lab across all faults (a participant reports a problem), then how many other labs share each fault | No |
@@ -77,7 +78,7 @@ End every doctor run with both tracks per fault, for example "fixed in place: 31
 
 **Mass failure** (many labs broken after a deployment):
 
-1. `doctor.ps1 preflight`. Exit 1: stop, have the user log in, rerun.
+1. `doctor.ps1 preflight`. Exit 1: stop, have the user log in, rerun. Once per day, before the first sweep: `scripts/grant-organizer-data-roles.ps1 -Fix` (see Prerequisites).
 2. `doctor.ps1 detect`. Tier 0 over all labs takes seconds. Add `-Suspects` to run the tier-1 and tier-2 detectors on the labs tier 0 flagged, `-MaxTier 1` to run tier 1 on all labs (a minute or two), or `-Fault x` for one fault everywhere.
 3. **Size it.** Read the impact matrix (affected/total per event, first labs) to the user, with what each fix changes and whether it needs approval. Check `doctor.ps1 faults` for the order: a `core-redeploy` reverts in-place patches, so its follow-ups (mcp-image, lab-rerun, support-calls-seed) come after it.
 4. **Fix in rings.** `doctor.ps1 fix -Fault x -Ring 1`, then `-Ring known`, then `-Ring all` (add `-Approve` once the user agreed for `needsApproval` faults). Relay the progress line (`[HH:mm] <fault>: done/total (pct), min; ran N`) each minute.
@@ -110,7 +111,7 @@ Use this for every new fault. `scripts/fix-mcp-image.ps1` is the reference imple
 
 - PowerShell 7+, `az login` to the event tenant as an identity with Owner on the platform subscription and the lab subscriptions (management-group Owner works). Az PowerShell modules (`Az.Accounts`, `Az.Resources`) are installed; the doctor signs them in with the az CLI token, so `Connect-AzAccount` is not needed.
 - `bicep.exe` on PATH or in `%USERPROFILE%\.azure\bin` (`az bicep install`).
-- For `check-labs.ps1`'s Foundry checks (agents, datasets, toolboxes, evaluation rule): a Foundry data-plane role. Management-group Owner is control plane only and gets HTTP 403. Grant yourself `Foundry User` (`53ca6127-db72-4b80-b1b0-d745d6d5456d`) once at **every** event's management group; one grant doesn't cover the other events. If `az role assignment create` hits the Graph CAE challenge, PUT the assignment over ARM REST with the `oid` from your ARM token. It took effect within 5 minutes. Without it those checks are reported as unverified.
+- **Data-plane roles, once per day, at tenant root:** `scripts/grant-organizer-data-roles.ps1 -Fix`. Management-group Owner is control plane only, so without data roles every Search, Storage and Foundry check gets HTTP 403 and is reported as unverified. The script grants the signed-in organizer Search Index Data Reader, Storage Blob Data Reader, Storage Table Data Reader and Foundry User at the tenant root management group: four assignments cover every event and every lab added later (the data bootcamp gets read access too; accepted). It reads your `oid` from the ARM token, so a stale Graph login doesn't block it, and waits until a lab's data plane answers 200 (it took under a minute on 11 December 2026). Without `-Fix` it only reports what is missing. `preflight-auth.ps1` points to it when a data-plane probe returns 403.
 - For `validate-labs.ps1` and `fix-support-calls-seed.ps1`, you also need Search Index Data Reader, plus Storage Blob Data Reader and Storage Table Data Reader. **Grant the storage roles at subscription scope.** At management-group scope they still returned 403 after 45 minutes; at subscription or resource-group scope they work within about 2 minutes. A lab5-only rerun (`provision-lab5.ps1`) writes blobs and tables, so it needs the **Contributor** variants of both; with Reader it fails on a blob HEAD with 403.
 - Record every grant you give yourself in `LOG.md`, so the organizers can remove them after the event.
 

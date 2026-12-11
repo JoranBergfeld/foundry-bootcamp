@@ -93,7 +93,10 @@ $results = foreach ($name in $checks.Keys) {
                 $status = if ($r.Status -eq 401 -or -not $c.DataPlane) { 'fail' } else { 'unverified' }
                 $detail = "probe HTTP $($r.Status) ($($r.Error))"
                 if ($r.Content -match 'TokenCreatedWithOutdatedPolicies|InteractionRequired|claims') { $status = 'fail'; $detail += ' (CAE challenge: cached token revoked)' }
-            } elseif ($c.DataPlane) { $detail = "probed $(([uri]$c.Probe).Host): HTTP $($r.Status)" }
+            } elseif ($c.DataPlane) {
+                $detail = "probed $(([uri]$c.Probe).Host): HTTP $($r.Status)"
+                if ($r.Status -eq 403) { $detail += ' (no data role: run grant-organizer-data-roles.ps1 -Fix)' }
+            }
         }
         if ($status -eq 'ok' -and $minutes -lt $MinValidMinutes) { $status = 'expiring'; $detail = "valid $minutes min" }
     }
