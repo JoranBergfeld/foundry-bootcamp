@@ -14,7 +14,7 @@ Repairs a **live event** after the MicroHack platform under-delivered. Principle
 | Core redeploy | `scripts/fix-core-redeploy.ps1` | Labs whose `bootcamp-core` deployment `Failed` or was `Canceled` (transient ARM errors: "empty or invalid content" on a project, AI Search ending `Failed`, internal errors, Container Apps capacity). Resubmits the template and parameters ARM recorded for that lab, incrementally. Does not rerun lab3/lab4/lab5 provisioning |
 | AI Search replace | `scripts/fix-search-replace.ps1` | Labs whose `srch-*` ended in `provisioningState: failed` (a core resubmit hangs on it). Cancels core, deletes the service, creates `<name>r1`; then run `fix-lab-rerun.ps1`. **Deletes; needs approval** |
 | Partial labs | `scripts/fix-lab-rerun.ps1` | Labs where core succeeded but the hook stopped before lab3, lab4 or lab5 (no evals toolbox, knowledge base, cost control or cost telemetry, and no credentials). Reruns `deploy-lab.ps1` per lab, a few at a time, and saves the credentials |
-| MCP time image | `scripts/fix-mcp-image.ps1` | mcp-time `/healthz` unreachable, revision `ImagePullBackOff`: Docker Hub's anonymous pull limit (429) on `python:3.12.12-slim`, pulled again on every scale-from-zero. Switches only the image to the MCR mirror `python:3.11-slim`, 10 at a time; skips labs with a deployment in the last hour. A core rerun reverts it, so rerun this afterwards |
+| MCP time image (#96) | `scripts/fix-mcp-image.ps1` | mcp-time `/healthz` unreachable, revision `ImagePullBackOff`: Docker Hub's anonymous pull limit (429) on `python:3.12.12-slim`, pulled again on every scale-from-zero. Detects in seconds (`at-risk` = Docker Hub image; `-ProbeHealth` for actually down). `-Fix` switches only the image to the MCR mirror `python:3.11-slim`, 10 at a time with progress, then re-detects. A core rerun reverts it, so rerun this afterwards |
 | Subscription Reader | `scripts/fix-subscription-reader.ps1` | Removes the direct subscription `Reader` that MicroHack grants participants on their lab subscription after `deploy-lab.ps1` has already removed it |
 | Project storage | `scripts/fix-project-storage.ps1` | Missing Storage Blob Data Contributor for project identities on the lab storage account; without it, portal File Search uploads fail |
 | Participant telemetry (#81) | `scripts/fix-participant-telemetry.ps1` | Missing Monitoring Metrics Publisher for the participant on the lab's Application Insights; without it, saving portal trace annotations fails (401/403). **The rollout needs approval** |
@@ -34,6 +34,25 @@ Later capabilities (lab3 evals toolbox, lab5 knowledge base, ...) are added as f
   - the outcome: findings per resource group, what changed, the report path, and follow-ups such as a rerun or an issue
   
   Record read-only checks too. The log is a record, not code: commit and push it directly to `main` after each session.
+
+## Recipe: from one broken lab to all labs fixed
+
+Use this for every new fault. `scripts/fix-mcp-image.ps1` is the reference implementation.
+
+1. **Identify on one lab.** Find the cause on a lab that shows the symptom (revision state, deployment operations, error code), not only the symptom. Prove the in-place fix on that lab before you script it.
+2. **Make detection cheap.** Detect the cause from one Resource Graph query over all Foundry labs, which takes seconds. Classify each lab, for example `ok`, `at-risk`, `no-app`. Fall back to parallel ARM or data-plane calls only for what Resource Graph can't see, and make expensive probes (cold starts, data plane) a switch such as `-ProbeHealth`.
+3. **Size the impact.** Run the detector on all labs and report **"affected N of total"**, with the first resource groups per class. Log it, and ask for approval before `-Fix` if it touches participant resources.
+4. **Fix in parallel, with progress.**
+   - Run the per-lab fix in `ForEach-Object -Parallel -AsJob`, 10 at a time by default. That's moderate: ARM and the event tenant stay responsive, and others are working too.
+   - Follow it with `Watch-DoctorJob` from `scripts/doctor-progress.ps1`. Every 60 s it prints `[HH:mm] <fix>: done/total (pct), min; <outcome> <count>, ...` and writes the same as JSON to `<OutDir>\progress.json`.
+   - Relay that line to the user each minute or so.
+   - Each lab emits one result whose `Result` starts with its outcome (`fixed`, `skipped: …`, `error: …`).
+   - **Don't race others:** skip labs with a deployment running, or one finished within the last few minutes. Check who is working with the Activity Log `caller`.
+   - Verify each lab inside its worker (state and health). Tag it `DoctorFixed=<fault>`.
+5. **Re-detect.** The script reruns the detector at the end; Resource Graph lags by a minute or two. The "after" count must show the fault fixed, except for skipped labs and their stated reasons. Rerun later for the skipped ones.
+6. **Record.** Add a `LOG.md` entry with before and after counts and the report folder. Open a GitHub issue for the structural fix (two tracks per fault), and add a row to the capability table.
+
+**az CLI from scripts:** pass KQL on one line. A multi-line argument makes `az.cmd` hang silently.
 
 ## Prerequisites
 

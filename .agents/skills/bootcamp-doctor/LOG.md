@@ -2,6 +2,17 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-11 07:05 +01:00: mcp-time recipe run (detect → parallel fix with progress → re-detect)
+
+- **By:** @jochenvw (asked: make detection efficient, size the impact, fix in parallel with progress each minute, re-detect; add the recipe to the skill)
+- **Resource groups:** all 376 Foundry labs
+- **Run:** `fix-mcp-image.ps1` (detect, 4 s), then `fix-mcp-image.ps1 -Fix` (throttle 10, progress every 60 s, `-SkipActiveMinutes 15`)
+- **Outcome:**
+  - **Before:** affected 36 of 376: 35 `at-risk` (Docker Hub image) and 1 `no-app` (`0660`). Joran's `bootcamp-core` reruns had reverted 14 labs fixed at 06:52.
+  - **Fix:** 35/35 in 2 minutes: 20 `fixed` (`/healthz` 200) and 15 skipped because a deployment finished within 15 minutes: `0340`, `0342`, `0398`, `0414`, `0415`, `0418`, `0423`–`0425`, `0433`–`0437`, `0509`.
+  - **After:** affected 17 of 376: those 15, plus `0356` (reverted again during the run) and `0660`. Report: `%TEMP%\bootcamp-doctor-mcp-image-20261211-065959`.
+- **Follow-up:** rerun `fix-mcp-image.ps1 -Fix` once Joran's core reruns stop. Better still, land #96 so that core reruns stop reverting the image.
+
 ## 2026-12-11 06:20 +01:00: re-check before more work; mcp-time moved off Docker Hub on all labs
 
 - **By:** @jochenvw (asked: re-check, others may have continued; mcp-time option A, all labs)
