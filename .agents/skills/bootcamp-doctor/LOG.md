@@ -53,7 +53,7 @@ Record of every bootcamp-doctor action on a live event, newest first. Format: se
 - **0622 (09:09):** attempt `0622i` succeeded in 13 minutes; seeded, and `check-labs` is clean.
 - **Follow-ups:** hand `0625`/`0626` to Joran; issues #99 (search name lock, fixed by PR #95) and #100 (provision-evals line endings); transport retries added to #75.
 
-## 2026-12-11 07:40 +01:00: autopilot readiness run for events 2, 3 and 4 (in progress)
+## 2026-12-11 07:40 +01:00: autopilot readiness run for events 2, 3 and 4 (done: 275/275 ready at 10:43)
 
 - **By:** @jochenvw (asked, overnight: validate events 2–4 with the validation scripts, fix whatever isn't ready, report the end state)
 - **Scope:** 275 labs. foundry-bootcamp-2 has 100 (`mh-lab-2q0jq…`, platform traininglab-48); foundry-bootcamp-3 has 100 (`mh-lab-154bc…`, traininglab-27); foundry-bootcamp-4 has 75 (`mh-lab-1ra4o…`, traininglab-52). Mapped from the `MH <event>` management groups.
@@ -79,6 +79,20 @@ Record of every bootcamp-doctor action on a live event, newest first. Format: se
     - `0347`, `0359`, `0360`, `0459`, `0460`, `0622`, `0626` have no MCP key, because lab5 is not yet deployed (rerun queue).
     - `0638` is transient.
   - Seeded labs are tagged `DoctorFixed=support-calls-seed`.
+  - **Later:** after their reruns, `0638`, `0359`, `0360`, `0459`, `0460` and `0347` were seeded too. Every lab is now seeded.
+- **Reruns (subagents, `fix-lab-rerun.ps1`):**
+  - 18 of my partial labs succeeded. `0459` and `0460` needed retries because of azd token and DNS transients.
+  - `0636` had lab4 `support-agent-dev` v1 failed (Oryx `CodeError`). I **deleted that agent** and reran; it now succeeds.
+  - `0351`, `0358`, `0625` and `0626` were missing lab5 assets. All four were rerun and fixed.
+  - `0625` and `0626` each had two search services. I **deleted the unused `srch-…r1` services** (`srch-wirqrauvmgakqr1`, `srch-7u5spad7v3frar1`); each lab stays wired to `*-recovery20261211`.
+  - Credentials files are in `%TEMP%\doctor-autopilot\rerun-*`.
+- **mcp-time:** 48 of 275 were back on Docker Hub after core reruns. `fix-mcp-image.ps1 -Fix` fixed all of them in waves (41 + 4 + 3). All 275 `/healthz` probes returned healthy.
+- **Validation (`validate-labs.ps1`, PR #97 validator with tokens handed in, throttle 12):**
+  - **Full run (`validate-3`, 26 minutes):** 264/275 ready.
+  - **After fixes:** `validate-4` 8/8 and `validate-5` 7/7 ready.
+  - **End state: 275/275 ready.** Each lab has 91 checks: 74 Pass and 17 Manual.
+  - Output is in `%TEMP%\doctor-autopilot\validate-*`.
+- **Learnings:** recorded in SKILL.md (Speed): seed and image fixes after every rerun, hand tokens to parallel validators, and deleting a failed hosted agent.
 
 ## 2026-12-11 07:10 +01:00: learnings captured in SKILL.md (no Azure changes)
 
