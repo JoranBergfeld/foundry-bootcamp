@@ -824,6 +824,25 @@ skipped labs are absent) and `lab-steps-at` (UTC). A lab that stopped partway sh
 Graph query finds every partial lab (#106): `resourcecontainers | where name startswith 'rg-labuser-' |
 project name, steps = tostring(tags['lab-steps'])`. Tagging is best effort and never fails the lab.
 
+**Resume.** A rerun continues where the last run stopped rather than redoing every step (#106):
+
+- **Record.** After a step succeeds and its outputs are validated, the hook writes a resource-free deployment
+  `bootcamp-step-<step>` (`core`, `baseline`, `lab3`, `lab4`, `lab5`). Its `record` output holds a fingerprint
+  and the values the step publishes as credentials. Deployment outputs have no tag-size limit and stay in the
+  resource group's deployment history.
+- **Fingerprint.** A SHA-256 hash of the step's own files (for example `lab5\**`, `provisioning-http.ps1` and
+  its dataset) and its inputs (participants, provisioner and flags for core; core outputs and region for the
+  others). A code or input change reruns the step.
+- **Skip rule.** A step is skipped only when its record succeeded and its fingerprint matches. Core is also
+  rerun if any resource that existed after core is gone, or if the region changed. Whenever core runs, every
+  later step runs too. `credentials` and the AI platform connection always run.
+- **Override.** Set `BOOTCAMP_FORCE_STEPS` in the provisioner environment to `all` or to a list such as
+  `lab3,lab5` to rerun those steps whatever their record.
+- **Safety.** Every step stays idempotent, so a missing, deleted or unreadable record only costs time. A failed
+  record write is a warning and never fails the lab. Participants own the resource group and can edit or delete
+  records, which affects only their own lab; force the steps if a participant reports missing assets after a
+  resumed run.
+
 `ProjectManagedIdentity` is accepted by the Foundry resource provider and SDK
 but is not yet in the published `2025-06-01` Bicep types, so the template
 suppresses BCP036 for those two connections. Both connections were accepted in

@@ -11,11 +11,11 @@ BeforeAll {
     function Get-AzAccessToken { param($ResourceUrl) }
     function Get-AzResourceGroup {}
     function Get-AzResource { param($ResourceGroupName) }
-    function Invoke-AzRestMethod { param($Method, $Path) }
+    function Invoke-AzRestMethod { param($Method, $Path, $Payload) }
     function Get-MhhStableHash { param($InputString, $Length) }
     function Remove-MhhResourceGroup { param($ResourceGroupName) }
     function Get-AzResourceLock { param($ResourceGroupName) }
-    function Get-AzResourceGroupDeployment { param($ResourceGroupName) }
+    function Get-AzResourceGroupDeployment { param($ResourceGroupName, $Name) }
     function Get-AzRoleAssignment { param($Scope) }
     function Remove-AzRoleAssignment { param($ObjectId, $RoleDefinitionId, $Scope) }
     function New-AzResourceGroup { param($Name, $Location) }
@@ -758,6 +758,93 @@ $global:Lab4ProvisionInputs += $Outputs
         Mock Update-AzTag { throw 'tag write denied' }
         $credentials = @(& $script:Hook @script:Inputs 3>$null | Where-Object { $_ -is [hashtable] -and $_.ContainsKey('HackboxCredential') })
         $credentials.Count | Should -BeGreaterThan 0
+    }
+
+    Context 'resume from step records (#106)' {
+        BeforeAll {
+            function Get-PublishedValue($Credentials, $Name) {
+                ($Credentials | Where-Object { $_.HackboxCredential.name -eq $Name }).HackboxCredential.value
+            }
+        }
+
+        BeforeEach {
+            $env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING = $null
+            $script:PreviousForce = $env:BOOTCAMP_FORCE_STEPS
+            $env:BOOTCAMP_FORCE_STEPS = $null
+            $global:StepRecords = @{}
+            $global:LabResources = @(
+                @{ ResourceType = 'Microsoft.CognitiveServices/accounts'; Name = 'foundry-bootcamp-x'
+                   ResourceId = '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/participant/providers/Microsoft.CognitiveServices/accounts/foundry-bootcamp-x' }
+            )
+            Mock Get-AzResource { $global:LabResources }
+            Mock Invoke-AzRestMethod {
+                $global:StepRecords[($Path -split '/deployments/')[1].Split('?')[0]] =
+                    ($Payload | ConvertFrom-Json).properties.parameters.record.value
+                @{ StatusCode = 201; Content = '{}' }
+            } -ParameterFilter { $Method -eq 'PUT' -and $Path -like '*/deployments/bootcamp-step-*' }
+            Mock Get-AzResourceGroupDeployment {
+                if (-not $global:StepRecords.ContainsKey($Name)) { throw "Deployment '$Name' could not be found." }
+                @{ DeploymentName = $Name; ProvisioningState = 'Succeeded'; Outputs = @{ record = @{ Value = $global:StepRecords[$Name] } } }
+            } -ParameterFilter { $Name -like 'bootcamp-step-*' }
+        }
+
+        AfterEach {
+            $env:BOOTCAMP_FORCE_STEPS = $script:PreviousForce
+            Remove-Variable -Name StepRecords, LabResources -Scope Global -ErrorAction SilentlyContinue
+        }
+
+        It 'records each verified step and reruns nothing once every step is recorded' {
+            $first = @(& $script:Hook @script:Inputs)
+            @($global:StepRecords.Keys | Sort-Object) | Should -Be @('bootcamp-step-baseline', 'bootcamp-step-core', 'bootcamp-step-lab3')
+            ($global:StepRecords['bootcamp-step-core'] | ConvertFrom-Json).resourceIds | Should -Be $global:LabResources[0].ResourceId
+
+            $global:ProvisioningTestDataPlane = New-FakeAzureDataPlane
+            Mock Invoke-WebRequest { throw "unexpected data-plane call $Method $Uri" }
+            $second = @(& $script:Hook @script:Inputs)
+            Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter { $TemplateFile }
+            Should -Invoke Invoke-AzRestMethod -Times 3 -Exactly -ParameterFilter { $Method -eq 'PUT' }
+            foreach ($name in @('Lab1ProjectEndpoint', 'BaselineIndexName', 'EvalsAgentName', 'EvalsDatasetVersion', 'Region')) {
+                Get-PublishedValue $second $name | Should -Be (Get-PublishedValue $first $name)
+            }
+            $second.Count | Should -Be $first.Count
+        }
+
+        It 'reruns a step whose files or inputs changed, and only that step' {
+            & $script:Hook @script:Inputs | Out-Null
+            $lab3 = $global:StepRecords['bootcamp-step-lab3'] | ConvertFrom-Json -AsHashtable
+            $lab3.fingerprint = 'older-code'
+            $global:StepRecords['bootcamp-step-lab3'] = $lab3 | ConvertTo-Json -Depth 10 -Compress
+            & $script:Hook @script:Inputs | Out-Null
+            Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter { $TemplateFile }
+            Should -Invoke Invoke-AzRestMethod -Times 1 -Exactly -ParameterFilter { $Path -like '*/bootcamp-step-baseline?*' }
+            Should -Invoke Invoke-AzRestMethod -Times 2 -Exactly -ParameterFilter { $Path -like '*/bootcamp-step-lab3?*' }
+            ($global:StepRecords['bootcamp-step-lab3'] | ConvertFrom-Json).fingerprint | Should -Not -Be 'older-code'
+        }
+
+        It 'redeploys core and reruns every later step when a core resource is gone' {
+            & $script:Hook @script:Inputs | Out-Null
+            $global:LabResources = @(@{ ResourceType = 'Microsoft.CognitiveServices/accounts'; Name = 'other'; ResourceId = '/subscriptions/x/other' })
+            & $script:Hook @script:Inputs | Out-Null
+            Should -Invoke New-AzResourceGroupDeployment -Times 2 -Exactly -ParameterFilter { $TemplateFile }
+            Should -Invoke Invoke-AzRestMethod -Times 2 -Exactly -ParameterFilter { $Path -like '*/bootcamp-step-lab3?*' }
+        }
+
+        It 'reruns steps named in BOOTCAMP_FORCE_STEPS: <Force>' -ForEach @(
+            @{ Force = 'all'; CoreRuns = 2; Lab3Records = 2 }
+            @{ Force = 'lab3'; CoreRuns = 1; Lab3Records = 2 }
+        ) {
+            & $script:Hook @script:Inputs | Out-Null
+            $env:BOOTCAMP_FORCE_STEPS = $Force
+            & $script:Hook @script:Inputs | Out-Null
+            Should -Invoke New-AzResourceGroupDeployment -Times $CoreRuns -Exactly -ParameterFilter { $TemplateFile }
+            Should -Invoke Invoke-AzRestMethod -Times $Lab3Records -Exactly -ParameterFilter { $Path -like '*/bootcamp-step-lab3?*' }
+        }
+
+        It 'still completes the lab when step records cannot be written' {
+            Mock Invoke-AzRestMethod { @{ StatusCode = 403; Content = 'denied' } } -ParameterFilter { $Method -eq 'PUT' }
+            $credentials = @(& $script:Hook @script:Inputs 3>$null)
+            Get-PublishedValue $credentials 'EvalsAgentName' | Should -Not -BeNullOrEmpty
+        }
     }
 
     It 'reuses a replacement Search service under a non-default name' {
