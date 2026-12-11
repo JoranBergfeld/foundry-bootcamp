@@ -10,6 +10,7 @@ Repairs a **live event** after the MicroHack platform under-delivered. Principle
 | Capability | Script | Fixes |
 |---|---|---|
 | Auth preflight (run first) | `scripts/preflight-auth.ps1` | Nothing; read-only. Proves ARM, Graph, Foundry, Search and Storage tokens work and prints the `az login --scope` command for any that don't |
+| Capacity preflight (before an event) | `scripts/preflight-capacity.ps1` | Nothing; read-only. Per subscription and region (`-SubscriptionId` or `-ManagementGroup`, `-Region`): model quota vs `labsPerSubscription` × capacity from `lab-config.json`, AI Search and Container Apps environment quota, role assignments vs 4,000. Prints OK/AT-RISK, exits 1 on risk. ACA regional capacity (#92) is not queryable |
 | A few labs, quick check | `scripts/check-lab.ps1` | Nothing; read-only. All detectors and the readiness validator for a few named labs (number, `labuser-NNNN` login or resource group), in parallel, in about a minute |
 | All labs, check | `scripts/check-labs.ps1` | Nothing; read-only. Finds every gap between each lab and what `deploy-lab.ps1` provisions, on the control and data plane, so you know which `fix-*` to run or write |
 | Lab 6, AI Gateway | `scripts/fix-lab6-ai-platform.ps1` | Missing platform (`rg-ai-platform`: central Foundry and its catalog models, AI Gateway, telemetry); missing lab6 connections `ai-platform-models` / `ai-platform-learn`; missing gateway roles of each lab6 project identity; missing read-only roles of participants on the platform |
