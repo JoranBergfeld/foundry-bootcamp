@@ -9,6 +9,7 @@ Repairs a **live event** after the MicroHack platform under-delivered. Principle
 
 | Capability | Script | Fixes |
 |---|---|---|
+| A few labs, quick check | `scripts/check-lab.ps1` | Nothing; read-only. All detectors and the readiness validator for a few named labs (number, `labuser-NNNN` login or resource group), in parallel, in about a minute |
 | All labs, check | `scripts/check-labs.ps1` | Nothing; read-only. Finds every gap between each lab and what `deploy-lab.ps1` provisions, on the control and data plane, so you know which `fix-*` to run or write |
 | Lab 6, AI Gateway | `scripts/fix-lab6-ai-platform.ps1` | Missing platform (`rg-ai-platform`: central Foundry and its catalog models, AI Gateway, telemetry); missing lab6 connections `ai-platform-models` / `ai-platform-learn`; missing gateway roles of each lab6 project identity; missing read-only roles of participants on the platform |
 | Core redeploy | `scripts/fix-core-redeploy.ps1` | Labs whose `bootcamp-core` deployment `Failed` or was `Canceled` (transient ARM errors: "empty or invalid content" on a project, AI Search ending `Failed`, internal errors, Container Apps capacity). Resubmits the template and parameters ARM recorded for that lab, incrementally. Does not rerun lab3/lab4/lab5 provisioning |
@@ -62,6 +63,15 @@ Use this for every new fault. `scripts/fix-mcp-image.ps1` is the reference imple
 - `bicep.exe` on PATH or in `%USERPROFILE%\.azure\bin` (`az bicep install`).
 - For `check-labs.ps1`'s Foundry checks (agents, datasets, toolboxes, evaluation rule): a Foundry data-plane role. Management-group Owner is control plane only and gets HTTP 403. Grant yourself `Foundry User` (`53ca6127-db72-4b80-b1b0-d745d6d5456d`) once, at the management group that holds the Foundry lab subscriptions. Without it those checks are reported as unverified.
 - For `validate-labs.ps1` and `fix-support-calls-seed.ps1`, you also need Search Index Data Reader, plus Storage Blob Data Reader and Storage Table Data Reader. **Grant the storage roles at subscription scope.** At management-group scope they still returned 403 after 45 minutes; at subscription or resource-group scope they work within about 2 minutes.
+
+## A few labs: quick check
+
+```powershell
+.\.agents\skills\bootcamp-doctor\scripts\check-lab.ps1 -Lab 480, labuser-0407@netherlands.microhack.cloud, rg-labuser-0486 `
+    -ValidationRoot <LF worktree>\labautomation\validation
+```
+
+Use this for "check lab N" requests during a session. It accepts lab numbers, `labuser-NNNN` logins or resource groups. The console's `hacker-NNN` name is **not** the lab number, so ask for the login. In parallel thread jobs, it runs `check-labs.ps1 -Only`, the seed, mcp-image, subscription-reader and project-storage detectors, and `validate-labs.ps1`. It is read-only. 2 labs took 57 s. Use `-SkipValidation` to run only the detectors.
 
 ## All labs: check
 
@@ -277,10 +287,10 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 - **Roll out in widening rings: 1 lab, then the 3–5 known-broken ones, then everything.** For mcp-time, the trial on 0518, the 3 broken labs and the 374-lab rollout took about 30 minutes in total. The rings caught nothing new, but each ring is cheap insurance.
 - **Rerun only the missing step, not all of `deploy-lab.ps1`.** A full rerun takes 7–16 minutes per lab and can trip the lab3 guards. If only lab5 or cost telemetry is missing, call `provision-lab5.ps1 -Outputs <core outputs + Region>` or `Sync-LabCostTelemetry`. That function isn't exported, so call it as `& (Get-Module Lab5Deployment) { … }`.
 - **`fix-lab-rerun.ps1` at throttle 4:** expect about 1 in 8 labs to hit a transient error (a 60-second HttpClient timeout creating a toolbox, a connection reset, or az MSAL `msal_token_cache.bin.lockfile` contention between parallel az processes). Rerun just those; each attempt is idempotent. The token shim retries 6 times with backoff and runs with `Set-StrictMode -Off`, because `deploy-lab.ps1`'s StrictMode applies inside it.
-- **After every rerun, run `fix-support-calls-seed.ps1 -Fix` and `fix-mcp-image.ps1 -Fix` on the rerun labs.** A rerun doesn't seed `SupportCalls` (#98), and a core rerun puts the mcp-time image back on Docker Hub (#96).
+- **After every rerun, the labs need the SupportCalls seed and the MCR mcp-time image.** A rerun doesn't seed `SupportCalls` (#98), and a core rerun puts the mcp-time image back on Docker Hub (#96). `fix-lab-rerun.ps1` now runs `fix-support-calls-seed.ps1 -Fix` and `fix-mcp-image.ps1 -Fix` on the labs that succeeded (`-SkipFollowUp` turns this off).
 - **Hand tokens to parallel validators.** With 12 az processes each fetching tokens, the MSAL lock pushed every token call to about 60 s and stalled the run. `validate-labs.ps1` fetches one token per audience up front and passes them in as `READINESS_TOKEN_*` variables: about 100 s per lab, 275 labs in 26 minutes at throttle 12. The tokens last 60–90 minutes, so split longer runs.
-- **Spotting a hung rerun:** the worker `pwsh` (`<OutDir>\run-lab.ps1`) has no child process (`az`, `azd` or `bicep`), and its log hasn't changed for 30+ minutes. Seen on 0622, after "Functions MCP connection synchronized". Stop that PID and rerun with a fresh `-OutDir`. The log is buffered, so it can lag the real progress: check the worker's child process (for example `azd deploy support-agent -e lab4-dev`) before calling it stuck.
-- **Checking a few labs fast:** start the detectors as thread jobs in parallel (`Start-ThreadJob` for `check-labs.ps1 -Only`, plus the seed, mcp-image, subscription-reader and project-storage detectors), then run `validate-labs.ps1` on all of them at once from the PR #97 / LF worktree. 4 labs took about 2 minutes in total.
+- **Hung reruns:** on 0622 the worker `pwsh` (`<OutDir>\run-lab.ps1`) had no child process (`az`, `azd` or `bicep`) and an unchanged log for 30+ minutes, after "Functions MCP connection synchronized". `fix-lab-rerun.ps1` now has a watchdog: after `-IdleTimeoutMinutes` (default 25) with no log growth and no child process, it stops the worker's process tree and reports the lab as `Hung`. Rerun it with a fresh `-OutDir`. The log is buffered and can lag the real progress, so a running `azd` or `az` child counts as activity.
+- **Checking a few labs fast:** use `check-lab.ps1` (see A few labs: quick check).
 - **A failed lab4 hosted-agent build can't be fixed by a rerun.** `provision-lab4.ps1` reuses the lowest existing version and throws if it failed. The version list can show `active` while the version's own GET shows `failed`. Delete the agent (`DELETE {project endpoint}/agents/<name>?api-version=v1`), then rerun. This happened on 0636 (Oryx build `CodeError`).
 
 ### Working alongside others
