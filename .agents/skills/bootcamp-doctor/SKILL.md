@@ -222,12 +222,12 @@ Participants' resource-group Owner role has no data actions. PR #82 adds the gra
 5. It switches the outbound type.
 6. It verifies that every node is Ready, using `az aks command invoke` (`kubectl get nodes`).
 
-Rerunning skips the finished steps. A rerun refuses to change the public IPs of a NAT gateway that already carries traffic.
+Rerunning skips the finished steps. A rerun refuses to change the public IPs of a NAT gateway that already carries traffic. A rerun also repairs a half-reverted state: `outboundType` still `userAssignedNATGateway`, but the subnets detached or the NAT IP gone from the authorized ranges.
 
 **Down** (`hub-nat-gateway-down.ps1`), in this order:
 1. It switches back to `loadBalancer` with the recorded managed IP count. The NAT gateway stays attached, so outbound traffic keeps flowing.
 2. It detaches the subnets.
-3. It restores the authorized ranges.
+3. It removes the NAT IP's `/32` from the authorized ranges and keeps everything else, including entries a hub redeploy added.
 4. It deletes the NAT gateway and its public IP, unless you pass `-KeepNatGateway`.
 5. It verifies, including that every node is Ready.
 
@@ -235,7 +235,9 @@ It only touches a NAT gateway tagged `managed-by=bootcamp-doctor` that serves no
 
 The restored egress IP is new; nothing in the tenant allowlists the old one, `172.130.185.113`. Without the NAT gateway's tags, pass `-ManagedOutboundIpCount 1 -AuthorizedIpRanges 4.182.148.0/24`.
 
-**Both directions** drop existing outbound connections once, so run them when no lab is provisioning. Both refuse to start while an AKS operation runs. If an `aks update` left the cluster `Failed`, check `az aks operation show-latest`, fix the cause, and rerun either script with `-RecoverFromFailed`. A hub redeploy from upstream resets `outboundType` to `loadBalancer`, because `infra/aks/aks.bicep` doesn't set it. Check with the report.
+**Both directions** drop existing outbound connections once, so run them when no lab is provisioning. Both refuse to start while an AKS operation runs. If an `aks update` left the cluster `Failed`, check `az aks operation show-latest`, fix the cause, and rerun either script with `-RecoverFromFailed`.
+
+**Hub redeploys:** upstream CD (`cd.yml` → `deploy.ps1` → `infra/aks/main.bicep`, Ring 2, approved by hand) reapplies the VNet and AKS Bicep, which doesn't know about the NAT gateway. It rewrites the inline subnets (detaching the NAT gateway), omits `outboundType`, and overwrites the authorized ranges. Expect a revert to `loadBalancer`, or a half-reverted cluster with no egress. After any `neth` deploy, run the report. Then either rerun up (it repairs the half-reverted state) or run down. The NAT gateway and its public IP survive the redeploy, which is incremental, and keep costing money until you run up or down. microsoft/microhack-hub#161 removes this.
 
 ## Learnings (December 2026 event, ~355 labs)
 

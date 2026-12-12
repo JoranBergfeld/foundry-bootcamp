@@ -82,8 +82,10 @@ Write-Step "Reading $ClusterName in $ResourceGroup ($SubscriptionId)."
 $aks = Invoke-Az aks show @sub -g $ResourceGroup -n $ClusterName
 Assert-ClusterState $aks
 $network = $aks.networkProfile
-if ($network.outboundType -eq 'userAssignedNATGateway') { Write-Step 'Already on userAssignedNATGateway; nothing to do.'; return }
-if ($network.outboundType -ne 'loadBalancer') { throw "Expected outboundType 'loadBalancer', found '$($network.outboundType)'. This script only migrates from the load balancer." }
+# A hub redeploy (upstream CD, Bicep) can detach the NAT gateway and overwrite the authorized ranges while AKS still
+# says userAssignedNATGateway, leaving the nodes without egress. In that case rerun the steps to repair it.
+$alreadyNat = $network.outboundType -eq 'userAssignedNATGateway'
+if (-not $alreadyNat -and $network.outboundType -ne 'loadBalancer') { throw "Expected outboundType 'loadBalancer', found '$($network.outboundType)'. This script only migrates from the load balancer." }
 
 if (@($aks.agentPoolProfiles | Where-Object { -not $_.vnetSubnetId }).Count) { throw 'userAssignedNATGateway needs every node pool in your own (BYO) virtual network subnet.' }
 $subnetIds = @($aks.agentPoolProfiles.vnetSubnetId | Sort-Object -Unique)
@@ -106,6 +108,14 @@ if ($nat) {
     if ($natInUse -and ($currentPips -join ',') -ne ($wantedPips -join ',')) {
         throw "NAT gateway $NatGatewayName already carries traffic with public IP(s) $($currentPips -join ', '). Rerun with -PublicIpCount $($currentPips.Count), finish the migration, then add IPs separately."
     }
+    if ($alreadyNat) {
+        $currentNatCidrs = @($nat.publicIpAddresses | ForEach-Object { "$((Invoke-Az network public-ip show --ids $_.id).ipAddress)/32" })
+        $rangesOk = -not $authorized -or -not @($currentNatCidrs | Where-Object { $_ -notin $authorized }).Count
+        if ($natInUse -eq $subnetIds.Count -and $rangesOk) { Write-Step 'Already on the NAT gateway: subnets attached and its IP(s) authorized; nothing to do.'; return }
+        Write-Step "outboundType is userAssignedNATGateway but $($subnetIds.Count - $natInUse) subnet(s) are detached or the NAT IP(s) aren't authorized (e.g. after a hub redeploy); repairing."
+    }
+} elseif ($alreadyNat) {
+    throw "Cluster is on userAssignedNATGateway but NAT gateway $NatGatewayName doesn't exist in $ResourceGroup. Investigate by hand."
 } else {
     $lbProfile = $network.loadBalancerProfile
     if (-not $lbProfile -or -not $lbProfile.managedOutboundIPs -or $lbProfile.outboundIPs -or $lbProfile.outboundIpPrefixes) {
@@ -143,7 +153,7 @@ Write-Host "  - public IP(s)  : $($pipNames -join ', ') (Standard, static, IPv4,
 Write-Host "  - NAT gateway   : $NatGatewayName (Standard, idle timeout $IdleTimeoutMinutes min)"
 Write-Host "  - authorized IPs: $(if ($authorized) { "$($authorized -join ', ') + NAT IP(s)/32, then wait $PropagationSeconds s" } else { 'none set; unchanged' })"
 Write-Host "  - subnets       : $(($subnetIds | ForEach-Object { ($_ -split '/')[-1] }) -join ', ')"
-Write-Host '  - outbound type : loadBalancer -> userAssignedNATGateway'
+Write-Host "  - outbound type : $(if ($alreadyNat) { 'userAssignedNATGateway (already)' } else { 'loadBalancer -> userAssignedNATGateway' })"
 if ($baseline) { Write-Host "  - baseline      : LB managed IPs $($baseline.managedOutboundIpCount), egress $($baseline.egressIps -join ', '), authorized $($authorized -join ', ')" }
 Write-Host ''
 if (-not $PSCmdlet.ShouldProcess($ClusterName, 'Move cluster egress to a NAT gateway (existing outbound connections drop once)')) { return }
@@ -197,8 +207,10 @@ foreach ($subnetId in $subnetIds) {
 }
 
 # --- 5. Tell AKS
-Write-Step 'Switching the outbound type to userAssignedNATGateway (a few minutes).'
-$null = Invoke-Az aks update @sub -g $ResourceGroup -n $ClusterName --yes --outbound-type userAssignedNATGateway
+if (-not $alreadyNat) {
+    Write-Step 'Switching the outbound type to userAssignedNATGateway (a few minutes).'
+    $null = Invoke-Az aks update @sub -g $ResourceGroup -n $ClusterName --yes --outbound-type userAssignedNATGateway
+}
 
 # --- Verify
 $aks = Invoke-Az aks show @sub -g $ResourceGroup -n $ClusterName

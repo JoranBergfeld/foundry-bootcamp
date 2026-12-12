@@ -6,7 +6,8 @@
 #   1. az aks update --outbound-type loadBalancer (AKS recreates its outbound rule and managed outbound IP; egress still
 #      leaves through the NAT gateway, which takes precedence while attached)
 #   2. detach the NAT gateway from the subnets (egress moves back to the load balancer here)
-#   3. restore the API server's authorized IP ranges (drops the NAT IP/32 entries)
+#   3. remove the NAT IP/32 entries from the API server's authorized IP ranges (keeps everything else, including
+#      entries a hub redeploy added after the up script ran)
 #   4. delete the NAT gateway and its public IP(s), unless -KeepNatGateway
 #   5. verify, including that every node is still Ready
 #
@@ -105,9 +106,10 @@ $allocatedPorts = Get-BaselineTag 'lb-allocated-ports'
 $natIps = @(if ($nat) { $nat.publicIpAddresses | ForEach-Object { (Invoke-Az network public-ip show --ids $_.id).ipAddress } })
 $attachedSubnets = @(if ($nat -and $nat.PSObject.Properties['subnets'] -and $nat.subnets) { $nat.subnets.id })
 $currentRanges = Get-AuthorizedRange $aks
+# Remove only this NAT gateway's /32s from what is allowed now. A hub redeploy may have rewritten the list since the
+# up script ran, so the recorded baseline (baseline-authorized-ip-ranges tag) is kept for reference only.
 $baselineRanges = if ($PSBoundParameters.ContainsKey('AuthorizedIpRanges')) { $AuthorizedIpRanges }
-elseif ($null -ne (Get-BaselineTag 'authorized-ip-ranges')) { @("$(Get-BaselineTag 'authorized-ip-ranges')" -split ';' | Where-Object { $_ }) }
-else { @($currentRanges | Where-Object { $_ -notin @($natIps | ForEach-Object { "$_/32" }) }) }  # no record: drop only this NAT's /32s
+else { @($currentRanges | Where-Object { $_ -notin @($natIps | ForEach-Object { "$_/32" }) }) }
 
 $needOutbound = $aks.networkProfile.outboundType -ne 'loadBalancer'
 if ($needOutbound -and -not $ipCount) { throw "No baseline: NAT gateway $NatGatewayName or its tags are missing. Pass -ManagedOutboundIpCount (and -AuthorizedIpRanges)." }
