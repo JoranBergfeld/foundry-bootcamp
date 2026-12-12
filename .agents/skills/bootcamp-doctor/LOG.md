@@ -2,6 +2,19 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-12 09:50 +01:00: hub SNAT exhaustion confirmed; NAT gateway scripts and upstream ask
+
+- **By:** jochenvw session (asked: check whether the hub AKS cluster has a NAT gateway, then plan the switch with up/down scripts)
+- **Scope:** read-only on `microhack-hub-neth-rg` and `MC_microhack-hub-neth-rg_microhack-hub-neth-aks-cluster_swedencentral` (subscription `management`, tenant NL Microhack). No Azure changes.
+- **Found:**
+  - Outbound type is `loadBalancer` with 1 managed IP, so each node gets a fixed 1,024 TCP SNAT ports. There's no NAT gateway.
+  - 42,935 failed SNAT connections in 30 days, in 3 bursts (3, 10 and 11 December). Each burst matches one user node at 1,024/1,024.
+  - Egress volume is about 500 GB/month, so a NAT gateway costs about €60/month.
+  - No route tables, firewall, peerings or tenant allowlists depend on the current egress IP. API server authorized range: `4.182.148.0/24`.
+- **Filed:**
+  - #120 (local track): PR #121 adds `hub-nat-gateway-up.ps1`, `hub-nat-gateway-down.ps1` and `hub-egress-report.ps1`. Tested with `-WhatIf` plus the live report.
+  - microsoft/microhack-hub#161 (structural): Bicep `outboundType: userAssignedNATGateway`. Upstream `aks.bicep` doesn't set it, so a hub redeploy reverts any out-of-band switch.
+- **Next:** after #121 is reviewed, run up between events, trigger a parallel lab redeploy in the console, then `hub-egress-report.ps1`. Roll back with down if anything breaks.
 ## 2026-12-11 15:25 +01:00: organizer data roles at tenant root
 
 - **Why:** per-subscription and per-event data-role grants left gaps (event 1 had none, so the validator reported 403s on 0491). The user chose one grant at tenant root.
