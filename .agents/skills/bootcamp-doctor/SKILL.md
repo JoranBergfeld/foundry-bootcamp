@@ -200,6 +200,43 @@ Participants' resource-group Owner role has no data actions. PR #82 adds the gra
 - Only `rg-labuser-0115` is fixed (a hotfix); 359 labs are still missing the grant.
 - **Don't run `-Fix` on all labs until @MathieuRietman approves #81/#82.**
 
+## Hub egress: SNAT exhaustion and NAT gateway (#120)
+
+```powershell
+.\.agents\skills\bootcamp-doctor\scripts\hub-egress-report.ps1 -Hours 24   # read-only: SNAT failures, ports per node
+.\.agents\skills\bootcamp-doctor\scripts\hub-nat-gateway-up.ps1 -WhatIf    # plan; drop -WhatIf to apply (asks to confirm)
+.\.agents\skills\bootcamp-doctor\scripts\hub-nat-gateway-down.ps1 -WhatIf  # rollback plan; drop -WhatIf to apply
+```
+
+**Symptom:** labs fail intermittently while many provision in parallel. The errors are connection failures and timeouts from `az`, `azd` or PowerShell, not ARM errors.
+
+**Why:** the MicroHack console runs provisioning jobs on the hub AKS cluster (`microhack-hub-neth-aks-cluster`, subscription `management`, tenant NL Microhack). Its outbound traffic goes through the AKS load balancer with one public IP, which gives each node a fixed 1,024 TCP SNAT ports. The job runner pins one user node. In Azure Monitor (LB `kubernetes` in the `MC_` group), every failure burst (3, 10 and 11 December, 43k failed connections) matches that node at 1,024/1,024 `UsedSnatPorts`.
+
+**Fix:** a user-assigned NAT gateway on `system-subnet` and `user-subnet` (`outboundType=userAssignedNATGateway`). It has 64,512 ports per public IP, shared by all nodes, and needs no script changes. It costs about €60/month: the fixed charge plus about 500 GB/month of measured egress. Upstream fix requested in microsoft/microhack-hub#161; if that lands, these scripts are no longer needed.
+
+**Up** (`hub-nat-gateway-up.ps1`), in this order:
+1. It records the baseline in a JSON file in `%TEMP%\hub-nat-gateway\` and in the NAT gateway's `baseline-*` tags.
+2. It creates the public IP and NAT gateway.
+3. It adds `<nat-ip>/32` to the API server's authorized IP ranges, keeping the current ranges, then waits for the change to propagate (`-PropagationSeconds`, default 150; Microsoft documents up to 2 minutes). AKS allows only the load balancer's own IP automatically; a NAT gateway's IP has to be added, or the nodes lose the API server.
+4. It attaches the subnets; outbound traffic moves here.
+5. It switches the outbound type.
+6. It verifies that every node is Ready, using `az aks command invoke` (`kubectl get nodes`).
+
+Rerunning skips the finished steps. A rerun refuses to change the public IPs of a NAT gateway that already carries traffic.
+
+**Down** (`hub-nat-gateway-down.ps1`), in this order:
+1. It switches back to `loadBalancer` with the recorded managed IP count. The NAT gateway stays attached, so outbound traffic keeps flowing.
+2. It detaches the subnets.
+3. It restores the authorized ranges.
+4. It deletes the NAT gateway and its public IP, unless you pass `-KeepNatGateway`.
+5. It verifies, including that every node is Ready.
+
+It only touches a NAT gateway tagged `managed-by=bootcamp-doctor` that serves no subnet outside the cluster.
+
+The restored egress IP is new; nothing in the tenant allowlists the old one, `172.130.185.113`. Without the NAT gateway's tags, pass `-ManagedOutboundIpCount 1 -AuthorizedIpRanges 4.182.148.0/24`.
+
+**Both directions** drop existing outbound connections once, so run them when no lab is provisioning. Both refuse to start while an AKS operation runs. If an `aks update` left the cluster `Failed`, check `az aks operation show-latest`, fix the cause, and rerun either script with `-RecoverFromFailed`. A hub redeploy from upstream resets `outboundType` to `loadBalancer`, because `infra/aks/aks.bicep` doesn't set it. Check with the report.
+
 ## Learnings (December 2026 event, ~355 labs)
 
 ### Who is who
@@ -239,6 +276,8 @@ To check the budget, list `/subscriptions/{platform}/providers/Microsoft.Authori
 - **`Set-StrictMode`:** wrap result sets in `@()` (a single result or none has no `.Count`). Check optional properties with `PSObject.Properties['x']`; a resource group without tags has no `tags` property at all.
 - **Runspaces and `pwsh -File` children** don't inherit functions or tokens. Pass the REST helper as a string (`$using:invokeArmText`) and the token via `$using:`.
 - **The KQL word `missing` is reserved.** Don't use it as a column name.
+- **`az rest --url` with `&` in the query string breaks on Windows.** `az.cmd` splits the URL at `&` ("'metricnames' is not recognized"). Use `Invoke-RestMethod` with an `az account get-access-token` token instead (see `hub-egress-report.ps1`).
+- **`ForEach-Object <MemberName>` obeys `-WhatIf`.** In a script with `SupportsShouldProcess`, `-WhatIf` makes it output nothing. Use `ForEach-Object { $_.x }` or `$list.x`.
 
 ### Known gaps (not automated yet)
 - **Telemetry roles are not checked by the doctor.** Participants need Monitoring Reader, Monitoring Data Reader and Log Analytics Reader on `ai_appi-<platform appi>_*_managed`. Grant them by REST for new participants.
