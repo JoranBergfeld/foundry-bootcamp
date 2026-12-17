@@ -11,6 +11,15 @@ param participantObjectIds array
 @description('Object ID of the authenticated MicroHack provisioner.')
 param provisionerObjectId string
 
+@description('Stable MicroHack event ID used to distinguish Search services for new allocations.')
+param eventId string = ''
+
+@description('Existing Search service names in this resource group, supplied by the provisioning hook.')
+param existingSearchServiceNames array = []
+
+@description('Validated bootcamp Search name to preserve when the MicroHack event ID is unavailable.')
+param preservedSearchServiceName string = ''
+
 @description('Existing Storage tags by account name, supplied by the provisioning hook on reruns.')
 param existingStorageAccountTags object = {}
 
@@ -85,7 +94,15 @@ var lab5 = 5
 var lab6 = 6
 var mcpEnvironmentName = 'mcp-env-${uniqueString(resourceGroup().id)}'
 var mcpAppName = 'mcp-time-${uniqueString(resourceGroup().id)}'
-var searchName = 'srch-${uniqueString(resourceGroup().id)}'
+var legacySearchName = 'srch-${uniqueString(resourceGroup().id)}'
+var eventSearchName = empty(eventId) ? legacySearchName : 'srch-${uniqueString(resourceGroup().id, eventId)}'
+var searchName = !empty(preservedSearchServiceName)
+  ? preservedSearchServiceName
+  : contains(existingSearchServiceNames, eventSearchName)
+    ? eventSearchName
+    : contains(existingSearchServiceNames, legacySearchName)
+      ? legacySearchName
+      : eventSearchName
 var existingSearchSku = contains(existingSearchServiceSkus, searchName) ? existingSearchServiceSkus[searchName] : 'serverless'
 var searchSku = contains(['basic', 'serverless'], existingSearchSku)
   ? existingSearchSku

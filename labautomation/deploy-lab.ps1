@@ -40,10 +40,22 @@ if (-not $env:BOOTCAMP_CONTENT_SNAPSHOT) {
         }
     }
     $env:BOOTCAMP_CONTENT_SNAPSHOT = $snapshot
+    $previousPath = $env:PATH
+    $previousAzdConfigDir = $env:AZD_CONFIG_DIR
+    $previousAzdTelemetry = $env:AZURE_DEV_COLLECT_TELEMETRY
+    $previousTemp = $env:TEMP
+    $previousTmp = $env:TMP
+    $previousTmpDir = $env:TMPDIR
     try {
         & (Join-Path $snapshot 'deploy-lab.ps1') @PSBoundParameters
     } finally {
         $env:BOOTCAMP_CONTENT_SNAPSHOT = $null
+        $env:PATH = $previousPath
+        $env:AZD_CONFIG_DIR = $previousAzdConfigDir
+        $env:AZURE_DEV_COLLECT_TELEMETRY = $previousAzdTelemetry
+        $env:TEMP = $previousTemp
+        $env:TMP = $previousTmp
+        $env:TMPDIR = $previousTmpDir
         Remove-Item -LiteralPath $snapshot -Recurse -Force -ErrorAction SilentlyContinue
     }
     return
@@ -67,7 +79,7 @@ if ($enableLab5) {
 }
 if ($enableLab4 -or $enableLab5) {
     . (Join-Path $PSScriptRoot 'azd-bootstrap.ps1')
-    Initialize-BootcampAzd
+    Initialize-BootcampAzd -RunDirectory $PSScriptRoot
 }
 if ($DeploymentType -eq 'subscription') {
     $stableHash = Get-MhhStableHash ($AllowedEntraUserIds | Sort-Object -Unique) -Length 24
@@ -126,6 +138,7 @@ $group = Get-AzResourceGroup | Where-Object { $_.ResourceGroupName -eq $Resource
 $resources = @(if ($group) { Get-AzResource -ResourceGroupName $ResourceGroupName })
 $existingStorageAccountTags = @{}
 $existingSearchServiceSkus = @{}
+$existingSearchServiceNames = @()
 $existingFunctionAppTags = @{}
 foreach ($resource in $resources) {
     if ($resource.ResourceType -eq 'Microsoft.Web/sites') {
@@ -135,6 +148,7 @@ foreach ($resource in $resources) {
         if ([string]::IsNullOrWhiteSpace($resource.Name)) {
             throw 'Search service inventory contains a resource without a name.'
         }
+        $existingSearchServiceNames += $resource.Name
         $path = "/subscriptions/$SubscriptionId/resourceGroups/$ResourceGroupName/providers/Microsoft.Search/searchServices/$($resource.Name)?api-version=2026-11-01"
         $search = (Invoke-AzRestMethod -Method GET -Path $path).Content |
             ConvertFrom-Json -AsHashtable -ErrorAction Stop
@@ -153,9 +167,21 @@ foreach ($resource in $resources) {
     }
     $existingStorageAccountTags[$resource.Name] = $tags
 }
+$eventId = if ($env:MHH_EVENTID) { $env:MHH_EVENTID.Trim() } else { '' }
+$managedSearchServiceNames = @($existingSearchServiceNames | Where-Object { $_ -match '^srch-[a-z0-9]{13}$' })
+if ([string]::IsNullOrWhiteSpace($eventId) -and $managedSearchServiceNames.Count -gt 1) {
+    throw "Resource group '$ResourceGroupName' contains multiple bootcamp Search services, but MHH_EVENTID is unavailable to select one safely."
+}
+if ([string]::IsNullOrWhiteSpace($eventId) -and $managedSearchServiceNames.Count -eq 0) {
+    throw 'MHH_EVENTID is required to name a new Azure AI Search service. No resources were changed.'
+}
+$preservedSearchServiceName = if ([string]::IsNullOrWhiteSpace($eventId)) { $managedSearchServiceNames[0] } else { '' }
 $template = Join-Path $PSScriptRoot 'foundry-core.bicep'
 $parameters = @{
     participantObjectIds = $AllowedEntraUserIds
+    eventId = $eventId
+    existingSearchServiceNames = $existingSearchServiceNames
+    preservedSearchServiceName = $preservedSearchServiceName
     provisionerObjectId = $provisionerId.ToString()
     existingStorageAccountTags = $existingStorageAccountTags
     existingSearchServiceSkus = $existingSearchServiceSkus
