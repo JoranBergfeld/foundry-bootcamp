@@ -1,0 +1,1886 @@
+{
+  "schemaVersion": 1,
+  "verb": "detect",
+  "faults": [
+    "core-redeploy",
+    "lab6-ai-platform",
+    "mcp-image",
+    "participant-telemetry",
+    "project-storage",
+    "search-replace",
+    "subscription-reader",
+    "support-calls-seed"
+  ],
+  "ring": null,
+  "managementGroup": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+  "who": "mhh-jbergfeld@netherlands.microhack.cloud",
+  "startedAt": "2026-12-17T18:25:13.7639915+01:00",
+  "finishedAt": "2026-12-17T18:26:22.6873070+01:00",
+  "args": {
+    "ManagementGroup": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+    "Suspects": true,
+    "Verb": "detect"
+  },
+  "scope": {
+    "labs": 71,
+    "events": [
+      {
+        "name": "E1",
+        "mg": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+        "platform": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+        "labs": 71
+      }
+    ]
+  },
+  "artifacts": "C:\\Users\\jbergfeld\\AppData\\Local\\Temp\\bootcamp-doctor-20261217-182513-fe9813b054f94f24a4820e07feec3055",
+  "counts": {
+    "core-redeploy": {
+      "total": 71,
+      "ok": 70,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 1,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 71,
+          "affected": 0,
+          "error": 1
+        }
+      },
+      "fleet": false
+    },
+    "lab6-ai-platform": {
+      "total": 71,
+      "ok": 52,
+      "affected": 18,
+      "fixed": 0,
+      "skipped": 1,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0300",
+        "rg-labuser-0360",
+        "rg-labuser-0384",
+        "rg-labuser-0385",
+        "rg-labuser-0387",
+        "rg-labuser-0389",
+        "rg-labuser-0393",
+        "rg-labuser-0394"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 71,
+          "affected": 18,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "mcp-image": {
+      "total": 71,
+      "ok": 0,
+      "affected": 70,
+      "fixed": 0,
+      "skipped": 1,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0290",
+        "rg-labuser-0291",
+        "rg-labuser-0292",
+        "rg-labuser-0293",
+        "rg-labuser-0294",
+        "rg-labuser-0295",
+        "rg-labuser-0296",
+        "rg-labuser-0297"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 71,
+          "affected": 70,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "participant-telemetry": {
+      "total": 71,
+      "ok": 71,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 71,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "project-storage": {
+      "total": 71,
+      "ok": 0,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 71,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 71,
+          "affected": 0,
+          "error": 71
+        }
+      },
+      "fleet": false
+    },
+    "search-replace": {
+      "total": 71,
+      "ok": 71,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 71,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "subscription-reader": {
+      "total": 71,
+      "ok": 70,
+      "affected": 1,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0432"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 71,
+          "affected": 1,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "support-calls-seed": {
+      "total": 71,
+      "ok": 0,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 1,
+      "error": 70,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 71,
+          "affected": 0,
+          "error": 70
+        }
+      },
+      "fleet": false
+    }
+  },
+  "results": [
+    {
+      "ResourceGroup": "rg-labuser-0336",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0430",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0293",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0423",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0385",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0303",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0387",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0405",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0337",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0391",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0344",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0346",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0429",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0425",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0357",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0432",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "skipped",
+      "Detail": "no mcp-time app"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0347",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0296",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0404",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0295",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0304",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0302",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0402",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0389",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0395",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0431",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0403",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0305",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0355",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0343",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0342",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0345",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0390",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0426",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0393",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0290",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0428",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0360",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0306",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0299",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0358",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0388",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0339",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0351",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0338",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0392",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0348",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0291",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0349",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0394",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0422",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0300",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0340",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0353",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0341",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0427",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0350",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0359",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0406",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0301",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0386",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0354",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0352",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0294",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0297",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0424",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0292",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0335",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0356",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0384",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0298",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0432",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "core-redeploy",
+      "Status": "error",
+      "Detail": "bootcamp-core Running"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0432",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "subscription-reader",
+      "Status": "affected",
+      "Detail": "(f3df0f2d-4ec2-46ed-aa4f-967bf7a71273)"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0336",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0430",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0293",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0423",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0385",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0303",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0387",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0405",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0337",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0391",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0344",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0346",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0429",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0425",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0357",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0432",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0347",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0296",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0404",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0295",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0304",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0302",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0402",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0389",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0395",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0431",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0403",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0305",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0355",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0343",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0342",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0345",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0390",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0426",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0393",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0290",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0428",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0360",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0306",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0299",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0358",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0388",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0339",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0351",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0338",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0392",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0348",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0291",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0349",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0394",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0422",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0300",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0340",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0353",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0341",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0427",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0350",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0359",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0406",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0301",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0386",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0354",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0352",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0294",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0297",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0424",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0292",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0335",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0356",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0384",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0298",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "project-storage",
+      "Status": "error",
+      "Detail": "detector failed: System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n ---> System.Management.Automation.RuntimeException: Cannot verify project identities for every selected lab.\r\n   --- End of inner exception stack trace ---\r\n   at System.Management.Automation.ExceptionHandlingOps.CheckActionPreference(FunctionContext funcContext, Exception exception)\r\n   at System.Management.Automation.Interpreter.ActionCallInstruction`2.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.EnterTryCatchFinallyInstruction.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.Interpreter.Interpreter.Run(InterpretedFrame frame)\r\n   at System.Management.Automation.DlrScriptCommandProcessor.RunClause(Action`1 clause, Object dollarUnderbar, Object inputToProcess)\r\n--- End of stack trace from previous location ---\r\n   at System.Management.Automation.Internal.PipelineProcessor.SynchronousExecuteEnumerate(Object input)\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeHelper()\r\n   at System.Management.Automation.Runspaces.LocalPipeline.InvokeThreadProc()"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0430",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0385",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0387",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0405",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0429",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0432",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "lab6-ai-platform",
+      "Status": "skipped",
+      "Detail": "not in detector output"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0404",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0402",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0389",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0395",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0431",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0403",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0393",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0428",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0360",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0394",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0300",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0406",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0384",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0336",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0430",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0293",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0423",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0385",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0303",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0387",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0405",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0337",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0391",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0344",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0346",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0429",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0425",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0357",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0432",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "support-calls-seed",
+      "Status": "skipped",
+      "Detail": "storage or support-calls Function not found"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0347",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0296",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0404",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0295",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0304",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0302",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0402",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0389",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0395",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0431",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0403",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0305",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0355",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0343",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0342",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0345",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0390",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0426",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0393",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0290",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0428",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0360",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0306",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0299",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0358",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0388",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0339",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0351",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0338",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0392",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0348",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0291",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0349",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0394",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0422",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0300",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0340",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0353",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0341",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0427",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0350",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0359",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0406",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0301",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0386",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0354",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0352",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0294",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0297",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0424",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0292",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0335",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0356",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0384",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0298",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    }
+  ],
+  "plan": [
+    {
+      "Fault": "mcp-image",
+      "Tier": 0,
+      "Scope": "all"
+    },
+    {
+      "Fault": "search-replace",
+      "Tier": 0,
+      "Scope": "all"
+    },
+    {
+      "Fault": "core-redeploy",
+      "Tier": 1,
+      "Scope": "suspects"
+    },
+    {
+      "Fault": "lab-rerun",
+      "Tier": 2,
+      "Scope": "manual"
+    },
+    {
+      "Fault": "subscription-reader",
+      "Tier": 1,
+      "Scope": "suspects"
+    },
+    {
+      "Fault": "project-storage",
+      "Tier": 1,
+      "Scope": "suspects"
+    },
+    {
+      "Fault": "participant-telemetry",
+      "Tier": 1,
+      "Scope": "suspects"
+    },
+    {
+      "Fault": "lab6-ai-platform",
+      "Tier": 1,
+      "Scope": "suspects"
+    },
+    {
+      "Fault": "support-calls-seed",
+      "Tier": 2,
+      "Scope": "suspects"
+    },
+    {
+      "Fault": "capacity",
+      "Tier": 1,
+      "Scope": "manual"
+    }
+  ]
+}
