@@ -1,11 +1,9 @@
 <#
 .SYNOPSIS
-    Start of day: gives the signed-in organizer the data-plane roles the doctor's checks need, once, at tenant root.
+    Grant organizer data roles in one active Foundry event, never at tenant root.
 .DESCRIPTION
     Management-group Owner is control plane only: without data roles every Search, Storage and Foundry check returns
-    403 and is reported as 'unverified', so a sweep can't tell a broken lab from missing access. One assignment per
-    role at the tenant root management group covers every event, every lab subscription and labs added later.
-    Data bootcamp subscriptions get the same read access; that is accepted (the tenant is a throwaway lab tenant).
+    403 and is reported as 'unverified'. The selected event must contain verified Foundry labs.
 
     Roles: Search Index Data Reader, Storage Blob Data Reader, Storage Table Data Reader (read-only) and Foundry User
     (agents, datasets, toolboxes, evaluation rules; it can also write Foundry content).
@@ -13,14 +11,13 @@
 
     Without -Fix: reports which roles are missing and exits 1 if any are. With -Fix: grants them, then polls one lab's
     Search and Blob endpoints until they answer 2xx (new data roles take about 2-10 minutes), so the sweep that
-    follows doesn't hit 403s. Needs Owner or User Access Administrator at the tenant root management group.
+    follows doesn't hit 403s. Needs role assignment rights at the event management group.
 .EXAMPLE
-    .\grant-organizer-data-roles.ps1              # detect
-    .\grant-organizer-data-roles.ps1 -Fix         # grant and wait until the data plane answers
-    .\grant-organizer-data-roles.ps1 -Fix -NoWait
+    .\grant-organizer-data-roles.ps1 -ManagementGroup $eventId -Fix
 #>
 [CmdletBinding()]
 param(
+    [Parameter(Mandatory)] [string]$ManagementGroup,
     [switch]$Fix,
     [switch]$NoWait,
     [int]$WaitMinutes = 15
@@ -41,8 +38,8 @@ $payload = (Get-DoctorToken -Resource arm).Split('.')[1].Replace('-', '+').Repla
 $payload += '=' * ((4 - $payload.Length % 4) % 4)
 $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)) | ConvertFrom-Json
 $principal = $claims.oid
-$tenant = $claims.tid
-$scope = "/providers/Microsoft.Management/managementGroups/$tenant"
+$eventScope = Get-DoctorLabScope -ManagementGroup $ManagementGroup -Fix:$Fix
+$scope = "/providers/Microsoft.Management/managementGroups/$ManagementGroup"
 
 function New-StableGuid([string]$Text) {
     [guid]::new([Security.Cryptography.MD5]::HashData([Text.Encoding]::UTF8.GetBytes($Text))).ToString()
@@ -56,10 +53,10 @@ function Get-HeldRoles {
 
 $held = Get-HeldRoles
 $missing = @($roles.Keys | Where-Object { $roles[$_] -notin $held })
-$roles.Keys | ForEach-Object { [pscustomobject]@{ Role = $_; AtTenantRoot = if ($roles[$_] -in $held) { 'yes' } else { 'missing' } } } |
+$roles.Keys | ForEach-Object { [pscustomobject]@{ Role = $_; AtEvent = if ($roles[$_] -in $held) { 'yes' } else { 'missing' } } } |
     Format-Table -AutoSize | Out-Host
 
-if (-not $missing) { Write-Host "Organizer $principal holds every data role at tenant root ($tenant)." -ForegroundColor Green; exit 0 }
+if (-not $missing) { Write-Host "Organizer $principal holds every data role at $ManagementGroup." -ForegroundColor Green; exit 0 }
 if (-not $Fix) { Write-Host "Missing: $($missing -join ', '). Rerun with -Fix to grant them at $scope." -ForegroundColor Yellow; exit 1 }
 
 foreach ($name in $missing) {
@@ -77,7 +74,8 @@ foreach ($name in $missing) {
 if ($NoWait) { exit 0 }
 
 # Wait on one lab's data plane, so the next sweep doesn't report 403s while the grants propagate.
-$lab = @(Invoke-DoctorResourceGraph "resources | where type =~ 'microsoft.search/searchservices' and resourceGroup startswith 'rg-labuser-' | join kind=inner (resources | where type =~ 'microsoft.storage/storageaccounts' | project subscriptionId, resourceGroup, storage = name) on subscriptionId, resourceGroup | project resourceGroup, search = name, storage | take 1")[0]
+$lab = Invoke-DoctorResourceGraph "resources | where type =~ 'microsoft.search/searchservices' and resourceGroup startswith 'rg-labuser-' | join kind=inner (resources | where type =~ 'microsoft.storage/storageaccounts' | project subscriptionId, resourceGroup, storage = name) on subscriptionId, resourceGroup | project subscriptionId, resourceGroup, search = name, storage" -Subscription $eventScope.Subscriptions |
+    Select-DoctorLabRow -Scope $eventScope | Select-Object -First 1
 if (-not $lab) { Write-Warning 'No lab found to probe; grants made, not verified.'; exit 0 }
 $probes = @(
     "https://$($lab.search).search.windows.net/indexes?api-version=2026-10-01&`$select=name"

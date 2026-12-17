@@ -117,9 +117,11 @@ function Get-DoctorEventMap {
     $i = 0
     @($Labs | Group-Object { $MgOf[$_.subscriptionId] } | Sort-Object { @($_.Group.resourceGroup | Sort-Object)[0] } | ForEach-Object {
         $mg = $_.Name; $i++
+        $platform = @($Platforms | Where-Object { $MgOf[$_.subscriptionId] -eq $mg } | ForEach-Object subscriptionId)
+        if ($platform.Count -gt 1) { throw "Ambiguous platform in $mg." }
         [pscustomobject]@{
             Name = "E$i"; Mg = $mg
-            Platform = $Platforms | Where-Object { $MgOf[$_.subscriptionId] -eq $mg } | ForEach-Object subscriptionId | Select-Object -First 1
+            Platform = $platform | Select-Object -First 1
             Subs = @($_.Group.subscriptionId | Sort-Object -Unique)
             Rgs = @($_.Group.resourceGroup | Sort-Object)
         }
@@ -168,8 +170,7 @@ function ConvertFrom-DoctorDetector {
                 foreach ($m in [regex]::Matches($line.Text, 'rg-labuser-\d+')) {
                     $rg = $m.Value.ToLowerInvariant()
                     $status = if ($line.Kind -eq 'error') { 'error' } else { 'affected' }
-                    # A lab that is affected stays affected even when another line warns about it.
-                    if (-not $found.ContainsKey($rg) -or ($found[$rg].Status -eq 'error' -and $status -eq 'affected')) {
+                    if (-not $found.ContainsKey($rg) -or $status -eq 'error') {
                         $found[$rg] = @{ Status = $status; Detail = ($line.Text -replace "^\s*$([regex]::Escape($m.Value)):?\s*", '') }
                     }
                 }
@@ -180,7 +181,7 @@ function ConvertFrom-DoctorDetector {
             foreach ($r in Read-Json 'before.json') {
                 $s = switch ($r.State) { 'ok' { 'ok' } 'at-risk' { 'affected' } 'no-app' { 'skipped' } default { 'error' } }
                 $d = switch ($r.State) { 'at-risk' { "image $($r.img)" } 'no-app' { 'no mcp-time app' } default { '' } }
-                $found[$r.resourceGroup.ToLowerInvariant()] = @{ Status = $s; Detail = $d }
+                $found["$($r.subscriptionId)/$($r.resourceGroup)"] = @{ Status = $s; Detail = $d }
             }
             $default = @{ Status = 'skipped'; Detail = 'not in detector output' }
         }
@@ -188,7 +189,7 @@ function ConvertFrom-DoctorDetector {
             foreach ($r in Read-Json 'results.json') {
                 $s = switch ($r.Result) { 'ok' { 'ok' } 'empty' { 'affected' } 'no-lab5' { 'skipped' } 'seeded' { 'fixed' } default { 'error' } }
                 $d = if ($r.Result -eq 'empty') { 'SupportCalls table empty' } else { "$(Get-DoctorProp $r 'Detail' '')" }
-                $found[$r.rg.ToLowerInvariant()] = @{ Status = $s; Detail = $d }
+                $found["$($r.subscriptionId)/$($r.rg)"] = @{ Status = $s; Detail = $d }
             }
             $default = @{ Status = 'skipped'; Detail = 'not in detector output (no storage account or Function)' }
         }
@@ -201,7 +202,7 @@ function ConvertFrom-DoctorDetector {
                 if ($conn.Count) { $why += "connections missing: $($conn -join ',')" }
                 if ($roles -lt $ExpectedProjectRoles) { $why += "project roles $roles/$ExpectedProjectRoles" }
                 if ($viewers.Count) { $why += "$($viewers.Count) participant(s) missing viewer roles" }
-                $found[$r.ResourceGroup.ToLowerInvariant()] = @{ Status = $(if ($why.Count) { 'affected' } else { 'ok' }); Detail = ($why -join '; ') }
+                $found["$($r.SubscriptionId)/$($r.ResourceGroup)"] = @{ Status = $(if ($why.Count) { 'affected' } else { 'ok' }); Detail = ($why -join '; ') }
             }
             $default = @{ Status = 'skipped'; Detail = 'not in detector output' }
         }
@@ -209,7 +210,8 @@ function ConvertFrom-DoctorDetector {
     }
     foreach ($l in $Labs) {
         $rg = $l.resourceGroup.ToLowerInvariant()
-        $v = if ($found.ContainsKey($rg)) { $found[$rg] } else { $default }
+        $key = if ($Adapter -eq 'named-labs') { $rg } else { "$($l.subscriptionId)/$rg" }
+        $v = if ($found.ContainsKey($key)) { $found[$key] } else { $default }
         New-DoctorResult $rg $l.subscriptionId $Fault $v.Status $v.Detail
     }
 }
@@ -295,10 +297,11 @@ function Test-DoctorRingGate {
         Rings widen only after the previous ring went clean (no errors) for the same fault within -MaxAgeHours:
         ring 1 always; 'known' after a ring-1 fix that fixed a lab; 'all' after a 'known' fix.
     #>
-    param([Parameter(Mandatory)] [string]$Ring, [Parameter(Mandatory)] [string]$Fault, [object[]]$Records = @(), [datetime]$Now = [datetime]::UtcNow, [int]$MaxAgeHours = 24)
+    param([Parameter(Mandatory)] [string]$Ring, [Parameter(Mandatory)] [string]$Fault, [object[]]$Records = @(), [datetime]$Now = [datetime]::UtcNow, [int]$MaxAgeHours = 24, [string]$ManagementGroup)
     $need = switch ($Ring) { '1' { $null } 'known' { '1' } 'all' { 'known' } default { throw "Unknown ring '$Ring' (1, known, all)." } }
     if (-not $need) { return [pscustomobject]@{ Allowed = $true; Reason = '' } }
     $prior = @($Records | Where-Object {
+        (!$ManagementGroup -or (Get-DoctorProp $_ 'managementGroup') -eq $ManagementGroup) -and
         (Get-DoctorProp $_ 'verb') -eq 'fix' -and @(Get-DoctorProp $_ 'faults' @()) -contains $Fault -and "$(Get-DoctorProp $_ 'ring')" -eq $need -and
         ([DateTimeOffset]::Parse((Get-DoctorProp $_ 'startedAt'), [Globalization.CultureInfo]::InvariantCulture)).UtcDateTime -gt $Now.AddHours(-$MaxAgeHours)
     } | Sort-Object { Get-DoctorProp $_ 'startedAt' } -Descending)
@@ -306,7 +309,7 @@ function Test-DoctorRingGate {
     $c = Get-DoctorProp (Get-DoctorProp $prior[0] 'after' @{}) $Fault
     $errors = [int](Get-DoctorProp $c 'error' 0); $fixed = [int](Get-DoctorProp $c 'fixed' 0); $still = [int](Get-DoctorProp $c 'affected' 0)
     if ($errors -or $still) { return [pscustomobject]@{ Allowed = $false; Reason = "The last ring-$need fix of $Fault left $errors error(s) and $still lab(s) still affected; resolve those first." } }
-    if ($need -eq '1' -and -not $fixed) { return [pscustomobject]@{ Allowed = $false; Reason = "The last ring-1 fix of $Fault fixed no lab; prove the fix on one lab first." } }
+    if ($fixed -lt 1) { return [pscustomobject]@{ Allowed = $false; Reason = "The last ring-$need fix of $Fault verified no repairs." } }
     [pscustomobject]@{ Allowed = $true; Reason = '' }
 }
 
@@ -316,9 +319,9 @@ function Select-DoctorRing {
     $Affected = @($Affected | Sort-Object -Unique)
     $named = @($Lab | Where-Object { $_ -in $Affected })
     switch ($Ring) {
-        '1' { if ($named.Count) { $named[0] } elseif ($Affected.Count) { $Affected[0] } }
+        '1' { if ($named.Count) { $named[0] } elseif (!$Lab.Count -and $Affected.Count) { $Affected[0] } }
         'known' { if ($Lab.Count) { $named } else { $Affected | Select-Object -First $KnownMax } }
-        'all' { $Affected }
+        'all' { if ($Lab.Count) { $named } else { $Affected } }
         default { throw "Unknown ring '$Ring' (1, known, all)." }
     }
 }
@@ -350,13 +353,14 @@ function Resolve-DoctorFixOutcome {
         the fixer threw, else from the re-detect: fixed (ok now), still affected, or the re-detect's error/skipped.
     #>
     param([string]$Fault, [object[]]$Before = @(), [hashtable]$Skipped = @{}, [hashtable]$UnitResults = @{}, [object[]]$After = @())
-    $afterBy = @{}; foreach ($a in $After) { $afterBy[$a.ResourceGroup] = $a }
+    $afterBy = @{}; foreach ($a in $After) { $afterBy["$($a.SubscriptionId)/$($a.ResourceGroup)"] = $a }
     foreach ($b in $Before) {
         $rg = $b.ResourceGroup
         if ($Skipped.ContainsKey($rg)) { New-DoctorResult $rg $b.SubscriptionId $Fault 'skipped' $Skipped[$rg]; continue }
         $unit = if ($UnitResults.ContainsKey($rg)) { "$($UnitResults[$rg])" } else { '' }
-        $a = $afterBy[$rg]
+        $a = $afterBy["$($b.SubscriptionId)/$rg"]
         if ($unit -like 'error*') { New-DoctorResult $rg $b.SubscriptionId $Fault 'error' ($unit -replace '^error:\s*', ''); continue }
+        if ($unit -ne 'ran') { New-DoctorResult $rg $b.SubscriptionId $Fault 'error' 'no fixer result'; continue }
         if (-not $a) { New-DoctorResult $rg $b.SubscriptionId $Fault 'error' 'not re-detected'; continue }
         switch ($a.Status) {
             'ok' { New-DoctorResult $rg $b.SubscriptionId $Fault 'fixed' '' }

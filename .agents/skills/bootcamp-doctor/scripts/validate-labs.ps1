@@ -27,7 +27,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $Labs) {
     if (-not $ResourceGroup) { throw 'Pass -Labs or -ResourceGroup.' }
     $names = ($ResourceGroup | ForEach-Object { "'$_'" }) -join ','
-    $query = "resourcecontainers | where type =~ 'microsoft.resources/subscriptions/resourcegroups' and name in~ ($names) | project rg=name, subscriptionId"
+    $query = "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup in~ ($names) | distinct rg=resourceGroup, subscriptionId"
     $Labs = @(az graph query -q $query --first 1000 -o json | ConvertFrom-Json).data
 }
 $Labs = @($Labs | Sort-Object rg)
@@ -48,21 +48,21 @@ foreach ($audience in 'management', 'ai', 'search', 'storage') {
 
 $job = $Labs | ForEach-Object -AsJob -ThrottleLimit $Throttle -Parallel {
     $lab = $_
-    $file = Join-Path $using:OutDir "$($lab.rg).json"
+    $file = Join-Path $using:OutDir "$($lab.rg)-$($lab.subscriptionId).json"
     $started = Get-Date
     $raw = & pwsh -NoProfile -File $using:testAll -SubscriptionId $lab.subscriptionId -ResourceGroupName $lab.rg -Json 2>&1 | Out-String
     $start = $raw.IndexOf('{')
     try { $report = $raw.Substring($start) | ConvertFrom-Json -Depth 20 }
     catch { $report = [pscustomobject]@{ Status = 'Crashed'; ResourceGroupName = $lab.rg; SubscriptionId = $lab.subscriptionId; Checks = @(); Raw = $raw } }
     $report | ConvertTo-Json -Depth 20 | Set-Content $file
-    [pscustomobject]@{ rg = $lab.rg; Status = $report.Status; Result = $report.Status; Seconds = [int]((Get-Date) - $started).TotalSeconds }
+    [pscustomobject]@{ rg = $lab.rg; subscriptionId = $lab.subscriptionId; File = $file; Status = $report.Status; Result = $report.Status; Seconds = [int]((Get-Date) - $started).TotalSeconds }
 }
 $results = @(Watch-DoctorJob -Job $job -Total $Labs.Count -Label 'validate' -IntervalSeconds $ProgressSeconds -ProgressFile (Join-Path $OutDir 'progress.json'))
 
-$failures = foreach ($file in Get-ChildItem $OutDir -Filter 'rg-*.json') {
-    $report = Get-Content $file -Raw | ConvertFrom-Json -Depth 20
+$failures = foreach ($result in $results) {
+    $report = Get-Content -LiteralPath $result.File -Raw | ConvertFrom-Json -Depth 20
     foreach ($check in @($report.Checks | Where-Object { $_.Status -in 'Fail', 'Error' })) {
-        [pscustomobject]@{ rg = $report.ResourceGroupName; Lab = $check.Lab; Check = $check.Check; Status = $check.Status; Detail = $check.Detail }
+        [pscustomobject]@{ rg = $report.ResourceGroupName; subscriptionId = $result.subscriptionId; Lab = $check.Lab; Check = $check.Check; Status = $check.Status; Detail = $check.Detail }
     }
 }
 $summary = [ordered]@{

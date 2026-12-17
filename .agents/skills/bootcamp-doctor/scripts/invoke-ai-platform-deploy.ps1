@@ -2,6 +2,7 @@
 # MicroHack helpers that script needs and signs Az PowerShell in with the az CLI's token. fix-lab6-ai-platform.ps1
 # starts it as a background job; it can also be run on its own.
 param(
+    [Parameter(Mandatory)] [string]$ManagementGroup,
     [Parameter(Mandatory = $true)] [string]$SubscriptionId,
     [Parameter(Mandatory = $true)] [string]$EventName,
     [Parameter(Mandatory = $true)] [string[]]$Regions,
@@ -14,7 +15,10 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..')).Path
 
-$bicepDir = Join-Path $env:USERPROFILE '.azure\bin'
+Import-Module (Join-Path $PSScriptRoot 'DoctorCommon.psm1')
+$eventScope = Get-DoctorLabScope -ManagementGroup $ManagementGroup -Fix
+if ($SubscriptionId -notin $eventScope.Subscriptions) { throw 'Platform outside selected event.' }
+$bicepDir = Join-Path $HOME '.azure\bin'
 if (-not (Get-Command bicep -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $bicepDir 'bicep.exe'))) {
     $env:PATH = "$bicepDir;$env:PATH"
 }

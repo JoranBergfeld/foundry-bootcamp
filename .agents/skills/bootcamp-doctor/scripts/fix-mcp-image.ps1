@@ -18,6 +18,7 @@
 #>
 [CmdletBinding()]
 param(
+    [string]$ManagementGroup,
     [switch]$Fix,
     [switch]$ProbeHealth,
     [string[]]$ResourceGroup,
@@ -25,7 +26,7 @@ param(
     [int]$ThrottleLimit = 10,
     [int]$SkipActiveMinutes = 15,
     [int]$ProgressSeconds = 60,
-    [string]$OutDir = (Join-Path $env:TEMP "bootcamp-doctor-mcp-image-$(Get-Date -Format yyyyMMdd-HHmmss)")
+    [string]$OutDir = (Join-Path ([IO.Path]::GetTempPath()) "bootcamp-doctor-mcp-image-$(Get-Date -Format yyyyMMdd-HHmmss)")
 )
 # `pwsh -File x.ps1 -ResourceGroup a,b` passes one string 'a,b'; split it so lists work from -File and -Command alike.
 foreach ($listParam in 'ResourceGroup', 'Only', 'Lab', 'LabSubscriptionId', 'SubscriptionId') { if ($PSBoundParameters.ContainsKey($listParam)) { Set-Variable $listParam @($PSBoundParameters[$listParam] -split ',' | ForEach-Object Trim | Where-Object { $_ }) } }
@@ -34,6 +35,8 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\doctor-progress.ps1"
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 
+Import-Module (Join-Path $PSScriptRoot 'DoctorCommon.psm1')
+$scope = Get-DoctorLabScope -ManagementGroup $ManagementGroup -ResourceGroup $ResourceGroup -Fix:$Fix
 function Get-McpState {
     $kql = @"
 resources
@@ -42,16 +45,14 @@ resources
 | join kind=leftouter (
     resources
     | where type =~ 'microsoft.app/containerapps' and name startswith 'mcp-time'
-    | project resourceGroup = tolower(resourceGroup), id, name, img = tostring(properties.template.containers[0].image), fqdn = tostring(properties.configuration.ingress.fqdn)
-) on resourceGroup
+    | project resourceGroup = tolower(resourceGroup), subscriptionId, id, name, img = tostring(properties.template.containers[0].image), fqdn = tostring(properties.configuration.ingress.fqdn)
+) on subscriptionId, resourceGroup
 | project resourceGroup, subscriptionId, id, name, img, fqdn
 "@ -replace '\s*\r?\n\s*', ' '  # az.cmd hangs on multi-line arguments
-    $rows = @(); $skip = $null
-    do {
-        $page = az graph query -q $kql --first 1000 @(if ($skip) { '--skip-token', $skip }) -o json | ConvertFrom-Json
-        $rows += @($page.data); $skip = if ($page.PSObject.Properties['skip_token']) { $page.skip_token } else { $null }
-    } while ($skip)
-    if ($ResourceGroup) { $rows = @($rows | Where-Object { $ResourceGroup -contains $_.resourceGroup }) }
+    $rows = @(Invoke-DoctorResourceGraph $kql -Subscription $scope.Subscriptions | Select-DoctorLabRow -Scope $scope)
+    if ($rows.Count -ne $scope.Labs.Count -or ($rows | Group-Object subscriptionId, resourceGroup | Where-Object Count -gt 1)) {
+        throw 'Missing or ambiguous MCP inventory for the selected labs.'
+    }
     foreach ($r in $rows) {
         $state = if (-not $r.id) { 'no-app' } elseif ($r.img -eq $Image) { 'ok' } else { 'at-risk' }
         $r | Add-Member -NotePropertyName State -NotePropertyValue $state -PassThru
@@ -96,7 +97,7 @@ $job = $todo | ForEach-Object -ThrottleLimit $ThrottleLimit -AsJob -Parallel {
     $h = @{ Authorization = "Bearer $using:token" }
     $arm = 'https://management.azure.com'
     $rgId = "/subscriptions/$($_.subscriptionId)/resourceGroups/$($_.resourceGroup)"
-    $out = [ordered]@{ Rg = $_.resourceGroup; App = $_.name; Result = ''; Health = '' }
+    $out = [ordered]@{ Rg = $_.resourceGroup; SubscriptionId = $_.subscriptionId; App = $_.name; Result = ''; Health = '' }
     try {
         $active = @((Invoke-RestMethod -Headers $h "$arm$rgId/providers/Microsoft.Resources/deployments?api-version=2021-04-01").value |
             Where-Object { $_.name -notmatch 'Failure-Anomalies|PolicyDeployment' -and
@@ -117,6 +118,10 @@ $job = $todo | ForEach-Object -ThrottleLimit $ThrottleLimit -AsJob -Parallel {
             if ($s -notin 'InProgress', 'Updating') { break }
         }
 
+        for ($i = 1; $i -le 2 -and $out.Health -ne '200'; $i++) {
+            $out.Health = try { [string](Invoke-WebRequest "https://$($_.fqdn)/healthz" -TimeoutSec 150 -SkipHttpErrorCheck).StatusCode } catch { 'timeout' }
+        }
+        if ($s -ne 'Succeeded' -or $out.Health -ne '200') { throw "Patched but unhealthy: $s healthz $($out.Health)" }
         $rg = Invoke-RestMethod -Headers $h "$arm$($rgId)?api-version=2021-04-01"
         $fixed = @(if ($rg.PSObject.Properties['tags'] -and $rg.tags -and $rg.tags.PSObject.Properties['DoctorFixed']) { $rg.tags.DoctorFixed -split ',' })
         if ($fixed -notcontains 'mcp-image') {
@@ -124,10 +129,7 @@ $job = $todo | ForEach-Object -ThrottleLimit $ThrottleLimit -AsJob -Parallel {
             Invoke-RestMethod -Method Patch -Headers $h -ContentType 'application/json' -Body $tb "$arm$rgId/providers/Microsoft.Resources/tags/default?api-version=2021-04-01" | Out-Null
         }
 
-        for ($i = 1; $i -le 2 -and $out.Health -ne '200'; $i++) {
-            $out.Health = try { [string](Invoke-WebRequest "https://$($_.fqdn)/healthz" -TimeoutSec 150 -SkipHttpErrorCheck).StatusCode } catch { 'timeout' }
-        }
-        $out.Result = if ($s -eq 'Succeeded' -and $out.Health -eq '200') { 'fixed' } else { "patched-unhealthy: $s healthz $($out.Health)" }
+        $out.Result = 'fixed'
     }
     catch { $out.Result = "error: $($_.Exception.Message)" }
     [pscustomobject]$out
@@ -136,6 +138,7 @@ Write-Host "Fixing $($todo.Count) at-risk labs, $ThrottleLimit at a time; progre
 $results = Watch-DoctorJob -Job $job -Total $todo.Count -Label 'mcp-image' -IntervalSeconds $ProgressSeconds -ProgressFile (Join-Path $OutDir 'progress.json')
 $results | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $OutDir 'fix.json')
 $results | Where-Object Result -ne 'fixed' | Sort-Object Rg | ForEach-Object { Write-Host "  $($_.Rg): $($_.Result)" }
+if (@($results | Where-Object Result -eq 'fixed').Count -ne $todo.Count) { throw 'MCP repairs were not all verified healthy.' }
 
 # 3. Re-detect. Resource Graph lags ARM by a minute or two.
 Start-Sleep 90

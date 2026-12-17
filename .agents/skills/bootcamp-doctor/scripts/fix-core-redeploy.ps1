@@ -4,6 +4,7 @@
 # and policies missing. Labs whose bootcamp-core is still running are left alone. This does not rerun the rest of
 # deploy-lab.ps1 (lab3 evaluations, lab4, lab5). Without -Fix it only reports.
 param(
+    [string]$ManagementGroup,
     [switch]$Fix,
 
     # Limit to these participant resource groups, for example rg-labuser-0533.
@@ -30,8 +31,7 @@ Import-Module (Join-Path $PSScriptRoot 'DoctorCommon.psm1') -Force
 $doctor = Get-DoctorShare
 $null = Get-DoctorToken arm
 
-$labs = @(Invoke-DoctorResourceGraph "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | distinct subscriptionId, resourceGroup")
-if ($ResourceGroup) { $labs = @($labs | Where-Object { $_.resourceGroup -in $ResourceGroup }) }
+$labs = (Get-DoctorLabScope -ManagementGroup $ManagementGroup -ResourceGroup $ResourceGroup -Fix:$Fix).Labs
 Write-Step "Foundry labs: $(@($labs).Count)."
 
 function Get-CoreState {
@@ -45,6 +45,7 @@ function Get-CoreState {
 }
 
 $before = Get-CoreState
+$before | Where-Object State -notin 'Succeeded','Failed','Canceled' | ForEach-Object { Write-Warning "$($_.ResourceGroup): $deploymentName $($_.State)" }
 $failed = @($before | Where-Object State -in @('Failed', 'Canceled'))
 $before | Group-Object State | Sort-Object Name | ForEach-Object { Write-Step "Before: $($_.Count) labs with $deploymentName $($_.Name)." }
 if (-not $Fix -or $failed.Count -eq 0) {
@@ -59,6 +60,7 @@ $submitted = @($failed | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel 
     $d = $using:doctor; Import-Module $d.ModulePath; Use-DoctorShare $d
     $api = $using:api
     $current = Invoke-DoctorArm -Method GET "$($_.Path)?$api"
+    if ($current.Status -ne 200 -or $current.Json.properties.provisioningState -notin 'Failed','Canceled') { throw "Core state changed for $($_.ResourceGroup)" }
     $export = Invoke-DoctorArm -Method POST "$($_.Path)/exportTemplate?$api"
     if ($current.Status -ne 200 -or $export.Status -ne 200) { return [pscustomobject]@{ Lab = $_; Status = "export HTTP $($export.Status)"; Content = $export.Content } }
     $parameters = [ordered]@{}
@@ -72,6 +74,7 @@ $submitted = @($failed | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel 
 foreach ($s in $submitted | Where-Object { $_.Status -notin @(200, 201, 409) }) { Write-Warning "$($s.Lab.ResourceGroup): $($s.Status) $($s.Content)" }
 
 $targets = @($submitted | Where-Object { $_.Status -in @(200, 201, 409) } | ForEach-Object Lab)
+if ($targets.Count -ne $failed.Count) { throw 'Not all core deployments were accepted.' }
 $deadline = [DateTime]::UtcNow.AddMinutes($TimeoutMinutes)
 do {
     Start-Sleep -Seconds 30
@@ -85,6 +88,7 @@ do {
 } while ($running.Count -and [DateTime]::UtcNow -lt $deadline)
 
 $fixed = @($now | Where-Object State -eq 'Succeeded')
+if ($fixed.Count -ne $targets.Count) { throw 'Not all core deployments succeeded.' }
 $now | Where-Object State -ne 'Succeeded' | ForEach-Object { Write-Warning "$($_.ResourceGroup): $deploymentName $($_.State)" }
 $null = Get-DoctorToken arm
 $tagged = @($fixed | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {

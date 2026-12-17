@@ -15,11 +15,12 @@
 #>
 [CmdletBinding()]
 param(
+    [string]$ManagementGroup,
     [Parameter(Mandatory)] [string[]]$ResourceGroup,
     [switch]$Fix,
     [int]$Throttle = 10,
     [int]$ProgressSeconds = 60,
-    [string]$OutDir = (Join-Path $env:TEMP "bootcamp-doctor-support-calls-seed-$(Get-Date -Format yyyyMMdd-HHmmss)")
+    [string]$OutDir = (Join-Path ([IO.Path]::GetTempPath()) "bootcamp-doctor-support-calls-seed-$(Get-Date -Format yyyyMMdd-HHmmss)")
 )
 # `pwsh -File x.ps1 -ResourceGroup a,b` passes one string 'a,b'; split it so lists work from -File and -Command alike.
 foreach ($listParam in 'ResourceGroup', 'Only', 'Lab', 'LabSubscriptionId', 'SubscriptionId') { if ($PSBoundParameters.ContainsKey($listParam)) { Set-Variable $listParam @($PSBoundParameters[$listParam] -split ',' | ForEach-Object Trim | Where-Object { $_ }) } }
@@ -27,14 +28,17 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'doctor-progress.ps1')
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
-$names = ($ResourceGroup | ForEach-Object { "'$($_.ToLowerInvariant())'" }) -join ','
+Import-Module (Join-Path $PSScriptRoot 'DoctorCommon.psm1')
+$scope = Get-DoctorLabScope -ManagementGroup $ManagementGroup -ResourceGroup $ResourceGroup -Fix:$Fix
+if (!$scope.Labs.Count) { throw 'No matching Foundry labs.' }
+$names = ($scope.Labs | ForEach-Object { "'$($_.resourceGroup)'" }) -join ','
 $query = "resources | where tolower(resourceGroup) in ($names) and (type =~ 'microsoft.storage/storageaccounts' or (type =~ 'microsoft.web/sites' and tags['bootcamp-component'] == 'lab5-support-calls')) | project resourceGroup, subscriptionId, type, name, id"
-$rows = @((az graph query -q $query --first 1000 -o json | ConvertFrom-Json).data)
-$labs = foreach ($g in ($rows | Group-Object resourceGroup)) {
+$rows = @(Invoke-DoctorResourceGraph $query -Subscription $scope.Subscriptions | Select-DoctorLabRow -Scope $scope)
+$labs = foreach ($g in ($rows | Group-Object subscriptionId,resourceGroup)) {
     $storage = @($g.Group | Where-Object type -eq 'microsoft.storage/storageaccounts' | Where-Object name -like 'st*')
     $app = @($g.Group | Where-Object type -eq 'microsoft.web/sites')
     [pscustomobject]@{
-        rg = $g.Name; subscriptionId = $g.Group[0].subscriptionId
+        rg = $g.Group[0].resourceGroup; subscriptionId = $g.Group[0].subscriptionId
         storage = if ($storage.Count -eq 1) { $storage[0].name } else { $null }
         appId = if ($app.Count -eq 1) { $app[0].id } else { $null }
     }
@@ -44,7 +48,7 @@ $storageToken = az account get-access-token --resource https://storage.azure.com
 
 $work = {
     param($lab, $armToken, $storageToken, $fix)
-    $result = [ordered]@{ rg = $lab.rg; Result = ''; Detail = '' }
+    $result = [ordered]@{ rg = $lab.rg; subscriptionId = $lab.subscriptionId; Result = ''; Detail = '' }
     function Get-Rows {
         $h = @{ Authorization = "Bearer $storageToken"; 'x-ms-version' = '2023-11-03'; Accept = 'application/json;odata=nometadata' }
         @((Invoke-RestMethod "https://$($lab.storage).table.core.windows.net/SupportCalls()?`$top=1&`$select=RowKey" -Headers $h).value).Count

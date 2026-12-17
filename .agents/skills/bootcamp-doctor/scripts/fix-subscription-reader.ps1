@@ -4,6 +4,7 @@
 # touched; access inherited from groups or management groups, and other bootcamps' users, are left alone.
 # Without -Fix it only reports.
 param(
+    [string]$ManagementGroup,
     [switch]$Fix,
 
     # Limit to these participant resource groups, for example rg-labuser-0075.
@@ -29,19 +30,7 @@ $doctor = Get-DoctorShare
 $null = Get-DoctorToken arm
 
 # --- Discover Foundry labs (resources are current in Resource Graph; role assignments are not, so those come from ARM).
-$labs = [Collections.Generic.List[object]]::new()
-$skip = $null
-do {
-    $options = @{ resultFormat = 'objectArray'; '$top' = 1000 }
-    if ($skip) { $options['$skipToken'] = $skip }
-    $body = @{ query = "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | distinct subscriptionId, resourceGroup"; options = $options } | ConvertTo-Json -Depth 4
-    $r = Invoke-DoctorArm -Method POST '/providers/Microsoft.ResourceGraph/resources?api-version=2022-10-01' -Body $body
-    if ($r.Status -ne 200) { throw "Resource Graph query failed: HTTP $($r.Status) $($r.Content)" }
-    $json = $r.Content | ConvertFrom-Json
-    $json.data | ForEach-Object { $labs.Add($_) }
-    $skip = if ($json.PSObject.Properties['$skipToken']) { $json.'$skipToken' } else { $null }
-} while ($skip)
-if ($ResourceGroup) { $labs = @($labs | Where-Object { $_.resourceGroup -in $ResourceGroup }) }
+$labs = (Get-DoctorLabScope -ManagementGroup $ManagementGroup -ResourceGroup $ResourceGroup -Fix:$Fix).Labs
 $subscriptions = @($labs | ForEach-Object subscriptionId | Sort-Object -Unique)
 Write-Step "Foundry labs: $(@($labs).Count) in $($subscriptions.Count) subscriptions."
 

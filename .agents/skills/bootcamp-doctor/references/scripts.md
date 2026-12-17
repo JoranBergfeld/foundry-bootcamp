@@ -7,13 +7,13 @@ Moved from `SKILL.md`. The procedure lives in [`SKILL.md`](../SKILL.md); the fau
 | Capability | Script | Fixes |
 |---|---|---|
 | Auth preflight (run first) | `scripts/preflight-auth.ps1` | Nothing; read-only. Proves ARM, Graph, Foundry, Search and Storage tokens work and prints the `az login --scope` command for any that don't |
-| Organizer data roles (start of day) | `scripts/grant-organizer-data-roles.ps1` | The signed-in organizer's Search Index Data Reader, Storage Blob Data Reader, Storage Table Data Reader and Foundry User at the tenant root management group (assignment names `guid(scope, principal, role)`, so reruns add nothing); with `-Fix`, then waits until a lab's Search and Blob endpoints answer 200. Without `-Fix`: reports, exit 1 if any are missing |
+| Organizer data roles | `scripts/grant-organizer-data-roles.ps1 -ManagementGroup <id>` | With approval, grant only at the selected event |
 | Capacity preflight (before an event) | `scripts/preflight-capacity.ps1` | Nothing; read-only. Per subscription and region (`-SubscriptionId` or `-ManagementGroup`, `-Region`): model quota vs `labsPerSubscription` × capacity from `lab-config.json`, AI Search and Container Apps environment quota, role assignments vs 4,000. Prints OK/AT-RISK, exits 1 on risk. ACA regional capacity (#92) is not queryable |
 | A few labs, quick check | `scripts/check-lab.ps1` | Nothing; read-only. All detectors and the readiness validator for a few named labs (number, `labuser-NNNN` login or resource group), in parallel, in about a minute |
 | All labs, check | `scripts/check-labs.ps1` | Nothing; read-only. Finds every gap between each lab and what `deploy-lab.ps1` provisions, on the control and data plane, so you know which `fix-*` to run or write |
 | Lab 6, AI Gateway | `scripts/fix-lab6-ai-platform.ps1` | Missing platform (`rg-ai-platform`: central Foundry and its catalog models, AI Gateway, telemetry); missing lab6 connections `ai-platform-models` / `ai-platform-learn`; missing gateway roles of each lab6 project identity; missing read-only roles of participants on the platform |
 | Core redeploy | `scripts/fix-core-redeploy.ps1` | Labs whose `bootcamp-core` deployment `Failed` or was `Canceled` (transient ARM errors: "empty or invalid content" on a project, AI Search ending `Failed`, internal errors, Container Apps capacity). Resubmits the template and parameters ARM recorded for that lab, incrementally. Does not rerun lab3/lab4/lab5 provisioning |
-| AI Search replace | `scripts/fix-search-replace.ps1` | Labs whose `srch-*` ended in `provisioningState: failed` (a core resubmit hangs on it). Cancels core, deletes the service, creates `<name>r1`; then run `fix-lab-rerun.ps1`. **Deletes; needs approval** |
+| AI Search failures | `scripts/fix-search-replace.ps1` | Detect failed Search services only |
 | Partial labs | `scripts/fix-lab-rerun.ps1` | Labs where core succeeded but the hook stopped before lab3, lab4 or lab5 (no evals toolbox, knowledge base, cost control or cost telemetry, and no credentials). Reruns `deploy-lab.ps1` per lab, a few at a time, and saves the credentials |
 | MCP time image (#96) | `scripts/fix-mcp-image.ps1` | mcp-time `/healthz` unreachable, revision `ImagePullBackOff`: Docker Hub's anonymous pull limit (429) on `python:3.12.12-slim`, pulled again on every scale-from-zero. Detects in seconds (`at-risk` = Docker Hub image; `-ProbeHealth` for actually down). `-Fix` switches only the image to the MCR mirror `python:3.11-slim`, 10 at a time with progress, then re-detects. A core rerun reverts it, so rerun this afterwards |
 | Subscription Reader | `scripts/fix-subscription-reader.ps1` | Removes the direct subscription `Reader` that MicroHack grants participants on their lab subscription after `deploy-lab.ps1` has already removed it |
@@ -83,13 +83,13 @@ How to read the results:
 .\.agents\skills\bootcamp-doctor\scripts\fix-lab6-ai-platform.ps1
 
 # 2. Fix everything (after the user confirms)
-.\.agents\skills\bootcamp-doctor\scripts\fix-lab6-ai-platform.ps1 -Fix
+.\.agents\skills\bootcamp-doctor\scripts\fix-lab6-ai-platform.ps1 -ManagementGroup <id> -Fix
 
 # Only some labs
-.\.agents\skills\bootcamp-doctor\scripts\fix-lab6-ai-platform.ps1 -Fix -ResourceGroup rg-labuser-0075, rg-labuser-0149
+.\.agents\skills\bootcamp-doctor\scripts\fix-lab6-ai-platform.ps1 -ManagementGroup <id> -Fix -ResourceGroup rg-labuser-0075, rg-labuser-0149
 
 # Several events visible: name this event's platform and lab subscriptions
-.\.agents\skills\bootcamp-doctor\scripts\fix-lab6-ai-platform.ps1 -Fix -PlatformSubscriptionId <sub> -LabSubscriptionId <sub1>, <sub2>
+.\.agents\skills\bootcamp-doctor\scripts\fix-lab6-ai-platform.ps1 -ManagementGroup <id> -Fix -PlatformSubscriptionId <sub> -LabSubscriptionId <sub1>, <sub2>
 ```
 
 It discovers everything itself: the event name and platform subscription from the `rg-ai-platform` tags, the labs and their lab6 project identities from Resource Graph, and the participants as the user Owner of each lab resource group. If no `rg-ai-platform` exists at all, pass `-PlatformSubscriptionId` (a subscription participants can't write to) and `-EventName` (the MicroHack event name).
@@ -133,32 +133,24 @@ Per lab: `ResourceGroup`, `SubscriptionId`, `Account`, `Participants`, `ProjectP
 
 ```powershell
 .\.agents\skills\bootcamp-doctor\scripts\fix-core-redeploy.ps1        # detect: bootcamp-core state per lab
-.\.agents\skills\bootcamp-doctor\scripts\fix-core-redeploy.ps1 -Fix   # resubmit failed ones (12 at a time), poll, tag DoctorFixed=core
+.\.agents\skills\bootcamp-doctor\scripts\fix-core-redeploy.ps1 -ManagementGroup <id> -Fix   # resubmit failed ones (12 at a time), poll, tag DoctorFixed=core
 ```
 
 **Why:** MicroHack runs `deploy-lab.ps1` once. If `bootcamp-core` fails on a transient ARM error, the lab is left without models, projects, policies or connections, and the hook stops before lab3, lab4 and lab5.
 
 **How:** for each lab whose `bootcamp-core` is `Failed` or `Canceled`, the script reads the parameters from ARM (there are no secure parameters), exports the deployed template, and resubmits both under the same deployment name in Incremental mode. Labs that are still `Running` are skipped. Afterwards, rerun `check-labs.ps1` on those labs: the lab3/lab5 assets that the hook would have created next are still missing; repair them with `fix-lab-rerun.ps1`.
 
-**AI Search stuck in `failed`:** a resubmit hangs on `Microsoft.Search/searchServices` for over an hour, with ARM retrying "An internal error has occurred". The service can't recover in place, and deleting it does not free its name: a new PUT returns `ServiceNameUnavailable` for at least 10 minutes. With the user's OK, run `fix-search-replace.ps1`, then `fix-lab-rerun.ps1` on the same labs (see below).
+## AI Search failures
 
-## AI Search replace
-
-```powershell
-.\.agents\skills\bootcamp-doctor\scripts\fix-search-replace.ps1        # detect: failed srch-* in rg-labuser-*
-.\.agents\skills\bootcamp-doctor\scripts\fix-search-replace.ps1 -Fix   # cancel core, delete, create <name>r1 (12 at a time)
-.\.agents\skills\bootcamp-doctor\scripts\fix-lab-rerun.ps1 -Fix -ResourceGroup <the replaced labs>
-```
-
-For each lab, `-Fix` cancels a `Running` `bootcamp-core`, deletes the failed (empty) service, and creates a serverless replacement named `<old name>r1`. `deploy-lab.ps1` passes the single Search service in the group to the template as `searchServiceName`, so the rerun adopts the replacement.
+`fix-search-replace.ps1 -ManagementGroup <id>` is detect-only. A failed service may still contain participant data. Do not delete it or infer recovery from its disappearance.
 
 **Run on 10 December 2026:** uksouth had recovered by then: a probe service succeeded in 20 seconds. `0383`: replace plus rerun took 20 minutes and ended at parity with `0509`.
 
 ## Partial labs: rerun deploy-lab.ps1
 
 ```powershell
-.\.agents\skills\bootcamp-doctor\scripts\fix-lab-rerun.ps1 -ResourceGroup rg-labuser-0509, rg-labuser-0510        # detect: subscription, region, participant
-.\.agents\skills\bootcamp-doctor\scripts\fix-lab-rerun.ps1 -ResourceGroup rg-labuser-0509, rg-labuser-0510 -Fix   # rerun, 4 at a time, tag DoctorFixed=lab-rerun
+.\.agents\skills\bootcamp-doctor\scripts\fix-lab-rerun.ps1 -ManagementGroup <id> -ResourceGroup rg-labuser-0509, rg-labuser-0510        # detect: subscription, region, participant
+.\.agents\skills\bootcamp-doctor\scripts\fix-lab-rerun.ps1 -ManagementGroup <id> -ResourceGroup rg-labuser-0509, rg-labuser-0510 -Fix   # rerun, 4 at a time, tag DoctorFixed=lab-rerun
 ```
 
 **Symptom:** `check-labs.ps1` reports missing `bootcamp-evals-toolbox`, `lab5-support-calls`, `bootcamp-cost-telemetry`, knowledge base or cost control, while `bootcamp-core` succeeded. The hook stopped after core, so no credentials were published either.
@@ -180,7 +172,7 @@ The core template grants the provisioner (you) the lab's data-plane roles, so no
 
 ```powershell
 .\.agents\skills\bootcamp-doctor\scripts\fix-subscription-reader.ps1        # detect
-.\.agents\skills\bootcamp-doctor\scripts\fix-subscription-reader.ps1 -Fix   # remove, tag, re-detect
+.\.agents\skills\bootcamp-doctor\scripts\fix-subscription-reader.ps1 -ManagementGroup <id> -Fix   # remove, tag, re-detect
 ```
 
 **Why:** the only direct grant participants should hold is Owner on their own lab resource group (`labautomation/README.md`, Participant RBAC). `deploy-lab.ps1` removes the participant's subscription `Reader` when the hook starts. MicroHack sometimes grants it again after the hook has run, so some labs end up with it and others don't.
@@ -195,7 +187,7 @@ The core template grants the provisioner (you) the lab's data-plane roles, so no
 
 ```powershell
 .\.agents\skills\bootcamp-doctor\scripts\fix-project-storage.ps1        # detect
-.\.agents\skills\bootcamp-doctor\scripts\fix-project-storage.ps1 -Fix   # grant, tag DoctorFixed=project-storage
+.\.agents\skills\bootcamp-doctor\scripts\fix-project-storage.ps1 -ManagementGroup <id> -Fix   # grant, tag DoctorFixed=project-storage
 ```
 
 **Symptom:** uploading in the portal (Toolbox → File search → Upload files, lab 1 step 2b) fails with `ResourceMsiTokenDoesntHavePermissionsOnStorage`: "Foundry project MSI …/lab1 doesn't have appropriate permissions on the storage account st…".
@@ -210,7 +202,7 @@ The core template grants the provisioner (you) the lab's data-plane roles, so no
 
 ```powershell
 .\.agents\skills\bootcamp-doctor\scripts\fix-participant-telemetry.ps1        # detect
-.\.agents\skills\bootcamp-doctor\scripts\fix-participant-telemetry.ps1 -Fix   # grant role + enable local auth, tag DoctorFixed=annotations-81
+.\.agents\skills\bootcamp-doctor\scripts\fix-participant-telemetry.ps1 -ManagementGroup <id> -Fix   # grant role + enable local auth, tag DoctorFixed=annotations-81
 ```
 
 **Symptom:** Tracing → trace → **Annotate** → save fails with 401 or 403.

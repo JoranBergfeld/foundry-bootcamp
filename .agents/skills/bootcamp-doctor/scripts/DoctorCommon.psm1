@@ -179,14 +179,17 @@ function Invoke-DoctorRest {
         [switch]$ThrowOnError
     )
     $target = [uri]$Uri
+    if ($target.Scheme -ne 'https') { throw 'Doctor requests require HTTPS.' }
     if (-not $Resource) { $Resource = Get-DoctorResourceForUri $target }
     $key = Resolve-DoctorResource $Resource
     $refreshed = $false
+    $forceRefresh = $false
     for ($attempt = 1; ; $attempt++) {
         $request = @{
             Method = $Method; Uri = $Uri; Headers = $Headers.Clone(); SkipHttpErrorCheck = $true; TimeoutSec = $TimeoutSec
         }
-        $request.Headers.Authorization = "Bearer $(Get-DoctorToken -Resource $Resource -Force:$refreshed)"
+        $request.Headers.Authorization = "Bearer $(Get-DoctorToken -Resource $Resource -Force:$forceRefresh)"
+        $forceRefresh = $false
         if ($key -eq 'storage') {
             if (-not $request.Headers.ContainsKey('x-ms-version')) { $request.Headers['x-ms-version'] = '2023-11-03' }
             $request.Headers['x-ms-date'] = [DateTime]::UtcNow.ToString('R')
@@ -210,7 +213,7 @@ function Invoke-DoctorRest {
             }
             $content = $inner.Message
         }
-        if ($status -eq 401 -and -not $refreshed) { $refreshed = $true; continue }
+        if ($status -eq 401 -and -not $refreshed) { $refreshed = $forceRefresh = $true; continue }
         $retryable = $status -in 0, 408, 429 -or $status -ge 500
         if ($retryable -and $attempt -lt $MaxAttempts) { Start-Sleep -Seconds (Get-DoctorRetryDelay $responseHeaders $attempt); continue }
 
@@ -270,5 +273,64 @@ function Invoke-DoctorResourceGraph {
     $rows
 }
 
-Export-ModuleMember -Function Get-DoctorToken, Get-DoctorTokenInfo, Clear-DoctorTokenCache, Get-DoctorShare, Use-DoctorShare,
+function Get-DoctorLabScope {
+    <#
+    .SYNOPSIS
+        Resolve the allowed Foundry labs. Writes require one active MicroHack event.
+    .DESCRIPTION
+        Read direct membership from ARM, not cached event labels. A resource group
+        name alone is never proof of ownership: require a Foundry bootcamp account.
+    .EXAMPLE
+        Get-DoctorLabScope -ManagementGroup $eventId -Fix -ResourceGroup rg-labuser-0001
+    #>
+    [CmdletBinding()]
+    param([string]$ManagementGroup, [string[]]$ResourceGroup, [switch]$Fix)
+
+    $subs = @()
+    if ($Fix -and !$ManagementGroup) { throw 'Specify one active event with -ManagementGroup mh-lab-<id> before fixing.' }
+    if ($ManagementGroup) {
+        if ($ManagementGroup -notmatch '^mh-lab-[a-z0-9-]+$') { throw 'Expected an event management group ID (mh-lab-...).'}
+        $path = "/providers/Microsoft.Management/managementGroups/${ManagementGroup}?api-version=2021-04-01&`$expand=children"
+        $mg = (Invoke-DoctorArm $path -ThrowOnError).Json
+        if ($mg.name -ne $ManagementGroup -or $mg.properties.details.parent.id -ne '/providers/Microsoft.Management/managementGroups/microhack-hub-active') {
+            throw 'Not a direct child of microhack-hub-active.'
+        }
+        $subs = @($mg.properties.children | Where-Object type -eq '/subscriptions' | ForEach-Object name)
+        if (!$subs.Count) { throw "No subscriptions in $ManagementGroup." }
+    }
+    $query = "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | project subscriptionId, resourceGroup = tolower(resourceGroup), account = name"
+    $labs = @(Invoke-DoctorResourceGraph $query -Subscription $subs | Where-Object {
+        (!$ManagementGroup -or $_.subscriptionId -in $subs) -and $_.resourceGroup -match '^rg-labuser-\d+$' -and $_.account -like 'foundry-bootcamp-?*'
+    })
+    $allowed = @{}
+    if ($Fix -and $null -ne $ResourceGroup -and !$ResourceGroup.Count) { throw 'Empty resource group selection.' }
+    foreach ($lab in $labs) {
+        $id = "/subscriptions/$($lab.subscriptionId)/resourceGroups/$($lab.resourceGroup)"
+        if ($ResourceGroup -and $lab.resourceGroup -notin $ResourceGroup -and $id -notin $ResourceGroup) { continue }
+        if ($allowed.ContainsKey($id)) { throw "Multiple Foundry accounts in $id." }
+        $allowed[$id] = $lab
+    }
+    if ($Fix -or ($ManagementGroup -and $ResourceGroup)) {
+        if (!$allowed.Count) { throw "No matching Foundry labs in $ManagementGroup." }
+        foreach ($target in $ResourceGroup) {
+            if (!$allowed.ContainsKey($target) -and @($allowed.Values | Where-Object resourceGroup -eq $target).Count -ne 1) {
+                throw "Missing or ambiguous Foundry lab: $target. Use a full resource group ID."
+            }
+        }
+    }
+    [pscustomobject]@{ Subscriptions = $subs; Labs = @($allowed.Values); ById = $allowed }
+}
+
+function Select-DoctorLabRow {
+    <# .SYNOPSIS
+        Restrict detector rows to exact subscription/resource group pairs in a resolved scope.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Scope, [Parameter(ValueFromPipeline)]$Row)
+    process {
+        if ($Row -and $Scope.ById.ContainsKey("/subscriptions/$($Row.subscriptionId)/resourceGroups/$($Row.resourceGroup)")) { $Row }
+    }
+}
+
+Export-ModuleMember -Function Get-DoctorLabScope, Select-DoctorLabRow, Get-DoctorToken, Get-DoctorTokenInfo, Clear-DoctorTokenCache, Get-DoctorShare, Use-DoctorShare,
     Invoke-DoctorRest, Invoke-DoctorArm, Invoke-DoctorResourceGraph, Get-DoctorLoginHint

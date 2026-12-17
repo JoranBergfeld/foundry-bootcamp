@@ -6,6 +6,7 @@
 # Assignment names reproduce bicep's guid(insights.id, participantId, roleDefinitionId), as in PR #82.
 # Without -Fix it only reports.
 param(
+    [string]$ManagementGroup,
     [switch]$Fix,
 
     # Limit to these participant resource groups, for example rg-labuser-0115.
@@ -42,20 +43,9 @@ $armGuidText = {
 }.ToString()
 
 # --- Discover every Foundry bootcamp lab's Application Insights (appi-<suffix> next to foundry-bootcamp-<suffix>).
-$labs = [Collections.Generic.List[object]]::new()
-$skip = $null
-do {
-    $options = @{ resultFormat = 'objectArray'; '$top' = 1000 }
-    if ($skip) { $options['$skipToken'] = $skip }
-    $query = "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | project subscriptionId, resourceGroup, suffix = replace_string(name, 'foundry-bootcamp-', '')"
-    $body = @{ query = $query; options = $options } | ConvertTo-Json -Depth 4
-    $r = Invoke-DoctorArm -Method POST '/providers/Microsoft.ResourceGraph/resources?api-version=2022-10-01' -Body $body
-    if ($r.Status -ne 200) { throw "Resource Graph query failed: HTTP $($r.Status) $($r.Content)" }
-    $json = $r.Content | ConvertFrom-Json
-    $json.data | ForEach-Object { $labs.Add($_) }
-    $skip = if ($json.PSObject.Properties['$skipToken']) { $json.'$skipToken' } else { $null }
-} while ($skip)
-if ($ResourceGroup) { $labs = @($labs | Where-Object { $_.resourceGroup -in $ResourceGroup }) }
+$scope = Get-DoctorLabScope -ManagementGroup $ManagementGroup -ResourceGroup $ResourceGroup -Fix:$Fix
+$labs = $scope.Labs
+foreach ($lab in $labs) { $lab | Add-Member -NotePropertyName suffix -NotePropertyValue ($lab.account -replace '^foundry-bootcamp-', '') }
 Write-Step "Foundry labs: $($labs.Count)."
 
 # --- Per lab: find the participant (User Owner on the RG), then check and grant the role on the App Insights component.

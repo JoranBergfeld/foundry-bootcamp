@@ -149,12 +149,12 @@ $swept = $todo | ForEach-Object -ThrottleLimit $Throttle -Parallel {
 
     [pscustomobject]@{ Rg = $lab.resourceGroup; Sub = $lab.subscriptionId; Issues = @($issues); Unverified = @($unv | Sort-Object -Unique); Sets = $sets }
 }
-foreach ($r in @($swept)) { $byRg[$r.Rg] = $r }
-$retry = @(@($swept) | Where-Object { "$($_.Issues) $($_.Unverified)" -match '\b401\b' } | ForEach-Object Rg)
-$todo = @($labs | Where-Object resourceGroup -in $retry)
+foreach ($r in @($swept)) { $byRg["$($r.Sub)/$($r.Rg)"] = $r }
+$retry = @(@($swept) | Where-Object { "$($_.Issues) $($_.Unverified)" -match '\b401\b' } | ForEach-Object { "$($_.Sub)/$($_.Rg)" })
+$todo = @($labs | Where-Object { "$($_.subscriptionId)/$($_.resourceGroup)" -in $retry })
 if ($pass -eq 1 -and $todo) { Write-Host "Rechecking $($todo.Count) labs that got HTTP 401, with fresh tokens" }
 }
-$results = @($labs | ForEach-Object { $byRg[$_.resourceGroup] })
+$results = @($labs | ForEach-Object { $byRg["$($_.subscriptionId)/$($_.resourceGroup)"] })
 Write-Host "Swept $(@($results).Count) labs in $([int]$sw.Elapsed.TotalSeconds)s"
 $results | ConvertTo-Json -Depth 8 | Set-Content $Out
 

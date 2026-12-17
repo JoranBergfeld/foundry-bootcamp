@@ -2,6 +2,43 @@ BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '..\..\.agents\skills\bootcamp-doctor\scripts\DoctorCommon.psm1') -Force
 }
 
+Describe 'Foundry event isolation' {
+    BeforeEach {
+        Mock Invoke-DoctorArm -ModuleName DoctorCommon {
+            @{ Json = @{ name = 'mh-lab-one'; properties = @{
+                details = @{ parent = @{ id = '/providers/Microsoft.Management/managementGroups/microhack-hub-active' } }
+                children = @(@{ type = '/subscriptions'; name = 'a' }, @{ type = '/subscriptions'; name = 'b' })
+            } } }
+        }
+        Mock Invoke-DoctorResourceGraph -ModuleName DoctorCommon {
+            foreach ($sub in 'a','c','d') {
+                [pscustomobject]@{ subscriptionId=$sub; resourceGroup='rg-labuser-0001'; account='foundry-bootcamp-abc' }
+            }
+            [pscustomobject]@{ subscriptionId='b'; resourceGroup='rg-labuser-0002'; account='data-bootcamp-abc' }
+        }
+    }
+    It 'requires one active event, never a pool, for writes' {
+        { Get-DoctorLabScope -Fix } | Should -Throw '*ManagementGroup*'
+        { Get-DoctorLabScope -Fix -ManagementGroup microhack-hub-active } | Should -Throw '*event*'
+        { Get-DoctorLabScope -Fix -ManagementGroup mh-lab-other } | Should -Throw '*active*'
+    }
+    It 'excludes two other Foundry events and a different workload even when names match' {
+        $scope = Get-DoctorLabScope -ManagementGroup mh-lab-one -Fix -ResourceGroup rg-labuser-0001
+        $scope.Labs.subscriptionId | Should -Be 'a'
+        $rows = foreach ($s in 'a','b','c','d') { [pscustomobject]@{ subscriptionId=$s; resourceGroup='rg-labuser-0001' } }
+        ($rows | Select-DoctorLabRow -Scope $scope).subscriptionId | Should -Be 'a'
+        { Get-DoctorLabScope -ManagementGroup mh-lab-one -Fix -ResourceGroup rg-labuser-0002 } | Should -Throw '*No matching*'
+        { Get-DoctorLabScope -ManagementGroup mh-lab-one -Fix -ResourceGroup '/subscriptions/d/resourceGroups/rg-labuser-0001' } | Should -Throw '*No matching*'
+    }
+    It 'rejects ambiguous names within one event but accepts a full ID' {
+        Mock Invoke-DoctorResourceGraph -ModuleName DoctorCommon {
+            foreach ($sub in 'a','b') { [pscustomobject]@{ subscriptionId=$sub; resourceGroup='rg-labuser-0001'; account='foundry-bootcamp-test' } }
+        }
+        { Get-DoctorLabScope -ManagementGroup mh-lab-one -Fix -ResourceGroup rg-labuser-0001 } | Should -Throw '*ambiguous*'
+        (Get-DoctorLabScope -ManagementGroup mh-lab-one -Fix -ResourceGroup '/subscriptions/b/resourceGroups/rg-labuser-0001').Labs.subscriptionId | Should -Be 'b'
+    }
+}
+
 Describe 'DoctorCommon tokens' {
     BeforeEach {
         Clear-DoctorTokenCache
@@ -61,6 +98,13 @@ Describe 'Invoke-DoctorRest' {
             if ($next -is [Exception]) { throw $next }
             $next
         }
+    }
+
+    It 'requires HTTPS and refreshes only once even when a retry is throttled' {
+        { Invoke-DoctorRest 'http://management.azure.com/x' } | Should -Throw '*HTTPS*'
+        foreach ($code in 401,429,200) { $global:DoctorTestResponses.Enqueue([pscustomobject]@{ StatusCode=$code; Content=''; Headers=@{} }) }
+        (Invoke-DoctorRest 'https://management.azure.com/x').Status | Should -Be 200
+        $global:DoctorTestTokenCount | Should -Be 2
     }
 
     It 'refreshes the token once on 401 and retries with the new token' {

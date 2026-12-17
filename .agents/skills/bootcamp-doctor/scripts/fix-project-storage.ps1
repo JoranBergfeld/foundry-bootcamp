@@ -4,6 +4,7 @@
 # lab5 only. Assignment names reproduce bicep's guid(storage.id, project.id, roleDefinitionId), so later template
 # runs see the same assignment instead of failing with RoleAssignmentExists. Without -Fix it only reports.
 param(
+    [string]$ManagementGroup,
     [switch]$Fix,
 
     # Limit to these participant resource groups, for example rg-labuser-0075.
@@ -39,22 +40,12 @@ $armGuidText = {
 }.ToString()
 
 # --- Discover every Foundry bootcamp project and its identity.
-$projects = [Collections.Generic.List[object]]::new()
-$skip = $null
-do {
-    $options = @{ resultFormat = 'objectArray'; '$top' = 1000 }
-    if ($skip) { $options['$skipToken'] = $skip }
-    $query = "resources | where type =~ 'microsoft.cognitiveservices/accounts/projects' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | project id, subscriptionId, resourceGroup, name, principalId = tostring(identity.principalId)"
-    $body = @{ query = $query; options = $options } | ConvertTo-Json -Depth 4
-    $r = Invoke-DoctorArm -Method POST '/providers/Microsoft.ResourceGraph/resources?api-version=2022-10-01' -Body $body
-    if ($r.Status -ne 200) { throw "Resource Graph query failed: HTTP $($r.Status) $($r.Content)" }
-    $json = $r.Content | ConvertFrom-Json
-    $json.data | ForEach-Object { $projects.Add($_) }
-    $skip = if ($json.PSObject.Properties['$skipToken']) { $json.'$skipToken' } else { $null }
-} while ($skip)
-if ($ResourceGroup) { $projects = @($projects | Where-Object { $_.resourceGroup -in $ResourceGroup }) }
+$scope = Get-DoctorLabScope -ManagementGroup $ManagementGroup -ResourceGroup $ResourceGroup -Fix:$Fix
+$query = "resources | where type =~ 'microsoft.cognitiveservices/accounts/projects' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | project id, subscriptionId, resourceGroup, name, principalId = tostring(identity.principalId)"
+$projects = @(Invoke-DoctorResourceGraph $query -Subscription $scope.Subscriptions | Select-DoctorLabRow -Scope $scope)
 $projects = @($projects | Where-Object { $_.principalId })
 $labs = @($projects | Group-Object subscriptionId, resourceGroup)
+if ($labs.Count -ne $scope.Labs.Count) { throw 'Cannot verify project identities for every selected lab.' }
 Write-Step "Foundry projects: $($projects.Count) in $($labs.Count) labs."
 
 # --- Per lab: list the storage account's role assignments, then grant missing project identities.

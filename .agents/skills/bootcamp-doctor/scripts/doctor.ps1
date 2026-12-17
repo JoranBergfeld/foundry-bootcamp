@@ -8,7 +8,7 @@
     doctor.ps1 detect [-Fault x] [-Lab 383,...] [-MaxTier 0|1|2] [-Suspects]
                                              Tier 0 (Resource Graph) on all labs, higher tiers only where asked or on
                                              suspects; prints the impact matrix fault x event (affected/total).
-    doctor.ps1 fix -Fault x [-Ring 1|known|all] [-Lab ...] [-Approve] [-Parallel 10]
+    doctor.ps1 fix -ManagementGroup mh-lab-... -Fault x [-Ring 1|known|all] [-Lab ...] [-Approve] [-Parallel 10]
                                              Fixes in widening rings with progress every minute, skips labs with a
                                              deployment active or finished in the last 15 minutes, then re-detects.
     doctor.ps1 lab 383                       One-lab triage across all faults, then how many other labs share each.
@@ -23,6 +23,7 @@ param(
     # For 'lab': the lab (383, labuser-0383 or rg-labuser-0383).
     [Parameter(Position = 1)] [string[]]$Target,
     [string[]]$Fault,
+    [string]$ManagementGroup,
     [string[]]$Lab,
     # detect: run tiers up to this one on all labs (0 = Resource Graph only, the default).
     [ValidateRange(0, 2)] [int]$MaxTier = 0,
@@ -36,14 +37,12 @@ param(
     # Ring 'known' without -Lab: at most this many affected labs.
     [int]$KnownMax = 5,
     [int]$ProgressSeconds = 60,
-    # Widen a ring without a clean previous ring in the run records. Say why in LOG.md.
-    [switch]$SkipRingGate,
     # 'lab': don't size tier-1 faults across all labs.
     [switch]$NoFleet,
     [switch]$SkipPreflight,
     [switch]$NoRecord,
     [string]$RunsDir = (Join-Path $PSScriptRoot '..\runs'),
-    [string]$OutDir = (Join-Path ([IO.Path]::GetTempPath()) "bootcamp-doctor-$(Get-Date -Format yyyyMMdd-HHmmss)")
+    [string]$OutDir = (Join-Path ([IO.Path]::GetTempPath()) "bootcamp-doctor-$(Get-Date -Format yyyyMMdd-HHmmss)-$([guid]::NewGuid().ToString('N'))")
 )
 # `pwsh -File x.ps1 -ResourceGroup a,b` passes one string 'a,b'; split it so lists work from -File and -Command alike.
 foreach ($listParam in 'ResourceGroup', 'Only', 'Lab', 'LabSubscriptionId', 'SubscriptionId') { if ($PSBoundParameters.ContainsKey($listParam)) { Set-Variable $listParam @($PSBoundParameters[$listParam] -split ',' | ForEach-Object Trim | Where-Object { $_ }) } }
@@ -58,6 +57,7 @@ $problems = @(Test-DoctorCatalog -Catalog $catalog -ScriptsDir $PSScriptRoot)
 if ($problems.Count) { throw "faults.json is invalid:`n  $($problems -join "`n  ")" }
 $started = Get-Date
 $RunsDir = [IO.Path]::GetFullPath($RunsDir)
+$eventArgument = if ($ManagementGroup) { $ManagementGroup } else { '<event-mg-id>' }
 function Write-Step([string]$Message) { Write-Host "[doctor] $Message" -ForegroundColor Cyan }
 
 if ($Verb -eq 'faults') {
@@ -72,7 +72,7 @@ if ($Verb -eq 'faults') {
 }
 
 function Invoke-Preflight([string[]]$Skip = @()) {
-    $s = @{}
+    $s = @{ ManagementGroup = $ManagementGroup }
     if ($Skip.Count) { $s.Skip = $Skip }
     if ('Storage' -in $Skip -and 'Foundry' -in $Skip -and 'Search' -in $Skip) { $s.NoDiscovery = $true }
     # preflight-auth.ps1 ends with 'exit', which only leaves that script when it is called with '&'.
@@ -85,10 +85,20 @@ if ($Verb -eq 'preflight') { exit (Invoke-Preflight) }
 # ---- Shared: inventory, detection, records ------------------------------------------------------------------------
 
 function Get-Inventory {
-    $labs = @(Invoke-DoctorResourceGraph "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | project subscriptionId, resourceGroup = tolower(resourceGroup) | distinct subscriptionId, resourceGroup")
+    $scope = Get-DoctorLabScope -ManagementGroup $ManagementGroup -Fix:($Verb -eq 'fix')
+    $labs = $scope.Labs
+    if (!$labs.Count) { throw 'No Foundry labs in scope.' }
+    # The text-only legacy detectors cannot distinguish repeated names.
+    if ($labs | Group-Object resourceGroup | Where-Object Count -gt 1) {
+        throw 'Ambiguous lab names. Narrow to one -ManagementGroup or use a standalone fixer with full resource group IDs.'
+    }
     $mgOf = @{}
-    Invoke-DoctorResourceGraph "resourcecontainers | where type =~ 'microsoft.resources/subscriptions' | project subscriptionId, mg = tostring(properties.managementGroupAncestorsChain[0].name)" | ForEach-Object { $mgOf[$_.subscriptionId] = $_.mg }
-    $platforms = @(Invoke-DoctorResourceGraph "resourcecontainers | where type =~ 'microsoft.resources/subscriptions/resourcegroups' and name =~ 'rg-ai-platform' | project subscriptionId")
+    if ($ManagementGroup) {
+        foreach ($sub in $scope.Subscriptions) { $mgOf[$sub] = $ManagementGroup }
+    } else {
+        Invoke-DoctorResourceGraph "resourcecontainers | where type =~ 'microsoft.resources/subscriptions' | project subscriptionId, mg = tostring(properties.managementGroupAncestorsChain[0].name)" | ForEach-Object { $mgOf[$_.subscriptionId] = $_.mg }
+    }
+    $platforms = @(Invoke-DoctorResourceGraph "resourcecontainers | where type =~ 'microsoft.resources/subscriptions/resourcegroups' and name =~ 'rg-ai-platform' | project subscriptionId" -Subscription $scope.Subscriptions)
     $events = @(Get-DoctorEventMap -Labs $labs -MgOf $mgOf -Platforms $platforms)
     $eventOf = @{}; foreach ($e in $events) { foreach ($g in $e.Rgs) { $eventOf[$g] = $e.Name } }
     [pscustomobject]@{ Labs = $labs; Events = $events; EventOf = $eventOf }
@@ -115,12 +125,14 @@ function Invoke-Detection {
                 @{ Name = "$($f.id)-$($e.Name)"; Labs = $labs; Vars = @{ platformSubscriptionId = $e.Platform; labSubscriptionIds = $e.Subs }; All = $it.All }
             }
         } else { @{ Name = $f.id; Labs = @($it.Labs); Vars = @{}; All = $it.All } }
-        foreach ($c in @($calls)) {
+        foreach ($c in $calls) {
             $dir = Join-Path $OutDir "$Phase\$($c.Name)"
             $null = New-Item -ItemType Directory -Force -Path $dir
             $c.Vars.outDir = $dir
             $splat = [hashtable](ConvertTo-DoctorSplat -Arguments @($d.args) -Vars $c.Vars)
-            if (-not $c.All -or (Get-DoctorProp $d 'scopeRequired') -eq $true) { $splat.ResourceGroup = @($c.Labs.resourceGroup) }
+            if (!$c.Labs.Count) { continue }
+            $splat.ManagementGroup = $ManagementGroup
+            $splat.ResourceGroup = @($c.Labs | ForEach-Object { "/subscriptions/$($_.subscriptionId)/resourceGroups/$($_.resourceGroup)" })
             $job = Start-ThreadJob -Name $c.Name -ThrottleLimit 8 -ArgumentList (Join-Path $PSScriptRoot $d.script), $splat {
                 param($path, $splat) & $path @splat
             }
@@ -135,10 +147,11 @@ function Invoke-Detection {
         $null = Wait-Job -Job $running.Job -Any -Timeout 15
     }
     foreach ($j in $jobs) {
-        $out = @(Receive-Job $j.Job *>&1)
+        $failed = $j.Job.State -ne 'Completed' -or $j.Job.Error.Count
+        $out = @(Receive-Job $j.Job -ErrorAction Continue *>&1)
         $out | ForEach-Object { "$_" } | Set-Content (Join-Path $j.Dir 'output.log')
-        if ($j.Job.State -eq 'Failed') {
-            $reason = (@($j.Job.ChildJobs)[0].JobStateInfo.Reason | ForEach-Object { $_.Message }) -join ' '
+        if ($failed) {
+            $reason = [string]$j.Job.JobStateInfo.Reason
             if (-not $reason) { $reason = (@($out | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] }) | Select-Object -Last 1 | ForEach-Object { "$_" }) }
             foreach ($l in $j.Labs) { $results.Add((New-DoctorResult $l.resourceGroup $l.subscriptionId $j.Fault.id 'error' "detector failed: $reason")) }
         } else {
@@ -156,7 +169,7 @@ function Invoke-Detection {
 
 function Get-Counts([object[]]$Results, $Inventory, [string[]]$FleetFaults) {
     $counts = Measure-DoctorResults -Results $Results -EventOf $Inventory.EventOf
-    foreach ($k in @($counts.Keys)) { $counts[$k].fleet = $k -in $FleetFaults }
+    foreach ($k in @($counts.Keys)) { $counts[$k].fleet = !$ManagementGroup -and $k -in $FleetFaults }
     $counts
 }
 
@@ -166,6 +179,7 @@ function Get-Who {
 
 function Save-Record([System.Collections.IDictionary]$Record, [string]$Subject) {
     if ($NoRecord) { return }
+    if ($ManagementGroup) { $Subject = "$ManagementGroup-$Subject" }
     $path = Save-DoctorRunRecord -Record $Record -RunsDir $RunsDir -Name (Get-DoctorRunRecordName $started $Verb $Subject)
     Write-Step "Run record: $path"
     & (Join-Path $PSScriptRoot 'render-log.ps1') -RunsDir $RunsDir | Out-Null
@@ -174,7 +188,7 @@ function Save-Record([System.Collections.IDictionary]$Record, [string]$Subject) 
 
 function New-Record([string[]]$Faults, $Inventory, [hashtable]$Extra) {
     $r = [ordered]@{
-        schemaVersion = 1; verb = $Verb; faults = @($Faults); ring = $null
+        schemaVersion = 1; verb = $Verb; faults = @($Faults); ring = $null; managementGroup = $ManagementGroup
         who = Get-Who; startedAt = $started.ToString('o'); finishedAt = (Get-Date).ToString('o')
         args = [ordered]@{}
         scope = [ordered]@{ labs = @($Inventory.Labs).Count; events = @($Inventory.Events | ForEach-Object { [ordered]@{ name = $_.Name; mg = $_.Mg; platform = $_.Platform; labs = @($_.Rgs).Count } }) }
@@ -214,9 +228,9 @@ function Get-ArmDeployments([object[]]$Labs) {
     $rows = @($Labs | ForEach-Object -ThrottleLimit $Parallel -Parallel {
         $d = $using:doctor; Import-Module $d.ModulePath; Use-DoctorShare $d
         $r = Invoke-DoctorArm "/subscriptions/$($_.subscriptionId)/resourceGroups/$($_.resourceGroup)/providers/Microsoft.Resources/deployments?api-version=2021-04-01"
-        [pscustomobject]@{ Rg = $_.resourceGroup; Status = $r.Status; Deployments = @(if ($r.Status -eq 200 -and $r.Json) { $r.Json.value }) }
+        [pscustomobject]@{ Sub = $_.subscriptionId; Rg = $_.resourceGroup; Status = $r.Status; Deployments = @(if ($r.Status -eq 200 -and $r.Json) { $r.Json.value }) }
     })
-    foreach ($row in $rows) { $map[$row.Rg] = $row }
+    foreach ($row in $rows) { $map["$($row.Sub)/$($row.Rg)"] = $row }
     $map
 }
 
@@ -260,7 +274,7 @@ if ($Verb -eq 'detect') {
     foreach ($p in @($plan | Where-Object Scope -eq 'manual')) { $m = (Get-DoctorFault $catalog $p.Fault).manual; Write-Host "  manual: $($p.Fault): $($m.detect)" }
     foreach ($k in @($counts.Keys | Where-Object { $counts[$_].affected })) {
         $f = Get-DoctorFault $catalog $k
-        if ($f.runner -eq 'auto' -and $null -ne $f.fixer) { Write-Host "  next: doctor.ps1 fix -Fault $k -Ring 1$(if ($f.needsApproval) { ' -Approve   # needs approval' })" }
+        if ($f.runner -eq 'auto' -and $null -ne $f.fixer) { Write-Host "  next: doctor.ps1 fix -ManagementGroup $eventArgument -Fault $k -Ring 1$(if ($f.needsApproval) { ' -Approve   # needs approval' })" }
     }
     $subject = if ($Fault) { $Fault -join '+' } elseif ($LabRgs) { 'labs' } else { "tier$MaxTier" }
     Save-Record (New-Record @($counts.Keys) $inv @{
@@ -319,7 +333,7 @@ if ($Verb -eq 'lab') {
         $f = Get-DoctorFault $catalog $id
         if ($f.runner -ne 'auto' -or $null -eq $f.fixer) { continue }
         $approve = if ($f.needsApproval) { ' -Approve   # needs approval' } else { '' }
-        Write-Host "  fix: doctor.ps1 fix -Fault $id -Ring 1 -Lab $(($rgs -replace 'rg-labuser-', '') -join ',')$approve; then -Ring known / all if shared"
+        Write-Host "  fix: doctor.ps1 fix -ManagementGroup $eventArgument -Fault $id -Ring 1 -Lab $(($rgs -replace 'rg-labuser-', '') -join ',')$approve; then -Ring known / all if shared"
         if ($f.structuralIssue) { Write-Host "       structural: #$($f.structuralIssue)" }
     }
     Save-Record (New-Record @($counts.Keys) $inv @{
@@ -336,20 +350,27 @@ if ($Verb -eq 'fix') {
     $f = Get-DoctorFault $catalog $Fault[0]
     $gate = Test-DoctorApprovalGate -Fault $f -Approve:$Approve
     if (-not $gate.Allowed) { throw $gate.Reason }
-    if (-not $SkipRingGate) {
-        $ringGate = Test-DoctorRingGate -Ring $Ring -Fault $f.id -Records (Get-DoctorRunRecords $RunsDir)
-        if (-not $ringGate.Allowed) { throw "$($ringGate.Reason) (-SkipRingGate overrides; log why.)" }
-    }
+    if (!$ManagementGroup) { throw 'Fix requires -ManagementGroup mh-lab-<id>.' }
+    if ($Target) { throw 'Use -Lab, not a positional target, for fix.' }
+    $ringGate = Test-DoctorRingGate -Ring $Ring -Fault $f.id -Records (Get-DoctorRunRecords $RunsDir) -ManagementGroup $ManagementGroup
+    if (-not $ringGate.Allowed) { throw $ringGate.Reason }
     if (-not $SkipPreflight) { if (Invoke-Preflight (Get-PreflightSkip @($f))) { throw 'Auth preflight failed; run the az login command above, then rerun.' } }
     $inv = Get-Inventory
     $LabRgs = @(if ($Lab) { Resolve-DoctorLabName $Lab })
 
     # 1. Fresh detection: the named labs for rings 1/known, otherwise (and always for tier 0) all labs.
+    if ($PSBoundParameters.ContainsKey('Lab') -and (!$LabRgs.Count -or @($LabRgs | Where-Object { $_ -notin $inv.Labs.resourceGroup }).Count)) {
+        throw 'Every requested lab must exist in the selected Foundry event.'
+    }
     $all = $f.tier -eq 0 -or -not $LabRgs.Count -or $Ring -eq 'all'
-    $scopeLabs = if ($all) { @($inv.Labs) } else { @($inv.Labs | Where-Object { $_.resourceGroup -in $LabRgs }) }
+    $scopeLabs = @($inv.Labs | Where-Object { $all -or $_.resourceGroup -in $LabRgs })
     $before = @(Invoke-Detection -Items @(@{ Fault = $f; Labs = $scopeLabs; All = $all }) -Inventory $inv -Phase 'before')
     $beforeCounts = Get-Counts $before $inv @(if ($all) { $f.id })
     Show-Matrix $beforeCounts $inv
+    Show-Errors $before
+    if ($before.Count -ne $scopeLabs.Count -or @($before | Where-Object Status -eq 'error').Count) {
+        throw 'Incomplete detection. Resolve the reported errors before attempting a repair.'
+    }
     $affected = @($before | Where-Object Status -eq 'affected' | ForEach-Object ResourceGroup)
     $ringRgs = @(Select-DoctorRing -Ring $Ring -Affected $affected -Lab $LabRgs -KnownMax $KnownMax)
     $notAffected = @($LabRgs | Where-Object { $_ -notin $affected })
@@ -371,7 +392,7 @@ if ($Verb -eq 'fix') {
     $skipped = @{}
     $nowUtc = [datetime]::UtcNow
     foreach ($l in $ringLabs) {
-        $row = $deps[$l.resourceGroup]
+        $row = $deps["$($l.subscriptionId)/$($l.resourceGroup)"]
         if ($row.Status -ne 200) { $skipped[$l.resourceGroup] = "could not list deployments (HTTP $($row.Status))"; continue }
         $block = Test-DoctorDeploymentActive -Deployments $row.Deployments -Now $nowUtc -Minutes $SkipActiveMinutes
         if ($block) { $skipped[$l.resourceGroup] = "deployment $($block.Name) $($block.State) at $($block.Timestamp)" }
@@ -388,7 +409,7 @@ if ($Verb -eq 'fix') {
         foreach ($e in $inv.Events) {
             $labs = @($todo | Where-Object { $_.resourceGroup -in $e.Rgs })
             if (-not $labs.Count) { continue }
-            if (-not $e.Platform) { foreach ($l in $labs) { $skipped[$l.resourceGroup] = "event $($e.Name) has no rg-ai-platform: run $($f.fixer.script) -Fix -PlatformSubscriptionId <sub> -EventName <name> by hand" }; continue }
+            if (-not $e.Platform) { foreach ($l in $labs) { $skipped[$l.resourceGroup] = "event $($e.Name) has no rg-ai-platform: review a separate event-wide platform deployment" }; continue }
             $units.Add(@{ Name = "$($f.id)-$($e.Name)"; Labs = @($labs.resourceGroup); Vars = @{ platformSubscriptionId = $e.Platform; labSubscriptionIds = $e.Subs } })
         }
         $throttle = [Math]::Min(3, [Math]::Max(1, $units.Count))
@@ -405,7 +426,8 @@ if ($Verb -eq 'fix') {
         $null = New-Item -ItemType Directory -Force -Path $u.Dir
         $u.Vars.outDir = $u.Dir
         $s = [hashtable](ConvertTo-DoctorSplat -Arguments @($f.fixer.args) -Vars $u.Vars)
-        $s.ResourceGroup = @($u.Labs)
+        $s.ManagementGroup = $ManagementGroup
+        $s.ResourceGroup = @($ringLabs | Where-Object { $_.resourceGroup -in $u.Labs } | ForEach-Object { "/subscriptions/$($_.subscriptionId)/resourceGroups/$($_.resourceGroup)" })
         $u.Splat = $s
         $u.Script = Join-Path $PSScriptRoot $f.fixer.script
     }
@@ -415,7 +437,17 @@ if ($Verb -eq 'fix') {
         $job = $units | ForEach-Object -ThrottleLimit $throttle -AsJob -Parallel {
             $u = $_; $splat = $u.Splat
             $result = 'ran'
-            $log = try { & $u.Script @splat *>&1 | ForEach-Object { "$_" } } catch { $result = "error: $($_.Exception.Message)"; "$_" }
+            $log = try {
+                Import-Module (Join-Path (Split-Path $u.Script) 'DoctorCommon.psm1')
+                Import-Module (Join-Path (Split-Path $u.Script) 'DoctorRunner.psm1')
+                foreach ($id in $splat.ResourceGroup) {
+                    $response = Invoke-DoctorArm "$id/providers/Microsoft.Resources/deployments?api-version=2021-04-01" -ThrowOnError
+                    if (Test-DoctorDeploymentActive -Deployments @($response.Json.value) -Minutes $using:SkipActiveMinutes) {
+                        throw "Deployment started while queued: $id"
+                    }
+                }
+                & $u.Script @splat *>&1 | ForEach-Object { "$_" }
+            } catch { $result = "error: $($_.Exception.Message)"; "$_" }
             $log | Set-Content (Join-Path $u.Dir 'output.log')
             foreach ($rg in $u.Labs) { [pscustomobject]@{ ResourceGroup = $rg; Result = $result } }
         }
@@ -440,7 +472,7 @@ if ($Verb -eq 'fix') {
         $now = Get-ArmDeployments $fixedLabs
         foreach ($k in $now.Keys) {
             foreach ($d in @($now[$k].Deployments | Where-Object { $_.properties.timestamp -and ([DateTimeOffset]::Parse("$($_.properties.timestamp)", [Globalization.CultureInfo]::InvariantCulture)).UtcDateTime -ge $since })) {
-                $deployments += [ordered]@{ resourceGroup = $k; name = $d.name; id = $d.id; state = $d.properties.provisioningState }
+                $deployments += [ordered]@{ subscriptionId = $now[$k].Sub; resourceGroup = $now[$k].Rg; name = $d.name; id = $d.id; state = $d.properties.provisioningState }
             }
         }
     }
@@ -448,9 +480,9 @@ if ($Verb -eq 'fix') {
     $a = $afterCounts[$f.id]
     Write-Step "Ring $Ring of $($f.id): fixed $($a.fixed), still affected $($a.affected), skipped $($a.skipped), error $($a.error) of $($a.total)."
     if (@($f.followUp).Count) { Write-Step "Follow-up after this fix: $(@($f.followUp) -join ', ')" }
-    if ($f.doctorFixedTag) { Write-Step "Fixed labs are tagged DoctorFixed=$($f.doctorFixedTag) by $($f.fixer.script)." }
+    if ($a.fixed -and $f.doctorFixedTag) { Write-Step "Fixed labs are tagged DoctorFixed=$($f.doctorFixedTag) by $($f.fixer.script)." }
     $next = switch ($Ring) { '1' { 'known' } 'known' { 'all' } default { $null } }
-    if ($next -and -not $a.error -and -not $a.affected) { Write-Step "Next ring: doctor.ps1 fix -Fault $($f.id) -Ring $next$(if ($f.needsApproval) { ' -Approve' })" }
+    if ($next -and $a.fixed -and -not $a.error -and -not $a.affected) { Write-Step "Next ring: doctor.ps1 fix -ManagementGroup $ManagementGroup -Fault $($f.id) -Ring $next$(if ($f.needsApproval) { ' -Approve' })" }
     $record.after[$f.id] = $a
     $record.results = $final
     $record.deployments = $deployments

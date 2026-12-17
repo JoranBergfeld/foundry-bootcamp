@@ -57,12 +57,12 @@
       "tier": 0,
       "runner": "auto",
       "detector": { "script": "fix-search-replace.ps1", "args": [], "adapter": "named-labs" },
-      "fixer": { "script": "fix-search-replace.ps1", "args": ["-Fix", "-ThrottleLimit", "1"], "unit": "lab" },
-      "verify": { "method": "redetect", "settleSeconds": 90, "note": "Then rerun the partial-hook fix (lab-rerun) on the same labs." },
+      "fixer": null,
+      "verify": { "method": "manual", "note": "Detection only. A failed provider state does not prove that deletion is safe." },
       "structuralIssue": 99,
       "needsApproval": true,
       "doctorFixedTag": null,
-      "followUp": ["lab-rerun"]
+      "followUp": []
     },
     {
       "id": "core-redeploy",

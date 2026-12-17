@@ -26,6 +26,10 @@ if (-not $FromOutDir -and -not $SkipPreflight) {
     if ($LASTEXITCODE) { throw 'Auth preflight failed; fix the login above and rerun.' }
 }
 
+if ($FromOutDir) {
+    $events = @(Get-Content -LiteralPath (Join-Path $OutDir 'events.json') -Raw | ConvertFrom-Json)
+    $labs = @($events | ForEach-Object { $_.Rgs } | ForEach-Object { [pscustomobject]@{ rg = $_ } })
+} else {
 $labs = @(Invoke-DoctorResourceGraph "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | project subscriptionId, rg = resourceGroup")
 if ($Only) { $Only = @($Only -split ','); $labs = @($labs | Where-Object rg -in $Only) }
 $mgOf = @{}; Invoke-DoctorResourceGraph "resourcecontainers | where type =~ 'microsoft.resources/subscriptions' | project subscriptionId, mg = tostring(properties.managementGroupAncestorsChain[0].name)" | ForEach-Object { $mgOf[$_.subscriptionId] = $_.mg }
@@ -35,10 +39,12 @@ $events = @($labs | Group-Object { $mgOf[$_.subscriptionId] } | Sort-Object { @(
     [pscustomobject]@{ Name = "E$i"; Mg = $mg; Platform = @($platforms | Where-Object { $mgOf[$_.subscriptionId] -eq $mg } | ForEach-Object subscriptionId)[0]
         Subs = @($_.Group.subscriptionId | Sort-Object -Unique); Rgs = @($_.Group.rg) }
 })
+}
+if (!$labs.Count -or ($labs | Group-Object rg | Where-Object Count -gt 1)) { throw 'Missing or ambiguous lab names. Use doctor.ps1 detect -ManagementGroup for event-specific results.' }
 $events | Select-Object Name, Mg, Platform, @{ n = 'Labs'; e = { $_.Rgs.Count } } | Format-Table -AutoSize | Out-String | Write-Host
-$events | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $OutDir 'events.json')
 
 if (-not $FromOutDir) {
+    $events | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $OutDir 'events.json')
     $rgs = @($labs.rg)
     $jobs = @(
         Start-ThreadJob -ThrottleLimit 16 -Name check-labs -ArgumentList $s, $OutDir, $rgs { param($s, $o, $g) & "$s\check-labs.ps1" -Only $g -Out "$o\check-labs.json" }

@@ -11,6 +11,7 @@
 # partial lab never published them. A watchdog stops a lab that has gone idle (-IdleTimeoutMinutes) and reports it as
 # Hung; rerun it with a fresh -OutDir. Successful labs then get the SupportCalls seed and mcp-time image fixes.
 param(
+    [string]$ManagementGroup,
     # Resource group names (rg-labuser-*, every subscription that has one) or /subscriptions/<id>/resourceGroups/<name> ids.
     [Parameter(Mandatory = $true)] [string[]]$ResourceGroup,
     [switch]$Fix,
@@ -40,10 +41,7 @@ $doctorModule = (Get-DoctorShare).ModulePath
 # subscriptions, so every lab is keyed by its subscription-qualified resource group id. -ResourceGroup takes names
 # (every subscription where that lab exists) or full /subscriptions/<id>/resourceGroups/<name> ids.
 $wanted = @($ResourceGroup | ForEach-Object { $_.Trim().TrimEnd('/').ToLowerInvariant() } | Where-Object { $_ })
-$foundry = @{}
-foreach ($a in Invoke-DoctorResourceGraph "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | distinct subscriptionId, resourceGroup") {
-    $foundry["/subscriptions/$($a.subscriptionId)/resourcegroups/$($a.resourceGroup)".ToLowerInvariant()] = $true
-}
+$foundry = (Get-DoctorLabScope -ManagementGroup $ManagementGroup -ResourceGroup $wanted -Fix:$Fix).ById
 $groups = @(Invoke-DoctorResourceGraph "resourcecontainers | where type =~ 'microsoft.resources/subscriptions/resourcegroups' and name startswith 'rg-labuser-' | project id, name, subscriptionId, location" |
     ForEach-Object { $_ | Add-Member -NotePropertyName Key -NotePropertyValue ("/subscriptions/$($_.subscriptionId)/resourcegroups/$($_.name)".ToLowerInvariant()) -PassThru } |
     Where-Object { $foundry.ContainsKey($_.Key) -and ($_.Key -in $wanted -or $_.name.ToLowerInvariant() -in $wanted) })
@@ -184,12 +182,12 @@ foreach ($r in @($results | Where-Object Status -eq 'Succeeded')) {
     } catch { Write-Warning "$($r.ResourceGroup) ($($r.SubscriptionId)): could not tag DoctorFixed: $_" }
 }
 $results | Format-Table ResourceGroup, SubscriptionId, Status, Log -AutoSize | Out-Host
-$succeeded = @($results | Where-Object Status -eq 'Succeeded' | ForEach-Object ResourceGroup)
+$succeeded = @($results | Where-Object Status -eq 'Succeeded' | ForEach-Object { "/subscriptions/$($_.SubscriptionId)/resourceGroups/$($_.ResourceGroup)" })
 if ($succeeded.Count -and -not $SkipFollowUp) {
     # A rerun doesn't seed SupportCalls (#98), and a core rerun puts mcp-time back on Docker Hub (#96).
     Write-Host "[doctor] Follow-up on $($succeeded.Count) rerun labs: SupportCalls seed and mcp-time image."
-    & (Join-Path $PSScriptRoot 'fix-support-calls-seed.ps1') -ResourceGroup $succeeded -Fix -OutDir (Join-Path $OutDir 'support-calls-seed') | Out-Host
-    & (Join-Path $PSScriptRoot 'fix-mcp-image.ps1') -ResourceGroup $succeeded -Fix -OutDir (Join-Path $OutDir 'mcp-image') | Out-Host
+    & (Join-Path $PSScriptRoot 'fix-support-calls-seed.ps1') -ManagementGroup $ManagementGroup -ResourceGroup $succeeded -Fix -OutDir (Join-Path $OutDir 'support-calls-seed') | Out-Host
+    & (Join-Path $PSScriptRoot 'fix-mcp-image.ps1') -ManagementGroup $ManagementGroup -ResourceGroup $succeeded -Fix -OutDir (Join-Path $OutDir 'mcp-image') | Out-Host
 }
 $report = Join-Path $OutDir 'report.json'
 $results | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $report -Encoding utf8

@@ -14,12 +14,14 @@ Set-StrictMode -Version Latest
 
 $groups = @($Lab | ForEach-Object { $_ -split ',' } | Where-Object { $_ } | ForEach-Object {
     if ($_ -match '^rg-labuser-\d+$') { $_.ToLowerInvariant() }
-    elseif ($_ -match '(?:labuser-)?0*(\d{1,4})(?:@.*)?$') { 'rg-labuser-{0:D4}' -f [int]$Matches[1] }
+    elseif ($_ -match '^(?:labuser-)?0*(\d{1,4})(?:@.*)?$') { 'rg-labuser-{0:D4}' -f [int]$Matches[1] }
     else { throw "Can't map '$_' to a lab resource group." }
 } | Select-Object -Unique)
 
-$names = ($groups | ForEach-Object { "'$_'" }) -join ','
-$found = @((az graph query -q "resourcecontainers | where type =~ 'microsoft.resources/subscriptions/resourcegroups' and tolower(name) in ($names) | project name" -o json | ConvertFrom-Json).data.name)
+if (!$groups.Count) { throw 'Specify at least one lab.' }
+Import-Module (Join-Path $PSScriptRoot 'DoctorCommon.psm1')
+$found = @((Get-DoctorLabScope -ResourceGroup $groups).Labs | ForEach-Object resourceGroup)
+if ($found | Group-Object | Where-Object Count -gt 1) { throw 'Ambiguous lab names. Use doctor.ps1 lab with -ManagementGroup.' }
 $missing = @($groups | Where-Object { $_ -notin $found })
 if ($missing.Count) { Write-Warning "Not found: $($missing -join ', ')" }
 $groups = @($groups | Where-Object { $_ -in $found })

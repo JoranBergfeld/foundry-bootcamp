@@ -13,6 +13,64 @@ Every `doctor.ps1 detect`, `fix` and `lab` run, from [`runs/`](runs/). Hand-writ
 | 2026-12-11 14:07 +01:00 | jowylick@MngEnvMCAP975340.onmicrosoft.com | detect | mcp-image, search-replace |  | 376 | mcp-image 0/376, search-replace 0/376 | [20261211-140710-detect-tier0.json](runs/20261211-140710-detect-tier0.json) |
 <!-- doctor-runs:end -->
 
+## 2026-12-17 09:13 +01:00: Stresstest 3 runner storage follow-up (#125)
+
+- **Who/scope:** @jochenvw via Copilot CLI; NL runner for `rg-labuser-0288` through `0637`, read-only. `az monitor log-analytics query` found ~2.5 MB of collected container messages, not a measurement of local files.
+- **Evidence:** the hub starts a child process per lab. Expanded Linux amd64 azd and extension artifacts total 285.7 MiB with representative dependency versions. Retaining 332-333 installs predicts 92.6-92.9 GiB versus 93.4 GiB observed. Strong match, not a directory census. See #125 for per-job cleanup and verification at concurrency 20.
+
+## 2026-12-17 07:50 +01:00: Stresstest 3 recheck; runner eviction confirmed (#125)
+
+- **Who/scope:** @jochenvw via Copilot CLI; read-only, `rg-labuser-0288` through `0637`, `rg-ai-platform` and NL hub diagnostics. No `-Fix` or Azure writes.
+- **Runner:** `az monitor log-analytics query` matched the event, management group and 0601 in `ContainerLogV2` to `jr-02e29aaa9b574200b796e37073363fac-hlxq2`. `KubeEvents` shows eviction for low ephemeral storage at 03:21:47 UTC (93.4 GiB used, request zero), then `BackoffLimitExceeded` two seconds later. This resolves the earlier uncertainty for the 37 unfinished jobs. Measure scratch growth including azd install trees; the disk consumer is not yet proven.
+- **NAT:** NL AKS uses the NAT gateway on both node subnets (microsoft/microhack-hub#161, #120). Azure Monitor 20:00-04:00 UTC: 202,047 SNAT attempts, zero failures or packet drops.
+- **Doctor:** `check-labs.ps1 -Only` for 0291, 0292, 0331, 0433, 0601, 0620 omitted the empty groups and missed the stale store. Report-only `fix-lab6-ai-platform.ps1` across the 35 subscriptions reported 276/322 healthy. Paginated ARM role checks confirmed all three exact grants for 0369 and the other 276 completions; 45 projects lack grants and 28 labs lack projects. Resolve #122 before recovery. See #125 for roster-based detection, stable per-allocation naming and resume proposals.
+
+## 2026-12-17 07:42 +01:00: Stresstest 3 provisioning investigation; 277 complete, 36 failed, 37 unfinished
+
+- **Who:** @jochenvw via Copilot CLI; investigation only.
+- **Scope:** `MH Foundry - Stresstest 3`, management group `mh-lab-55y0i2110hsizoewkso7htcsjmrjmgfg0fohv4l7jmpiuiwcjm`, tenant `6cfcaa71-12a2-4915-a3df-6a1493f4892d`. Exactly 35 subscriptions, 350 lab groups (`rg-labuser-0288` through `rg-labuser-0637`) and `rg-ai-platform` in `traininglab-22` (`053bed6d-b2ee-4752-8a7e-e7a18d0f0fc4`). No other event or hub resources were queried.
+- **Actions, all Azure reads:** `az account management-group show --expand --recurse`; management-group-scoped `az graph query` for groups/accounts; ARM resource/deployment/project/model/connection GETs; Foundry agent/dataset/toolbox/vector-store/evaluation-rule GETs; Search index/statistics/knowledge-base GETs; deployment-operation and provider-specific failed-resource GETs; ARM Activity Log GETs; paginated ARM role-assignment GETs for the platform subscription. No inference, MCP tool invocation, role changes, resource writes, retries or deletions.
+- **Execution:** session-only `inspect-stresstest3.ps1 -Throttle 24` swept all 350 groups in 138 seconds (snapshot ended 06:14:53 UTC); follow-up scripts inspected failures/platform and rechecked the 37 unfinished groups at 06:40 UTC. No authorization/transport errors in the main sweep. Used the deployed naming contract, not stale `check-labs.ps1` Lab 4 expectations (#101); also included groups with no Foundry account, which that checker omits.
+- **Console reconciliation:** user supplied the full available 14,514-line console export. Exactly **277 Completed + 36 FAILED + 20 started without terminal records + 17 not started = 350**. The completed set matches Azure's 277 successful gateway-access deployments exactly. All 277 have their three gateway grants, expected Lab 3/4/5 agent inventory, enabled Lab 5 continuous-evaluation rule, 100,000-document baseline and knowledge base. This is provisioning evidence, not an interactive runtime exercise.
+- **Azure inventory:** 326 Foundry accounts, all currently `Succeeded`; 321 successful core deployments, 5 failed core deployments; 49 populated but partial lab groups, 24 empty groups. A green account/core state alone is not full lab completion.
+
+### Faults: in-place proposals and structural tracking
+
+| Fault | Impact and evidence | In-place proposal, NOT applied | Structural |
+|---|---|---|---|
+| Orphaned Lab 3 toolbox baseline | 21 explicit guard failures: 0292-0301, 0303-0304, 0308-0313, 0420, 0439, 0528. Every old referenced store returns 404; the real comparison function accepts each definition when only the vector-store ID is rebound to its current matching store. Old toolbox versions date from 10 December; accounts/projects were recreated 16 December after successful ARM cleanup on 11 December. 0302 has the same orphaned state but stopped earlier. | New doctor capability: create an additive provisioning-owned toolbox version, reconcile managed connection/agent pins, then resume downstream steps; preserve old versions and participant changes. Approval required before provisioning. | New #124 |
+| Transport timeouts | 0302/0386: Lab 3 file-upload POST, 60s; 0561: Lab 3 agent-version POST, 60s. 0385: separate generic 100s HttpClient timeout during Lab 5 after Function connection sync; exact call site unknown. | Reconcile server acceptance, then resume only missing steps. Do not blindly replay a timed-out POST. | Evidence added to #75 |
+| Foundry project provider errors | 0407/lab4-dev, 0453/lab4-prod, 0490/lab2, 0539/lab1: ARM operations failed `InternalServerError`, "empty or invalid content." All four exact project GETs now say `Succeeded`, but parent deployments and dependency graphs remain incomplete. | Approved incremental core reconciliation through the original template, then missing downstream setup. No deletions/relocations. | New #123 |
+| Failed Container Apps environment | 0331: provider GET of `mcp-env-pqdbd46kqlrly` says `Failed`, `ManagedEnvironmentOperationFailed`, internal server error; operation `Conflict/OperationFailed`. UK South, NOT the earlier Sweden Central capacity error. Generic inventory hid the state. | Diagnose/recover via an approved non-destructive template path; do not blindly rerun or delete the environment. | Evidence added to #92 |
+| Search name unavailable at preflight | 0433-0438: ARM Activity Log shows `ServiceNameUnavailable` on `deployments/validate/action`, 00:42-00:44 UTC; no deployment record and no resources. | Fresh Search name with normal provisioning retaining that selection; requires reviewed recovery/alternate-name support and approval for billable Search. Nothing exists here to delete. | Evidence added to #99; PR #95/#115 not merged |
+| Unfinished run tail | 0601-0620 started without a terminal record; 0621-0637 never started in the export. 0601 has gateway connections but no gateway grants. Recheck still shows 19 successful-core-only groups and 18 without deployments. Last lab-hook ARM progress: 03:24:02 UTC (04:24 CET). | Establish execution/pod is inactive before resuming the missing steps; do not race a live job. | Evidence added to #106; PR #119 not merged |
+| Platform role budget | ARM returns 3,900 assignments, of which 27 are inherited management-group grants. **3,873 local**, 127 free. Remaining 73 lab identities require 219 gateway grants: minimum final **4,092**, 92 over the 4,000 limit. Platform/models/gateway themselves succeeded. | Before recovery, approve a safe group-based viewer/monitoring consolidation: grant and verify group access before removing redundant direct grants. Preserve runtime identity isolation. Dedicated platform subscription is a more disruptive alternative. | New #122 |
+
+- **Runner outcome:** the export ends mid-job 333 without a final status. The subsequent hub check above confirmed eviction (#125).
+- **Recovery order proposed:** confirm runner outcome; resolve role budget; pilot additive toolbox repair and alternate-name Search recovery; reconcile provider failures and timed-out writes; resume unfinished jobs/steps; verify readiness and publish credentials. Do not blanket-rerun all 350 or delete labs. Resource-creating repairs require explicit approval.
+- **Persistence:** created #122/#123/#124, commented on #75/#92/#99/#106; docs-only log goes directly to `main`. No provisioning-code changes. Local checkout began on `feat/resume-lab-steps`; its resume/event-fix code is not merged and must not be confused with the event's deployed revision.
+- **Artifacts:** session `dcf99013-6b0f-44c1-b7c0-7b9747e39332\files`: `stresstest3-status.csv` (350 rows), `stresstest3-sweep.json`, `stresstest3-console-summary.json`, `stresstest3-core-failure-details.json`, `stresstest3-toolbox-root-cause.json`, `stresstest3-empty-group-activity.json`, `stresstest3-platform.json`, `stresstest3-tail-recheck.json`. Raw API bodies and console exports are not committed.
+
+## 2026-12-12 09:50 +01:00: hub SNAT exhaustion confirmed; NAT gateway scripts and upstream ask
+
+- **By:** jochenvw session (asked: check whether the hub AKS cluster has a NAT gateway, then plan the switch with up/down scripts)
+- **Scope:** read-only on `microhack-hub-neth-rg` and `MC_microhack-hub-neth-rg_microhack-hub-neth-aks-cluster_swedencentral` (subscription `management`, tenant NL Microhack). No Azure changes.
+- **Found:**
+  - Outbound type is `loadBalancer` with 1 managed IP, so each node gets a fixed 1,024 TCP SNAT ports. There's no NAT gateway.
+  - 42,935 failed SNAT connections in 30 days, in 3 bursts (3, 10 and 11 December). Each burst matches one user node at 1,024/1,024.
+  - Egress volume is about 500 GB/month, so a NAT gateway costs about €60/month.
+  - No route tables, firewall, peerings or tenant allowlists depend on the current egress IP. API server authorized range: `4.182.148.0/24`.
+- **Filed:**
+  - #120 (local track): PR #121 adds `hub-nat-gateway-up.ps1`, `hub-nat-gateway-down.ps1` and `hub-egress-report.ps1`. Tested with `-WhatIf` plus the live report.
+  - microsoft/microhack-hub#161 (structural): Bicep `outboundType: userAssignedNATGateway`. Upstream `aks.bicep` doesn't set it, so a hub redeploy reverts any out-of-band switch.
+- **Next:** after #121 is reviewed, run up between events, trigger a parallel lab redeploy in the console, then `hub-egress-report.ps1`. Roll back with down if anything breaks.
+## 2026-12-11 15:25 +01:00: organizer data roles at tenant root
+
+- **Why:** per-subscription and per-event data-role grants left gaps (event 1 had none, so the validator reported 403s on 0491). The user chose one grant at tenant root.
+- **Did:** `grant-organizer-data-roles.ps1 -Fix` (new in #117) granted the organizer (`c075744c`) Search Index Data Reader, Storage Blob Data Reader, Storage Table Data Reader and Foundry User at management group `6cfcaa71-...` (tenant root).
+- **Verified:** data plane returned 200 within a minute, including on rg-labuser-0547 (event 1, never granted before); `preflight-auth` reports Foundry, Search and Storage all at 200.
+- **Cleanup:** none; the tenant is deleted after the event (user decision). The same goes for lab 0660.
+
 ## 2026-12-11 13:20 +01:00: doctor design reflection; LOG.md moved to main
 
 - **What:** no Azure changes. `LOG.md` moved to `main` (`AGENTS.md`: docs and context go to `main`), taken from #95, which contains every entry of #105 too.
@@ -39,6 +97,23 @@ Every `doctor.ps1 detect`, `fix` and `lab` run, from [`runs/`](runs/). Hand-writ
 - **Blocker:** the first attempt failed on `0395` with HTTP 403 on a blob HEAD (`lab5-evaluations/support-golden-v2.jsonl`). Event-1 subscriptions had no operator storage data roles. Granted myself Storage Blob Data Contributor and Storage Table Data Contributor at subscription scope on `8239ce22`, `2efc7ce8`, `768ec71d` and `c318dfa4` (8 assignments; clean up later). Blob access worked about 90 s later.
 - **Outcome:** all 6 **OK** on the first retry. The rule-only labs took 2 minutes each and the others 6–7 minutes. `check-labs.ps1 -Only <6>`: no issues. The only drift item is the `0553` lab2 indexer `ks-it-desk-lab2-indexer`, which the participant created. `fix-mcp-image.ps1`: 6 ok. `fix-support-calls-seed.ps1`: 6 ok. Tagged `DoctorFixed+=lab5-rerun`.
 - **Learning:** a lab5-only rerun takes 2–7 minutes, compared with 7–16 for `deploy-lab.ps1`, and leaves the mcp-time image alone. Logs from `pwsh -File … *> log` stay empty until the process exits; check for `doctor-lab-<rg>` under the worker's TEMP instead.
+
+## 2026-12-11 15:00 +01:00: rg-labuser-0660 retry loop ended; the lab was removed upstream
+
+- **By:** @jochenvw (doctor session)
+- **Resource group:** rg-labuser-0660 (swedencentral, platform traininglab-53)
+- **Run:** `files\retry-0660.ps1`: delete the failed ACA environment, run `fix-lab-rerun.ps1 -Fix`, wait 10 minutes, repeat.
+- **Outcome:**
+  - **Attempts 1–8** (11:07–14:07): `ManagedEnvironmentCapacityHeavyUsageError` every time. Sweden Central had no Container Apps capacity for about 3.5 hours.
+  - **Attempt 9** (14:28): the same capacity error, plus 6 × `PrincipalNotFound`. The participant had been removed.
+  - **Attempt 10** (14:55): `fix-lab-rerun.ps1` stopped at its safety check ("No participant Owner on rg-labuser-0660"). Nothing was changed.
+- **Current state:**
+  - ARM shows the resource group as `Deleting`. The doctor didn't delete it; MicroHack probably deprovisioned the lab.
+  - Participant `08ee4e2d-…` has no role assignments left in microhack-hub-dirty.
+  - 0660 is still the highest lab number, so the participant has no replacement lab.
+- **Follow-up:**
+  - None for the doctor.
+  - Capacity details and the structural option (a separate MCP region) are on #92.
 
 ## 2026-12-11 12:05 +01:00: learnings turned into tooling (PR #104) and issue updates
 

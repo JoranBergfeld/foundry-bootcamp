@@ -17,6 +17,7 @@
 #>
 [CmdletBinding()]
 param(
+    [string]$ManagementGroup,
     [ValidateSet('Arm', 'Graph', 'Foundry', 'Search', 'Storage')]
     [string[]]$Skip = @(),
     # A token valid for less than this is refreshed by a new login before a long sweep.
@@ -53,7 +54,9 @@ $source = 'parameters'
 if (-not $NoDiscovery -and 'Arm' -notin $Skip -and
     ((-not $FoundryEndpoint -and 'Foundry' -notin $Skip) -or (-not $SearchEndpoint -and 'Search' -notin $Skip) -or (-not $StorageEndpoint -and 'Storage' -notin $Skip))) {
     try {
-        $lab = @(Invoke-DoctorResourceGraph "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | project subscriptionId, resourceGroup, subdomain = tostring(properties.customSubDomainName) | take 1")[0]
+        $scope = Get-DoctorLabScope -ManagementGroup $ManagementGroup
+        $lab = Invoke-DoctorResourceGraph "resources | where type =~ 'microsoft.cognitiveservices/accounts' and name startswith 'foundry-bootcamp-' and resourceGroup startswith 'rg-labuser-' | project subscriptionId, resourceGroup, subdomain = tostring(properties.customSubDomainName)" -Subscription $scope.Subscriptions |
+            Select-DoctorLabRow -Scope $scope | Select-Object -First 1
         if ($lab) {
             $source = "lab $($lab.resourceGroup)"
             if (-not $FoundryEndpoint -and $lab.subdomain) { $FoundryEndpoint = "https://$($lab.subdomain).services.ai.azure.com" }
@@ -95,7 +98,7 @@ $results = foreach ($name in $checks.Keys) {
                 if ($r.Content -match 'TokenCreatedWithOutdatedPolicies|InteractionRequired|claims') { $status = 'fail'; $detail += ' (CAE challenge: cached token revoked)' }
             } elseif ($c.DataPlane) {
                 $detail = "probed $(([uri]$c.Probe).Host): HTTP $($r.Status)"
-                if ($r.Status -eq 403) { $detail += ' (no data role: run grant-organizer-data-roles.ps1 -Fix)' }
+                if ($r.Status -eq 403) { $detail += ' (check grant-organizer-data-roles.ps1 -ManagementGroup <event-id>)' }
             }
         }
         if ($status -eq 'ok' -and $minutes -lt $MinValidMinutes) { $status = 'expiring'; $detail = "valid $minutes min" }

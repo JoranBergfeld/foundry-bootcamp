@@ -69,6 +69,8 @@ Describe 'Gates' {
     }
 
     It 'refuses manual and detect-only faults' {
+        (Test-DoctorApprovalGate -Fault (Get-DoctorFault $script:Catalog 'search-replace') -Approve).Allowed | Should -BeFalse
+        { & (Join-Path $script:Dir 'fix-search-replace.ps1') -Fix } | Should -Throw '*disabled*'
         (Test-DoctorApprovalGate -Fault (Get-DoctorFault $script:Catalog 'lab-rerun') -Approve).Allowed | Should -BeFalse
         (Test-DoctorApprovalGate -Fault (Get-DoctorFault $script:Catalog 'capacity') -Approve).Allowed | Should -BeFalse
     }
@@ -94,12 +96,26 @@ Describe 'Gates' {
             $records = (New-FixRecord 'known' 3 -Affected 1 -At '2026-12-10T10:00:00+00:00'), (New-FixRecord 'known' 4 -At '2026-12-10T11:30:00+00:00')
             (Test-DoctorRingGate -Ring 'all' -Fault 'mcp-image' -Now $script:Now -Records $records).Allowed | Should -BeTrue
         }
+        It 'requires a verified fix in this event, not an empty ring or another bootcamp' {
+            $prior = New-FixRecord 'known' 0
+            $prior | Add-Member -NotePropertyName managementGroup -NotePropertyValue 'mh-lab-one'
+            $params = @{ Ring='all'; Fault='mcp-image'; Now=$script:Now; Records=@($prior) }
+            (Test-DoctorRingGate @params -ManagementGroup mh-lab-one).Allowed | Should -BeFalse
+            $prior.after.'mcp-image'.fixed = 1
+            (Test-DoctorRingGate @params -ManagementGroup mh-lab-two).Allowed | Should -BeFalse
+            (Test-DoctorRingGate @params -ManagementGroup mh-lab-one).Allowed | Should -BeTrue
+        }
     }
 }
 
 Describe 'Select-DoctorRing' {
     BeforeAll { $script:Affected = 'rg-labuser-0009', 'rg-labuser-0002', 'rg-labuser-0005', 'rg-labuser-0001' }
-    It 'ring 1 is one lab: the named one if affected, else the first affected' {
+    It 'never substitutes another lab for an explicit target' {
+        foreach ($ring in '1','known','all') {
+            @(Select-DoctorRing -Ring $ring -Affected $script:Affected -Lab 'rg-labuser-0400').Count | Should -Be 0
+        }
+    }
+    It 'ring 1 selects the first affected lab only when none was specified' {
         Select-DoctorRing -Ring '1' -Affected $script:Affected | Should -Be 'rg-labuser-0001'
         Select-DoctorRing -Ring '1' -Affected $script:Affected -Lab 'rg-labuser-0005' | Should -Be 'rg-labuser-0005'
         @(Select-DoctorRing -Ring '1' -Affected @()).Count | Should -Be 0
@@ -141,15 +157,16 @@ Describe 'Adapters and counts' {
     }
 
     It 'mcp-image: reads before.json, labs missing from it are skipped' {
-        @(@{ resourceGroup = 'RG-LABUSER-0001'; State = 'at-risk'; img = 'mcp/time' }, @{ resourceGroup = 'rg-labuser-0002'; State = 'ok'; img = 'acr' }) |
+        @(@{ subscriptionId = 'sub-a'; resourceGroup = 'RG-LABUSER-0001'; State = 'at-risk'; img = 'mcp/time' }, @{ subscriptionId = 'sub-a'; resourceGroup = 'rg-labuser-0002'; State = 'ok'; img = 'acr' },
+          @{ subscriptionId = 'sub-b'; resourceGroup = 'rg-labuser-0001'; State = 'ok'; img = 'acr' }) |
             ConvertTo-Json | Set-Content (Join-Path $TestDrive 'before.json')
         $r = ConvertFrom-DoctorDetector -Adapter 'mcp-image' -Fault 'mcp-image' -Labs (1..3 | ForEach-Object { New-Lab $_ }) -OutDir $TestDrive
         $r.Status | Should -Be @('affected', 'ok', 'skipped')
     }
 
     It 'lab6: affected when connections or roles are missing' {
-        @(@{ ResourceGroup = 'rg-labuser-0001'; MissingConnections = @('ai-platform-models'); ProjectRoles = 3; ViewerRolesMissing = @() },
-          @{ ResourceGroup = 'rg-labuser-0002'; MissingConnections = @(); ProjectRoles = 3; ViewerRolesMissing = @() }) |
+        @(@{ SubscriptionId = 'sub-a'; ResourceGroup = 'rg-labuser-0001'; MissingConnections = @('ai-platform-models'); ProjectRoles = 3; ViewerRolesMissing = @() },
+          @{ SubscriptionId = 'sub-a'; ResourceGroup = 'rg-labuser-0002'; MissingConnections = @(); ProjectRoles = 3; ViewerRolesMissing = @() }) |
             ConvertTo-Json -Depth 4 | Set-Content (Join-Path $TestDrive 'lab6.json')
         $r = ConvertFrom-DoctorDetector -Adapter 'lab6' -Fault 'lab6-ai-platform' -Labs (1..2 | ForEach-Object { New-Lab $_ }) -OutDir $TestDrive
         $r.Status | Should -Be @('affected', 'ok')
@@ -171,13 +188,20 @@ Describe 'Adapters and counts' {
 }
 
 Describe 'Resolve-DoctorFixOutcome' {
+    It 'cannot verify a repair using another subscription or a missing worker result' {
+        $b = New-DoctorResult 'rg-labuser-0001' 'a' 'mcp-image' 'affected'
+        $a = New-DoctorResult 'rg-labuser-0001' 'b' 'mcp-image' 'ok'
+        (Resolve-DoctorFixOutcome mcp-image @($b) @{} @{'rg-labuser-0001'='ran'} @($a)).Status | Should -Be 'error'
+        $a.SubscriptionId = 'a'
+        (Resolve-DoctorFixOutcome mcp-image @($b) @{} @{} @($a)).Status | Should -Be 'error'
+    }
     It 'classifies fixed, still affected, skipped and fixer errors' {
         $before = 1..4 | ForEach-Object { New-DoctorResult ('rg-labuser-{0:D4}' -f $_) 's' 'mcp-image' 'affected' }
         $after = @(
             New-DoctorResult 'rg-labuser-0001' 's' 'mcp-image' 'ok'
             New-DoctorResult 'rg-labuser-0002' 's' 'mcp-image' 'affected' 'image mcp/time'
         )
-        $r = Resolve-DoctorFixOutcome -Fault 'mcp-image' -Before $before -After $after -Skipped @{ 'rg-labuser-0003' = 'deployment lab4 Running' } -UnitResults @{ 'rg-labuser-0004' = 'error: throttled' }
+        $r = Resolve-DoctorFixOutcome -Fault 'mcp-image' -Before $before -After $after -Skipped @{ 'rg-labuser-0003' = 'deployment lab4 Running' } -UnitResults @{ 'rg-labuser-0001' = 'ran'; 'rg-labuser-0002' = 'ran'; 'rg-labuser-0004' = 'error: throttled' }
         $r.Status | Should -Be @('fixed', 'affected', 'skipped', 'error')
         $r[3].Detail | Should -Be 'throttled'
     }

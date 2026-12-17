@@ -11,12 +11,12 @@ Everything goes through one runner, `scripts/doctor.ps1`, over the fault catalog
 
 | Verb | What it does | Changes Azure? |
 |---|---|---|
-| `doctor.ps1 preflight` | Auth preflight for ARM, Graph, Foundry, Search and Storage; exit 1 = log in again | No |
-| `grant-organizer-data-roles.ps1 [-Fix]` | Start of day: the organizer's data-plane read roles at tenant root, so data checks don't return 403 | With `-Fix`: role assignments |
+| `doctor.ps1 preflight -ManagementGroup <id>` | Auth preflight for ARM, Graph, Foundry, Search and Storage; exit 1 = log in again | No |
+| `grant-organizer-data-roles.ps1 -ManagementGroup <id> [-Fix]` | Check organizer data access | With `-Fix`: event-scoped roles |
 | `doctor.ps1 faults` | The catalog: each fault's tier, runner, approval, `DoctorFixed` tag and structural issue | No |
-| `doctor.ps1 detect [-Fault x] [-Lab 383,...] [-MaxTier 1] [-Suspects]` | Tier 0 on all labs (seconds), higher tiers where asked; prints the impact matrix fault × event | No |
+| `doctor.ps1 detect -ManagementGroup <id> [-Fault x] [-Lab 383,...] [-MaxTier 1] [-Suspects]` | Tier 0 on all labs (seconds), higher tiers where asked; prints the impact matrix fault × event | No |
 | `doctor.ps1 lab 383` | One lab across all faults (a participant reports a problem), then how many other labs share each fault | No |
-| `doctor.ps1 fix -Fault x -Ring 1\|known\|all [-Lab ...] [-Approve]` | Fixes in widening rings with progress every minute, then re-detects | **Yes** |
+| `doctor.ps1 fix -ManagementGroup <id> -Fault x -Ring 1\|known\|all [-Lab ...] [-Approve]` | Fixes in widening rings with progress every minute, then re-detects | **Yes** |
 
 **The catalog is the capability table.** Each entry in `faults.json` names the symptom, the tier (0 = one Resource Graph query for all labs, 1 = parallel ARM, 2 = data plane), the detector and fixer scripts with their arguments, how to verify, `needsApproval`, the `DoctorFixed` tag and the structural issue. `runner: manual` entries (partial-lab rerun, capacity) are listed with the command to run by hand. Per-script detail (switches, timings, what `-Fix` does) is in [`references/scripts.md`](references/scripts.md); what the December 2026 event taught us is in [`references/learnings.md`](references/learnings.md).
 
@@ -24,13 +24,14 @@ Every detector and fixer run through `doctor.ps1` yields one result per lab: `{ 
 
 ## Ground rules
 
-- **Auth preflight first, every session.** Before any sweep, fix or subagent, run `doctor.ps1 preflight` (`scripts/preflight-auth.ps1`). It gets a token for each audience (ARM, Microsoft Graph, Foundry, Search, Storage) and makes one real call with it. If it exits 1, **stop and ask the user to run the `az login --scope …` command it prints**, then rerun the preflight. A Graph CAE (Continuous Access Evaluation) challenge or an expired token otherwise surfaces mid-run as false 401s or a stuck rerun, and costs far more time than one login. Subagents share this machine's az cache, so one preflight in the orchestrating session covers them. `detect`, `lab` and `fix` run the preflight for the audiences they need; long sweeps: rerun it if a token has under 20 minutes left (`-MinValidMinutes`).
+- **Auth preflight first, every session.** Before any sweep, fix or subagent, run `doctor.ps1 preflight -ManagementGroup <id>` (`scripts/preflight-auth.ps1`). It gets a token for each audience (ARM, Microsoft Graph, Foundry, Search, Storage) and makes one real call with it. If it exits 1, **stop and ask the user to run the `az login --scope …` command it prints**, then rerun the preflight. A Graph CAE (Continuous Access Evaluation) challenge or an expired token otherwise surfaces mid-run as false 401s or a stuck rerun, and costs far more time than one login. Subagents share this machine's az cache, so one preflight in the orchestrating session covers them. `detect`, `lab` and `fix` run the preflight for the audiences they need; long sweeps: rerun it if a token has under 20 minutes left (`-MinValidMinutes`).
 - **Pick the fastest form of parallelism.**
-  - Fleet-wide REST work (detect or grant across hundreds of labs): parallel workers inside one script (`ForEach-Object -Parallel`, moderate throttle). `doctor.ps1 fix` keeps 10 labs in flight by default (`-Parallel`).
+  - Fleet-wide REST work (detect or grant across hundreds of labs): parallel workers inside one script (`ForEach-Object -Parallel`, moderate throttle). `doctor.ps1 fix -ManagementGroup <id>` keeps 10 labs in flight by default (`-Parallel`).
   - Independent multi-step workstreams (one event's reruns, an investigation, filing issues): background subagents, with this session orchestrating.
   - Don't do both on the same labs.
 - **Detect before fixing.** `detect` and `lab` never change anything. `fix` refuses `needsApproval` faults (deletes, billable, security settings) without `-Approve`: get the user's OK first.
-- **Fix in rings.** Ring `1` (one lab), then `known` (the labs you named, or the first five affected), then `all`. `fix` only widens a ring after the previous ring of the same fault went clean in the run records (`-SkipRingGate` overrides; log why), and skips labs with a deployment running or finished in the last 15 minutes (`-SkipActiveMinutes`), so it doesn't race others.
+- **One event per repair.** Pass the actual `mh-lab-...` management group ID, not a display name or E1/E2. Run separately for each approved Foundry event. Only direct subscriptions in that active event and numeric `rg-labuser-*` groups with a `foundry-bootcamp-*` account qualify. For ambiguous names use full resource group IDs with a standalone fixer.
+- **Fix in rings.** Ring `1` (one lab), then `known` (named labs or the first five affected), then `all` within that event. Widen only after a verified repair with no errors or remaining affected targets in the previous ring for the same event and fault. A targeted Lab 6 repair cannot create or redeploy the shared platform. Search replacement is detect-only.
 - **Never delete** participant or platform resources. The doctor only adds resources and roles. Two exceptions: it removes direct access grants that the design forbids (see Subscription Reader in [`references/scripts.md`](references/scripts.md)), and, with the user's OK, role assignments that a broader one already covers when a limit forces it (see [`references/learnings.md`](references/learnings.md)).
 - **Foundry bootcamp only.** The `traininglab-*` subscriptions also host the data bootcamp. Labs are identified as `rg-labuser-*` groups containing a `foundry-bootcamp-*` account.
 - Code changes to this skill or the templates go through a PR with one reviewer (see `AGENTS.md`).
@@ -78,10 +79,10 @@ End every doctor run with both tracks per fault, for example "fixed in place: 31
 
 **Mass failure** (many labs broken after a deployment):
 
-1. `doctor.ps1 preflight`. Exit 1: stop, have the user log in, rerun. Once per day, before the first sweep: `scripts/grant-organizer-data-roles.ps1 -Fix` (see Prerequisites).
-2. `doctor.ps1 detect`. Tier 0 over all labs takes seconds. Add `-Suspects` to run the tier-1 and tier-2 detectors on the labs tier 0 flagged, `-MaxTier 1` to run tier 1 on all labs (a minute or two), or `-Fault x` for one fault everywhere.
+1. `doctor.ps1 preflight -ManagementGroup <id>`. Exit 1: stop, have the user log in, rerun. Once per day, before the first sweep: `scripts/grant-organizer-data-roles.ps1 -ManagementGroup <id> -Fix` (see Prerequisites).
+2. `doctor.ps1 detect -ManagementGroup <id>`. Tier 0 over all labs takes seconds. Add `-Suspects` to run the tier-1 and tier-2 detectors on the labs tier 0 flagged, `-MaxTier 1` to run tier 1 on all labs (a minute or two), or `-Fault x` for one fault everywhere.
 3. **Size it.** Read the impact matrix (affected/total per event, first labs) to the user, with what each fix changes and whether it needs approval. Check `doctor.ps1 faults` for the order: a `core-redeploy` reverts in-place patches, so its follow-ups (mcp-image, lab-rerun, support-calls-seed) come after it.
-4. **Fix in rings.** `doctor.ps1 fix -Fault x -Ring 1`, then `-Ring known`, then `-Ring all` (add `-Approve` once the user agreed for `needsApproval` faults). Relay the progress line (`[HH:mm] <fault>: done/total (pct), min; ran N`) each minute.
+4. **Fix in rings.** `doctor.ps1 fix -ManagementGroup <id> -Fault x -Ring 1`, then `-Ring known`, then `-Ring all` (add `-Approve` once the user agreed for `needsApproval` faults). Relay the progress line (`[HH:mm] <fault>: done/total (pct), min; ran N`) each minute.
 5. **Verify.** `fix` waits the catalog's settle time (Resource Graph lag), re-detects the ring and prints fixed / still affected / skipped / error per lab. Rerun the ring later for skipped labs. For the final verdict per lab, `scripts/validate-labs.ps1` runs the strict readiness contract.
 6. **Record.** The run records and generated tables are written for you. Add hand-written `LOG.md` entries for anything else, do the structural track (below), and commit and push `LOG.md`, `STATUS.md` and `runs/`.
 
@@ -111,7 +112,7 @@ Use this for every new fault. `scripts/fix-mcp-image.ps1` is the reference imple
 
 - PowerShell 7+, `az login` to the event tenant as an identity with Owner on the platform subscription and the lab subscriptions (management-group Owner works). Az PowerShell modules (`Az.Accounts`, `Az.Resources`) are installed; the doctor signs them in with the az CLI token, so `Connect-AzAccount` is not needed.
 - `bicep.exe` on PATH or in `%USERPROFILE%\.azure\bin` (`az bicep install`).
-- **Data-plane roles, once per day, at tenant root:** `scripts/grant-organizer-data-roles.ps1 -Fix`. Management-group Owner is control plane only, so without data roles every Search, Storage and Foundry check gets HTTP 403 and is reported as unverified. The script grants the signed-in organizer Search Index Data Reader, Storage Blob Data Reader, Storage Table Data Reader and Foundry User at the tenant root management group: four assignments cover every event and every lab added later (the data bootcamp gets read access too; accepted). It reads your `oid` from the ARM token, so a stale Graph login doesn't block it, and waits until a lab's data plane answers 200 (it took under a minute on 11 December 2026). Without `-Fix` it only reports what is missing. `preflight-auth.ps1` points to it when a data-plane probe returns 403.
+- **Data-plane roles:** `scripts/grant-organizer-data-roles.ps1 -ManagementGroup <id>` checks the selected event. With approval, `-Fix` grants Search Index Data Reader, Storage Blob Data Reader, Storage Table Data Reader and Foundry User (includes write access) on that event only. Verify the event is dedicated to Foundry first.
 - For `validate-labs.ps1` and `fix-support-calls-seed.ps1`, you also need Search Index Data Reader, plus Storage Blob Data Reader and Storage Table Data Reader. **Grant the storage roles at subscription scope.** At management-group scope they still returned 403 after 45 minutes; at subscription or resource-group scope they work within about 2 minutes. A lab5-only rerun (`provision-lab5.ps1`) writes blobs and tables, so it needs the **Contributor** variants of both; with Reader it fails on a blob HEAD with 403.
 - Record every grant you give yourself in `LOG.md`, so the organizers can remove them after the event.
 
