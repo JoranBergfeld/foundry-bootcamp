@@ -1,0 +1,461 @@
+{
+  "schemaVersion": 1,
+  "verb": "fix",
+  "faults": [
+    "mcp-image"
+  ],
+  "ring": "all",
+  "managementGroup": "mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191",
+  "who": "mhh-jbergfeld@netherlands.microhack.cloud",
+  "startedAt": "2026-12-17T19:59:25.9553180+01:00",
+  "finishedAt": "2026-12-17T20:14:46.2760330+01:00",
+  "args": {
+    "ManagementGroup": "mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191",
+    "Fault": "mcp-image",
+    "Ring": "all",
+    "Verb": "fix"
+  },
+  "scope": {
+    "labs": 55,
+    "events": [
+      {
+        "name": "E1",
+        "mg": "mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191",
+        "platform": "3eec649f-7a5b-4322-a255-152149d37f04",
+        "labs": 55
+      }
+    ]
+  },
+  "artifacts": "C:\\Users\\jbergfeld\\AppData\\Local\\Temp\\bootcamp-doctor-20261217-195925-e503612b02ad4b4487a29287b9cb5588",
+  "results": [
+    {
+      "ResourceGroup": "rg-labuser-0636",
+      "SubscriptionId": "ab4da220-c12a-44a9-8f80-88ecad8086c8",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0610",
+      "SubscriptionId": "c2972091-f433-432f-a20d-64cafeb3cde4",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0621",
+      "SubscriptionId": "a0bf50fb-5ad6-4591-89cf-65a9e91dc646",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0622",
+      "SubscriptionId": "a0bf50fb-5ad6-4591-89cf-65a9e91dc646",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0637",
+      "SubscriptionId": "ab4da220-c12a-44a9-8f80-88ecad8086c8",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0598",
+      "SubscriptionId": "3eec649f-7a5b-4322-a255-152149d37f04",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0599",
+      "SubscriptionId": "3eec649f-7a5b-4322-a255-152149d37f04",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0640",
+      "SubscriptionId": "aa0ce596-d318-419c-9d9a-9dc900e2b218",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0619",
+      "SubscriptionId": "c2972091-f433-432f-a20d-64cafeb3cde4",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0630",
+      "SubscriptionId": "ab4da220-c12a-44a9-8f80-88ecad8086c8",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0620",
+      "SubscriptionId": "a0bf50fb-5ad6-4591-89cf-65a9e91dc646",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0616",
+      "SubscriptionId": "c2972091-f433-432f-a20d-64cafeb3cde4",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0632",
+      "SubscriptionId": "ab4da220-c12a-44a9-8f80-88ecad8086c8",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0623",
+      "SubscriptionId": "a0bf50fb-5ad6-4591-89cf-65a9e91dc646",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0596",
+      "SubscriptionId": "3eec649f-7a5b-4322-a255-152149d37f04",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0642",
+      "SubscriptionId": "aa0ce596-d318-419c-9d9a-9dc900e2b218",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0606",
+      "SubscriptionId": "da24d65a-2e6e-4f4b-9986-4743dfb05487",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0625",
+      "SubscriptionId": "a0bf50fb-5ad6-4591-89cf-65a9e91dc646",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0611",
+      "SubscriptionId": "c2972091-f433-432f-a20d-64cafeb3cde4",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0617",
+      "SubscriptionId": "c2972091-f433-432f-a20d-64cafeb3cde4",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0628",
+      "SubscriptionId": "a0bf50fb-5ad6-4591-89cf-65a9e91dc646",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0612",
+      "SubscriptionId": "c2972091-f433-432f-a20d-64cafeb3cde4",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0597",
+      "SubscriptionId": "3eec649f-7a5b-4322-a255-152149d37f04",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0601",
+      "SubscriptionId": "da24d65a-2e6e-4f4b-9986-4743dfb05487",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0607",
+      "SubscriptionId": "da24d65a-2e6e-4f4b-9986-4743dfb05487",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0595",
+      "SubscriptionId": "3eec649f-7a5b-4322-a255-152149d37f04",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0644",
+      "SubscriptionId": "aa0ce596-d318-419c-9d9a-9dc900e2b218",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0618",
+      "SubscriptionId": "c2972091-f433-432f-a20d-64cafeb3cde4",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0615",
+      "SubscriptionId": "c2972091-f433-432f-a20d-64cafeb3cde4",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0633",
+      "SubscriptionId": "ab4da220-c12a-44a9-8f80-88ecad8086c8",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0638",
+      "SubscriptionId": "ab4da220-c12a-44a9-8f80-88ecad8086c8",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0614",
+      "SubscriptionId": "c2972091-f433-432f-a20d-64cafeb3cde4",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0600",
+      "SubscriptionId": "da24d65a-2e6e-4f4b-9986-4743dfb05487",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0602",
+      "SubscriptionId": "da24d65a-2e6e-4f4b-9986-4743dfb05487",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0626",
+      "SubscriptionId": "a0bf50fb-5ad6-4591-89cf-65a9e91dc646",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0608",
+      "SubscriptionId": "da24d65a-2e6e-4f4b-9986-4743dfb05487",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0635",
+      "SubscriptionId": "ab4da220-c12a-44a9-8f80-88ecad8086c8",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0605",
+      "SubscriptionId": "da24d65a-2e6e-4f4b-9986-4743dfb05487",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0613",
+      "SubscriptionId": "c2972091-f433-432f-a20d-64cafeb3cde4",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0629",
+      "SubscriptionId": "a0bf50fb-5ad6-4591-89cf-65a9e91dc646",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0639",
+      "SubscriptionId": "ab4da220-c12a-44a9-8f80-88ecad8086c8",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0603",
+      "SubscriptionId": "da24d65a-2e6e-4f4b-9986-4743dfb05487",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0641",
+      "SubscriptionId": "aa0ce596-d318-419c-9d9a-9dc900e2b218",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0609",
+      "SubscriptionId": "da24d65a-2e6e-4f4b-9986-4743dfb05487",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    }
+  ],
+  "deployments": [],
+  "before": {
+    "mcp-image": {
+      "total": 55,
+      "ok": 11,
+      "affected": 44,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0595",
+        "rg-labuser-0596",
+        "rg-labuser-0597",
+        "rg-labuser-0598",
+        "rg-labuser-0599",
+        "rg-labuser-0600",
+        "rg-labuser-0601",
+        "rg-labuser-0602"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 55,
+          "affected": 44,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "counts": {
+    "mcp-image": {
+      "total": 55,
+      "ok": 11,
+      "affected": 44,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0595",
+        "rg-labuser-0596",
+        "rg-labuser-0597",
+        "rg-labuser-0598",
+        "rg-labuser-0599",
+        "rg-labuser-0600",
+        "rg-labuser-0601",
+        "rg-labuser-0602"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 55,
+          "affected": 44,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "labs": [
+    "rg-labuser-0595",
+    "rg-labuser-0596",
+    "rg-labuser-0597",
+    "rg-labuser-0598",
+    "rg-labuser-0599",
+    "rg-labuser-0600",
+    "rg-labuser-0601",
+    "rg-labuser-0602",
+    "rg-labuser-0603",
+    "rg-labuser-0605",
+    "rg-labuser-0606",
+    "rg-labuser-0607",
+    "rg-labuser-0608",
+    "rg-labuser-0609",
+    "rg-labuser-0610",
+    "rg-labuser-0611",
+    "rg-labuser-0612",
+    "rg-labuser-0613",
+    "rg-labuser-0614",
+    "rg-labuser-0615",
+    "rg-labuser-0616",
+    "rg-labuser-0617",
+    "rg-labuser-0618",
+    "rg-labuser-0619",
+    "rg-labuser-0620",
+    "rg-labuser-0621",
+    "rg-labuser-0622",
+    "rg-labuser-0623",
+    "rg-labuser-0625",
+    "rg-labuser-0626",
+    "rg-labuser-0628",
+    "rg-labuser-0629",
+    "rg-labuser-0630",
+    "rg-labuser-0632",
+    "rg-labuser-0633",
+    "rg-labuser-0635",
+    "rg-labuser-0636",
+    "rg-labuser-0637",
+    "rg-labuser-0638",
+    "rg-labuser-0639",
+    "rg-labuser-0640",
+    "rg-labuser-0641",
+    "rg-labuser-0642",
+    "rg-labuser-0644"
+  ],
+  "after": {
+    "mcp-image": {
+      "total": 44,
+      "ok": 0,
+      "affected": 0,
+      "fixed": 44,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 44,
+          "affected": 0,
+          "error": 0
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "verb": "fix",
+  "faults": [
+    "mcp-image"
+  ],
+  "ring": "1",
+  "managementGroup": "mh-lab-vax98t7hbrbmhqbm023b3s6g84fpps4xvhnxcfmb478n5l4m",
+  "who": "mhh-jbergfeld@netherlands.microhack.cloud",
+  "startedAt": "2026-12-17T19:04:37.9156928+01:00",
+  "finishedAt": "2026-12-17T19:08:39.6933659+01:00",
+  "args": {
+    "ManagementGroup": "mh-lab-vax98t7hbrbmhqbm023b3s6g84fpps4xvhnxcfmb478n5l4m",
+    "Fault": "mcp-image",
+    "Ring": "1",
+    "Lab": "0535",
+    "Verb": "fix"
+  },
+  "scope": {
+    "labs": 81,
+    "events": [
+      {
+        "name": "E1",
+        "mg": "mh-lab-vax98t7hbrbmhqbm023b3s6g84fpps4xvhnxcfmb478n5l4m",
+        "platform": "17317fd4-b1b8-463e-a7b6-6d2c984d7270",
+        "labs": 81
+      }
+    ]
+  },
+  "artifacts": "C:\\Users\\jbergfeld\\AppData\\Local\\Temp\\bootcamp-doctor-20261217-190437-34e83c826224409cae50ebd0bae18c70",
+  "counts": {
+    "mcp-image": {
+      "total": 81,
+      "ok": 2,
+      "affected": 79,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0487",
+        "rg-labuser-0488",
+        "rg-labuser-0489",
+        "rg-labuser-0490",
+        "rg-labuser-0491",
+        "rg-labuser-0492",
+        "rg-labuser-0493",
+        "rg-labuser-0494"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 81,
+          "affected": 79,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "labs": [
+    "rg-labuser-0535"
+  ],
+  "before": {
+    "mcp-image": {
+      "total": 81,
+      "ok": 2,
+      "affected": 79,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0487",
+        "rg-labuser-0488",
+        "rg-labuser-0489",
+        "rg-labuser-0490",
+        "rg-labuser-0491",
+        "rg-labuser-0492",
+        "rg-labuser-0493",
+        "rg-labuser-0494"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 81,
+          "affected": 79,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "results": [
+    {
+      "ResourceGroup": "rg-labuser-0535",
+      "SubscriptionId": "e644c860-6b00-4749-b9c9-9598db40da50",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    }
+  ],
+  "deployments": [],
+  "after": {
+    "mcp-image": {
+      "total": 1,
+      "ok": 0,
+      "affected": 0,
+      "fixed": 1,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      }
+    }
+  }
+}

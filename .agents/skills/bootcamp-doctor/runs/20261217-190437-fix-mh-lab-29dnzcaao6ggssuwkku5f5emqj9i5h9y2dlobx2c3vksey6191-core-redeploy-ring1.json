@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "verb": "fix",
+  "faults": [
+    "core-redeploy"
+  ],
+  "ring": "1",
+  "managementGroup": "mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191",
+  "who": "mhh-jbergfeld@netherlands.microhack.cloud",
+  "startedAt": "2026-12-17T19:04:37.8971649+01:00",
+  "finishedAt": "2026-12-17T19:06:16.4651906+01:00",
+  "args": {
+    "ManagementGroup": "mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191",
+    "Fault": "core-redeploy",
+    "Ring": "1",
+    "Lab": "0643",
+    "Verb": "fix"
+  },
+  "scope": {
+    "labs": 55,
+    "events": [
+      {
+        "name": "E1",
+        "mg": "mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191",
+        "platform": "3eec649f-7a5b-4322-a255-152149d37f04",
+        "labs": 55
+      }
+    ]
+  },
+  "artifacts": "C:\\Users\\jbergfeld\\AppData\\Local\\Temp\\bootcamp-doctor-20261217-190437-32d8c68364c74b178cd445db11770ac4",
+  "deployments": [],
+  "results": [
+    {
+      "ResourceGroup": "rg-labuser-0643",
+      "SubscriptionId": "aa0ce596-d318-419c-9d9a-9dc900e2b218",
+      "Fault": "core-redeploy",
+      "Status": "fixed",
+      "Detail": ""
+    }
+  ],
+  "labs": [
+    "rg-labuser-0643"
+  ],
+  "before": {
+    "core-redeploy": {
+      "total": 1,
+      "ok": 0,
+      "affected": 1,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0643"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 1,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "counts": {
+    "core-redeploy": {
+      "total": 1,
+      "ok": 0,
+      "affected": 1,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0643"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 1,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "after": {
+    "core-redeploy": {
+      "total": 1,
+      "ok": 0,
+      "affected": 0,
+      "fixed": 1,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      }
+    }
+  }
+}

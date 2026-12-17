@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "verb": "fix",
+  "faults": [
+    "mcp-image"
+  ],
+  "ring": "1",
+  "managementGroup": "mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191",
+  "who": "mhh-jbergfeld@netherlands.microhack.cloud",
+  "startedAt": "2026-12-17T19:06:17.8073982+01:00",
+  "finishedAt": "2026-12-17T19:08:15.9961246+01:00",
+  "args": {
+    "ManagementGroup": "mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191",
+    "Fault": "mcp-image",
+    "Ring": "1",
+    "Lab": "0643",
+    "Verb": "fix"
+  },
+  "scope": {
+    "labs": 55,
+    "events": [
+      {
+        "name": "E1",
+        "mg": "mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191",
+        "platform": "3eec649f-7a5b-4322-a255-152149d37f04",
+        "labs": 55
+      }
+    ]
+  },
+  "artifacts": "C:\\Users\\jbergfeld\\AppData\\Local\\Temp\\bootcamp-doctor-20261217-190617-61e2bc82e13f49008b8b7788ca78857f",
+  "labs": [
+    "rg-labuser-0643"
+  ],
+  "after": {
+    "mcp-image": {
+      "total": 1,
+      "ok": 0,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 1,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 0,
+          "error": 1
+        }
+      }
+    }
+  },
+  "results": [
+    {
+      "ResourceGroup": "rg-labuser-0643",
+      "SubscriptionId": "aa0ce596-d318-419c-9d9a-9dc900e2b218",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    }
+  ],
+  "before": {
+    "mcp-image": {
+      "total": 55,
+      "ok": 4,
+      "affected": 51,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0511",
+        "rg-labuser-0512",
+        "rg-labuser-0513",
+        "rg-labuser-0593",
+        "rg-labuser-0594",
+        "rg-labuser-0595",
+        "rg-labuser-0596",
+        "rg-labuser-0597"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 55,
+          "affected": 51,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "counts": {
+    "mcp-image": {
+      "total": 55,
+      "ok": 4,
+      "affected": 51,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0511",
+        "rg-labuser-0512",
+        "rg-labuser-0513",
+        "rg-labuser-0593",
+        "rg-labuser-0594",
+        "rg-labuser-0595",
+        "rg-labuser-0596",
+        "rg-labuser-0597"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 55,
+          "affected": 51,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "deployments": []
+}

@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 1,
+  "verb": "fix",
+  "faults": [
+    "mcp-image"
+  ],
+  "ring": "known",
+  "managementGroup": "mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191",
+  "who": "mhh-jbergfeld@netherlands.microhack.cloud",
+  "startedAt": "2026-12-17T19:39:12.8320215+01:00",
+  "finishedAt": "2026-12-17T19:43:43.3281054+01:00",
+  "args": {
+    "ManagementGroup": "mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191",
+    "Fault": "mcp-image",
+    "Ring": "known",
+    "Verb": "fix"
+  },
+  "scope": {
+    "labs": 55,
+    "events": [
+      {
+        "name": "E1",
+        "mg": "mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191",
+        "platform": "3eec649f-7a5b-4322-a255-152149d37f04",
+        "labs": 55
+      }
+    ]
+  },
+  "artifacts": "C:\\Users\\jbergfeld\\AppData\\Local\\Temp\\bootcamp-doctor-20261217-193912-a8082738ddd14a08978c488470a3d2a1",
+  "deployments": [],
+  "results": [
+    {
+      "ResourceGroup": "rg-labuser-0511",
+      "SubscriptionId": "3eec649f-7a5b-4322-a255-152149d37f04",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0593",
+      "SubscriptionId": "3eec649f-7a5b-4322-a255-152149d37f04",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0512",
+      "SubscriptionId": "3eec649f-7a5b-4322-a255-152149d37f04",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0513",
+      "SubscriptionId": "3eec649f-7a5b-4322-a255-152149d37f04",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0594",
+      "SubscriptionId": "3eec649f-7a5b-4322-a255-152149d37f04",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    }
+  ],
+  "counts": {
+    "mcp-image": {
+      "total": 55,
+      "ok": 5,
+      "affected": 50,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0511",
+        "rg-labuser-0512",
+        "rg-labuser-0513",
+        "rg-labuser-0593",
+        "rg-labuser-0594",
+        "rg-labuser-0595",
+        "rg-labuser-0596",
+        "rg-labuser-0597"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 55,
+          "affected": 50,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "after": {
+    "mcp-image": {
+      "total": 5,
+      "ok": 0,
+      "affected": 0,
+      "fixed": 5,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 5,
+          "affected": 0,
+          "error": 0
+        }
+      }
+    }
+  },
+  "before": {
+    "mcp-image": {
+      "total": 55,
+      "ok": 5,
+      "affected": 50,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0511",
+        "rg-labuser-0512",
+        "rg-labuser-0513",
+        "rg-labuser-0593",
+        "rg-labuser-0594",
+        "rg-labuser-0595",
+        "rg-labuser-0596",
+        "rg-labuser-0597"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 55,
+          "affected": 50,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "labs": [
+    "rg-labuser-0511",
+    "rg-labuser-0512",
+    "rg-labuser-0513",
+    "rg-labuser-0593",
+    "rg-labuser-0594"
+  ]
+}

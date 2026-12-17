@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "verb": "fix",
+  "faults": [
+    "mcp-image"
+  ],
+  "ring": "1",
+  "managementGroup": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+  "who": "mhh-jbergfeld@netherlands.microhack.cloud",
+  "startedAt": "2026-12-17T19:04:37.9025371+01:00",
+  "finishedAt": "2026-12-17T19:08:55.7622061+01:00",
+  "args": {
+    "ManagementGroup": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+    "Fault": "mcp-image",
+    "Ring": "1",
+    "Lab": "0430",
+    "Verb": "fix"
+  },
+  "scope": {
+    "labs": 83,
+    "events": [
+      {
+        "name": "E1",
+        "mg": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+        "platform": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+        "labs": 83
+      }
+    ]
+  },
+  "artifacts": "C:\\Users\\jbergfeld\\AppData\\Local\\Temp\\bootcamp-doctor-20261217-190437-df89adc00ad249fc94a29b2f8054353f",
+  "counts": {
+    "mcp-image": {
+      "total": 83,
+      "ok": 1,
+      "affected": 80,
+      "fixed": 0,
+      "skipped": 2,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0290",
+        "rg-labuser-0291",
+        "rg-labuser-0292",
+        "rg-labuser-0293",
+        "rg-labuser-0294",
+        "rg-labuser-0295",
+        "rg-labuser-0296",
+        "rg-labuser-0297"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 83,
+          "affected": 80,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "results": [
+    {
+      "ResourceGroup": "rg-labuser-0430",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    }
+  ],
+  "after": {
+    "mcp-image": {
+      "total": 1,
+      "ok": 0,
+      "affected": 0,
+      "fixed": 1,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      }
+    }
+  },
+  "before": {
+    "mcp-image": {
+      "total": 83,
+      "ok": 1,
+      "affected": 80,
+      "fixed": 0,
+      "skipped": 2,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0290",
+        "rg-labuser-0291",
+        "rg-labuser-0292",
+        "rg-labuser-0293",
+        "rg-labuser-0294",
+        "rg-labuser-0295",
+        "rg-labuser-0296",
+        "rg-labuser-0297"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 83,
+          "affected": 80,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "deployments": [],
+  "labs": [
+    "rg-labuser-0430"
+  ]
+}

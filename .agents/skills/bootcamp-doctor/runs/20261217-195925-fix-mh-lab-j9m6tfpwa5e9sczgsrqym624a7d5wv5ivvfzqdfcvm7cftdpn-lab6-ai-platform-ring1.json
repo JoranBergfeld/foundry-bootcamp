@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "verb": "fix",
+  "faults": [
+    "lab6-ai-platform"
+  ],
+  "ring": "1",
+  "managementGroup": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+  "who": "mhh-jbergfeld@netherlands.microhack.cloud",
+  "startedAt": "2026-12-17T19:59:25.9548933+01:00",
+  "finishedAt": "2026-12-17T19:59:51.6985381+01:00",
+  "args": {
+    "ManagementGroup": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+    "Fault": "lab6-ai-platform",
+    "Ring": "1",
+    "Lab": "0430",
+    "Approve": true,
+    "Verb": "fix"
+  },
+  "scope": {
+    "labs": 99,
+    "events": [
+      {
+        "name": "E1",
+        "mg": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+        "platform": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+        "labs": 99
+      }
+    ]
+  },
+  "artifacts": "C:\\Users\\jbergfeld\\AppData\\Local\\Temp\\bootcamp-doctor-20261217-195925-bddbcca8b76546b0b917bc7071522ad6",
+  "before": {
+    "lab6-ai-platform": {
+      "total": 1,
+      "ok": 1,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "results": [],
+  "counts": {
+    "lab6-ai-platform": {
+      "total": 1,
+      "ok": 1,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "deployments": [],
+  "after": {
+    "lab6-ai-platform": {
+      "total": 0,
+      "ok": 0,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0
+    }
+  },
+  "note": "nothing to fix"
+}

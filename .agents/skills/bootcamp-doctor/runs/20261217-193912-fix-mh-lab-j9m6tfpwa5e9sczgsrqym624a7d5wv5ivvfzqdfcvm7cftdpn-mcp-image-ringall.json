@@ -1,0 +1,781 @@
+{
+  "schemaVersion": 1,
+  "verb": "fix",
+  "faults": [
+    "mcp-image"
+  ],
+  "ring": "all",
+  "managementGroup": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+  "who": "mhh-jbergfeld@netherlands.microhack.cloud",
+  "startedAt": "2026-12-17T19:39:12.0595352+01:00",
+  "finishedAt": "2026-12-17T19:58:19.1338086+01:00",
+  "args": {
+    "ManagementGroup": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+    "Fault": "mcp-image",
+    "Ring": "all",
+    "Verb": "fix"
+  },
+  "scope": {
+    "labs": 91,
+    "events": [
+      {
+        "name": "E1",
+        "mg": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+        "platform": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+        "labs": 91
+      }
+    ]
+  },
+  "artifacts": "C:\\Users\\jbergfeld\\AppData\\Local\\Temp\\bootcamp-doctor-20261217-193911-4de39c80e7824b678cbf3ecac4cbbf16",
+  "after": {
+    "mcp-image": {
+      "total": 84,
+      "ok": 0,
+      "affected": 0,
+      "fixed": 44,
+      "skipped": 0,
+      "error": 40,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 84,
+          "affected": 0,
+          "error": 40
+        }
+      }
+    }
+  },
+  "counts": {
+    "mcp-image": {
+      "total": 91,
+      "ok": 7,
+      "affected": 84,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0295",
+        "rg-labuser-0296",
+        "rg-labuser-0297",
+        "rg-labuser-0298",
+        "rg-labuser-0299",
+        "rg-labuser-0301",
+        "rg-labuser-0302",
+        "rg-labuser-0303"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 91,
+          "affected": 84,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "before": {
+    "mcp-image": {
+      "total": 91,
+      "ok": 7,
+      "affected": 84,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0295",
+        "rg-labuser-0296",
+        "rg-labuser-0297",
+        "rg-labuser-0298",
+        "rg-labuser-0299",
+        "rg-labuser-0301",
+        "rg-labuser-0302",
+        "rg-labuser-0303"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 91,
+          "affected": 84,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "labs": [
+    "rg-labuser-0295",
+    "rg-labuser-0296",
+    "rg-labuser-0297",
+    "rg-labuser-0298",
+    "rg-labuser-0299",
+    "rg-labuser-0301",
+    "rg-labuser-0302",
+    "rg-labuser-0303",
+    "rg-labuser-0304",
+    "rg-labuser-0305",
+    "rg-labuser-0306",
+    "rg-labuser-0335",
+    "rg-labuser-0336",
+    "rg-labuser-0337",
+    "rg-labuser-0338",
+    "rg-labuser-0339",
+    "rg-labuser-0340",
+    "rg-labuser-0341",
+    "rg-labuser-0342",
+    "rg-labuser-0343",
+    "rg-labuser-0344",
+    "rg-labuser-0345",
+    "rg-labuser-0346",
+    "rg-labuser-0347",
+    "rg-labuser-0348",
+    "rg-labuser-0349",
+    "rg-labuser-0350",
+    "rg-labuser-0351",
+    "rg-labuser-0352",
+    "rg-labuser-0353",
+    "rg-labuser-0354",
+    "rg-labuser-0355",
+    "rg-labuser-0356",
+    "rg-labuser-0357",
+    "rg-labuser-0358",
+    "rg-labuser-0359",
+    "rg-labuser-0360",
+    "rg-labuser-0384",
+    "rg-labuser-0385",
+    "rg-labuser-0386",
+    "rg-labuser-0387",
+    "rg-labuser-0388",
+    "rg-labuser-0389",
+    "rg-labuser-0390",
+    "rg-labuser-0391",
+    "rg-labuser-0392",
+    "rg-labuser-0393",
+    "rg-labuser-0394",
+    "rg-labuser-0395",
+    "rg-labuser-0402",
+    "rg-labuser-0403",
+    "rg-labuser-0404",
+    "rg-labuser-0405",
+    "rg-labuser-0406",
+    "rg-labuser-0422",
+    "rg-labuser-0423",
+    "rg-labuser-0424",
+    "rg-labuser-0425",
+    "rg-labuser-0426",
+    "rg-labuser-0427",
+    "rg-labuser-0428",
+    "rg-labuser-0429",
+    "rg-labuser-0431",
+    "rg-labuser-0432",
+    "rg-labuser-0433",
+    "rg-labuser-0434",
+    "rg-labuser-0435",
+    "rg-labuser-0436",
+    "rg-labuser-0437",
+    "rg-labuser-0438",
+    "rg-labuser-0439",
+    "rg-labuser-0465",
+    "rg-labuser-0466",
+    "rg-labuser-0467",
+    "rg-labuser-0468",
+    "rg-labuser-0469",
+    "rg-labuser-0470",
+    "rg-labuser-0471",
+    "rg-labuser-0472",
+    "rg-labuser-0473",
+    "rg-labuser-0474",
+    "rg-labuser-0475",
+    "rg-labuser-0476",
+    "rg-labuser-0477"
+  ],
+  "results": [
+    {
+      "ResourceGroup": "rg-labuser-0346",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0404",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0301",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0358",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0425",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0337",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0394",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0467",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0303",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0423",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0439",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "Deployment started while queued: /subscriptions/1288e138-1195-4c64-a9c1-999f81ebe23a/resourceGroups/rg-labuser-0476"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0435",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "Deployment started while queued: /subscriptions/1288e138-1195-4c64-a9c1-999f81ebe23a/resourceGroups/rg-labuser-0476"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0472",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "Deployment started while queued: /subscriptions/1288e138-1195-4c64-a9c1-999f81ebe23a/resourceGroups/rg-labuser-0476"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0387",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "Deployment started while queued: /subscriptions/1288e138-1195-4c64-a9c1-999f81ebe23a/resourceGroups/rg-labuser-0476"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0424",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "Deployment started while queued: /subscriptions/1288e138-1195-4c64-a9c1-999f81ebe23a/resourceGroups/rg-labuser-0476"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0466",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "Deployment started while queued: /subscriptions/1288e138-1195-4c64-a9c1-999f81ebe23a/resourceGroups/rg-labuser-0476"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0465",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "Deployment started while queued: /subscriptions/1288e138-1195-4c64-a9c1-999f81ebe23a/resourceGroups/rg-labuser-0476"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0436",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "Deployment started while queued: /subscriptions/1288e138-1195-4c64-a9c1-999f81ebe23a/resourceGroups/rg-labuser-0476"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0355",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "Deployment started while queued: /subscriptions/1288e138-1195-4c64-a9c1-999f81ebe23a/resourceGroups/rg-labuser-0476"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0476",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "Deployment started while queued: /subscriptions/1288e138-1195-4c64-a9c1-999f81ebe23a/resourceGroups/rg-labuser-0476"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0347",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0360",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0431",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0434",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0437",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0473",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0438",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0403",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0427",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0475",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0342",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0353",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0302",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0359",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0469",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0349",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0471",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0304",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0391",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0422",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0340",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0432",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0477",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0393",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0341",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0354",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0295",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0350",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0402",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0299",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0352",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0428",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0356",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0468",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0426",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0433",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0298",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0348",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0386",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0395",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0385",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0336",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0388",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0339",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0351",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0384",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0357",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0335",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0338",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0405",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0344",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0305",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0343",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0392",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0474",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0345",
+      "SubscriptionId": "8378114c-2ec8-4f41-b0f6-64a93eea3374",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0296",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0389",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0297",
+      "SubscriptionId": "bceadaba-40fe-4073-9726-5ae7b59701ec",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0429",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "error",
+      "Detail": "MCP repairs were not all verified healthy."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0470",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0306",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0390",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0406",
+      "SubscriptionId": "7fad67d0-f491-4176-a285-8193c34c6518",
+      "Fault": "mcp-image",
+      "Status": "fixed",
+      "Detail": ""
+    }
+  ],
+  "deployments": []
+}
