@@ -2,6 +2,11 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-17 09:13 +01:00: Stresstest 3 runner storage follow-up (#125)
+
+- **Who/scope:** @jochenvw via Copilot CLI; NL runner for `rg-labuser-0288` through `0637`, read-only. `az monitor log-analytics query` found ~2.5 MB of collected container messages, not a measurement of local files.
+- **Evidence:** the hub starts a child process per lab. Expanded Linux amd64 azd and extension artifacts total 285.7 MiB with representative dependency versions. Retaining 332-333 installs predicts 92.6-92.9 GiB versus 93.4 GiB observed. Strong match, not a directory census. See #125 for per-job cleanup and verification at concurrency 20.
+
 ## 2026-12-17 07:50 +01:00: Stresstest 3 recheck; runner eviction confirmed (#125)
 
 - **Who/scope:** @jochenvw via Copilot CLI; read-only, `rg-labuser-0288` through `0637`, `rg-ai-platform` and NL hub diagnostics. No `-Fix` or Azure writes.
