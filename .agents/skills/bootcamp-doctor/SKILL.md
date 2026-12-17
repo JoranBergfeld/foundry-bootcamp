@@ -77,6 +77,8 @@ End every doctor run with both tracks per fault, for example "fixed in place: 31
 
 ## Procedure: preflight → detect → size → fix in rings → verify → record
 
+**Keep the user informed in chat.** Announce the selected events at the start. Report each phase change and update at least once a minute during long runs, including waits for Azure. Combine concurrent runs into one short update with one line per event: phase, fault and ring, completed/total when available, blockers and next step. Flag failures or approval requests immediately. Count a repair as fixed only after verification. Finish with verified fixes, remaining issues, skips and errors per event.
+
 **Mass failure** (many labs broken after a deployment):
 
 1. `doctor.ps1 preflight -ManagementGroup <id>`. Exit 1: stop, have the user log in, rerun. Once per day, before the first sweep: `scripts/grant-organizer-data-roles.ps1 -ManagementGroup <id> -Fix` (see Prerequisites).
