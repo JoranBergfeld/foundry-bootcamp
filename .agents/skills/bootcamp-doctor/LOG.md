@@ -2,6 +2,13 @@
 
 Record of every bootcamp-doctor action on a live event, newest first. Format: see `SKILL.md`, Ground rules.
 
+## 2026-12-17 07:50 +01:00: Stresstest 3 recheck; runner eviction confirmed (#125)
+
+- **Who/scope:** @jochenvw via Copilot CLI; read-only, `rg-labuser-0288` through `0637`, `rg-ai-platform` and NL hub diagnostics. No `-Fix` or Azure writes.
+- **Runner:** `az monitor log-analytics query` matched the event, management group and 0601 in `ContainerLogV2` to `jr-02e29aaa9b574200b796e37073363fac-hlxq2`. `KubeEvents` shows eviction for low ephemeral storage at 03:21:47 UTC (93.4 GiB used, request zero), then `BackoffLimitExceeded` two seconds later. This resolves the earlier uncertainty for the 37 unfinished jobs. Measure scratch growth including azd install trees; the disk consumer is not yet proven.
+- **NAT:** NL AKS uses the NAT gateway on both node subnets (microsoft/microhack-hub#161, #120). Azure Monitor 20:00-04:00 UTC: 202,047 SNAT attempts, zero failures or packet drops.
+- **Doctor:** `check-labs.ps1 -Only` for 0291, 0292, 0331, 0433, 0601, 0620 omitted the empty groups and missed the stale store. Report-only `fix-lab6-ai-platform.ps1` across the 35 subscriptions reported 276/322 healthy. Paginated ARM role checks confirmed all three exact grants for 0369 and the other 276 completions; 45 projects lack grants and 28 labs lack projects. Resolve #122 before recovery. See #125 for roster-based detection, stable per-allocation naming and resume proposals.
+
 ## 2026-12-17 07:42 +01:00: Stresstest 3 provisioning investigation; 277 complete, 36 failed, 37 unfinished
 
 - **Who:** @jochenvw via Copilot CLI; investigation only.
@@ -23,7 +30,7 @@ Record of every bootcamp-doctor action on a live event, newest first. Format: se
 | Unfinished run tail | 0601-0620 started without a terminal record; 0621-0637 never started in the export. 0601 has gateway connections but no gateway grants. Recheck still shows 19 successful-core-only groups and 18 without deployments. Last lab-hook ARM progress: 03:24:02 UTC (04:24 CET). | Establish execution/pod is inactive before resuming the missing steps; do not race a live job. | Evidence added to #106; PR #119 not merged |
 | Platform role budget | ARM returns 3,900 assignments, of which 27 are inherited management-group grants. **3,873 local**, 127 free. Remaining 73 lab identities require 219 gateway grants: minimum final **4,092**, 92 over the 4,000 limit. Platform/models/gateway themselves succeeded. | Before recovery, approve a safe group-based viewer/monitoring consolidation: grant and verify group access before removing redundant direct grants. Preserve runtime identity isolation. Dedicated platform subscription is a more disruptive alternative. | New #122 |
 
-- **Unresolved boundary:** the export ends mid-job 333, without a final runner status. The console API returns 401 in this shell. Azure and the log prove missing work, but not whether the runner was canceled, terminated, hung, or lost its output stream. No claim that SNAT exhaustion, token expiry, quota or a job deadline caused the tail; authenticated execution metadata/pod outcome is needed. No hub investigation outside the user's management-group scope.
+- **Runner outcome:** the export ends mid-job 333 without a final status. The subsequent hub check above confirmed eviction (#125).
 - **Recovery order proposed:** confirm runner outcome; resolve role budget; pilot additive toolbox repair and alternate-name Search recovery; reconcile provider failures and timed-out writes; resume unfinished jobs/steps; verify readiness and publish credentials. Do not blanket-rerun all 350 or delete labs. Resource-creating repairs require explicit approval.
 - **Persistence:** created #122/#123/#124, commented on #75/#92/#99/#106; docs-only log goes directly to `main`. No provisioning-code changes. Local checkout began on `feat/resume-lab-steps`; its resume/event-fix code is not merged and must not be confused with the event's deployed revision.
 - **Artifacts:** session `dcf99013-6b0f-44c1-b7c0-7b9747e39332\files`: `stresstest3-status.csv` (350 rows), `stresstest3-sweep.json`, `stresstest3-console-summary.json`, `stresstest3-core-failure-details.json`, `stresstest3-toolbox-root-cause.json`, `stresstest3-empty-group-activity.json`, `stresstest3-platform.json`, `stresstest3-tail-recheck.json`. Raw API bodies and console exports are not committed.
