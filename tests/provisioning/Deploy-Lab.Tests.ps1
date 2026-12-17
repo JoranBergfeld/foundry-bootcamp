@@ -15,7 +15,7 @@ BeforeAll {
     function Get-MhhStableHash { param($InputString, $Length) }
     function Remove-MhhResourceGroup { param($ResourceGroupName) }
     function Get-AzResourceLock { param($ResourceGroupName) }
-    function Get-AzResourceGroupDeployment { param($ResourceGroupName) }
+    function Get-AzResourceGroupDeployment { param($ResourceGroupName, $Name) }
     function Get-AzRoleAssignment { param($Scope) }
     function Remove-AzRoleAssignment { param($ObjectId, $RoleDefinitionId, $Scope) }
     function New-AzResourceGroup { param($Name, $Location) }
@@ -204,7 +204,7 @@ Describe 'Runner azd bootstrap' {
     It 'keeps an operator-installed azd without downloading' {
         Mock Get-Command { [pscustomobject]@{ Name = 'azd' } } -ParameterFilter { $Name -eq 'azd' }
         Mock Invoke-WebRequest {}
-        Initialize-BootcampAzd
+        Initialize-BootcampAzd -RunDirectory $TestDrive
         Should -Invoke Invoke-WebRequest -Times 0 -Exactly
     }
 
@@ -212,7 +212,7 @@ Describe 'Runner azd bootstrap' {
         Mock Get-Command {} -ParameterFilter { $Name -eq 'azd' }
         Mock Get-BootcampAzdPlatform { 'linux-amd64' }
         Mock Invoke-WebRequest { Set-Content -LiteralPath $OutFile -Value 'tampered' }
-        { Initialize-BootcampAzd } | Should -Throw '*SHA-256*No resources were changed*'
+        { Initialize-BootcampAzd -RunDirectory $TestDrive } | Should -Throw '*SHA-256*No resources were changed*'
         $env:PATH | Should -Be $script:PreviousPath
         $env:AZD_CONFIG_DIR | Should -Be $script:PreviousAzdConfig
     }
@@ -231,14 +231,12 @@ Describe 'Runner azd bootstrap' {
                 Set-Content -LiteralPath (Join-Path $args[3] 'azd-linux-amd64') -Value 'binary'
                 $global:LASTEXITCODE = 0
             }
-            $env:TEMP = $env:TMP = $env:TMPDIR = $TestDrive
+            $env:TMPDIR = $TestDrive
             $script:InstallTemps = [System.Collections.Generic.List[string]]::new()
             Mock Invoke-BootcampAzd {
                 if ($Arguments[0] -eq 'extension') {
                     $env:TMPDIR | Should -Not -Be $TestDrive
                     $env:TMPDIR | Should -Be (Join-Path (Split-Path $env:AZD_CONFIG_DIR) 'tmp')
-                    $env:TMP | Should -Be $env:TMPDIR
-                    $env:TEMP | Should -Be $env:TMPDIR
                     $env:TMPDIR | Should -Exist
                     $script:InstallTemps.Add($env:TMPDIR)
                 }
@@ -251,14 +249,19 @@ Describe 'Runner azd bootstrap' {
             }
         }
 
-        It 'gives each bootstrap private dependency downloads and restores the caller temp environment' {
-            Initialize-BootcampAzd
-            $env:TEMP | Should -Be $TestDrive
-            $env:TMP | Should -Be $TestDrive
-            $env:TMPDIR | Should -Be $TestDrive
-            Initialize-BootcampAzd
+        It 'keeps azd binaries, config and dependency downloads inside a unique run directory' {
+            Initialize-BootcampAzd -RunDirectory $TestDrive
+            $env:TMPDIR | Should -Be (Join-Path (Split-Path $env:AZD_CONFIG_DIR) 'tmp')
+            $env:TEMP | Should -Be $script:PreviousTemp
+            $env:TMP | Should -Be $script:PreviousTmp
+            Initialize-BootcampAzd -RunDirectory $TestDrive
             $script:InstallTemps.Count | Should -Be 8
             @($script:InstallTemps | Select-Object -Unique).Count | Should -Be 2
+            foreach ($root in $script:BootstrapRoots) {
+                [IO.Path]::GetFullPath($root).StartsWith(
+                    [IO.Path]::GetFullPath($TestDrive), [StringComparison]::OrdinalIgnoreCase) |
+                    Should -BeTrue
+            }
         }
 
         It 'installs pinned versions when agents dependencies installed newer versions' {
@@ -279,26 +282,24 @@ Describe 'Runner azd bootstrap' {
                 $script:InstalledVersions[$name] = $requestedVersion
             }
 
-            Initialize-BootcampAzd
+            Initialize-BootcampAzd -RunDirectory $TestDrive
             foreach ($extension in $script:BootcampAzdExtensions.GetEnumerator()) {
                 $script:InstalledVersions[$extension.Key] | Should -Be $extension.Value
             }
         }
 
-        It 'restores unset temp variables and propagates an extension install failure' {
-            $env:TEMP = $env:TMP = $env:TMPDIR = $null
+        It 'keeps run temp isolated and propagates an extension install failure' {
+            $env:TMPDIR = $null
             Mock Invoke-BootcampAzd {
                 if ($Arguments[0] -eq 'extension') {
                     $env:TMPDIR | Should -Be (Join-Path (Split-Path $env:AZD_CONFIG_DIR) 'tmp')
-                    $env:TMP | Should -Be $env:TMPDIR
-                    $env:TEMP | Should -Be $env:TMPDIR
                     throw 'dependency install failed'
                 }
             }
-            { Initialize-BootcampAzd } | Should -Throw '*dependency install failed*'
-            $env:TEMP | Should -BeNullOrEmpty
-            $env:TMP | Should -BeNullOrEmpty
-            $env:TMPDIR | Should -BeNullOrEmpty
+            { Initialize-BootcampAzd -RunDirectory $TestDrive } | Should -Throw '*dependency install failed*'
+            $env:TMPDIR | Should -Be (Join-Path (Split-Path $env:AZD_CONFIG_DIR) 'tmp')
+            $env:TEMP | Should -Be $script:PreviousTemp
+            $env:TMP | Should -Be $script:PreviousTmp
         }
     }
 }
@@ -307,6 +308,8 @@ Describe 'MicroHack Foundry provisioning hook' {
     BeforeEach {
         $script:PreviousOptIn = $env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING
         $script:PreviousSkipLab5 = $env:BOOTCAMP_SKIP_LAB5
+        $script:PreviousEventId = $env:MHH_EVENTID
+        $env:MHH_EVENTID = 'test-event-123'
         $env:BOOTCAMP_SKIP_LAB5 = 'true'
         $script:PreviousSkipLab4 = $env:BOOTCAMP_SKIP_LAB4
         $env:BOOTCAMP_SKIP_LAB4 = 'true'
@@ -418,6 +421,7 @@ Describe 'MicroHack Foundry provisioning hook' {
         $env:BOOTCAMP_ORGANIZER_INITIAL_PROVISIONING = $script:PreviousOptIn
         $env:BOOTCAMP_SKIP_LAB5 = $script:PreviousSkipLab5
         $env:BOOTCAMP_SKIP_LAB4 = $script:PreviousSkipLab4
+        $env:MHH_EVENTID = $script:PreviousEventId
         Remove-Variable -Name ProvisioningTestDataPlane, ProvisioningTestCoreDeployment -Scope Global -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath Function:\global:azd -ErrorAction SilentlyContinue
     }
@@ -663,7 +667,9 @@ $global:Lab4ProvisionInputs += $Outputs
             $ResourceGroupName -eq 'participant' -and
             $RgOwnerEntraObjectIds[0] -eq '00000000-0000-0000-0000-000000000002' -and
             $TemplateParameterObject.participantObjectIds[0] -eq '00000000-0000-0000-0000-000000000002' -and
-            $TemplateParameterObject.existingSearchServiceSkus.Count -eq 0
+            $TemplateParameterObject.existingSearchServiceSkus.Count -eq 0 -and
+            $TemplateParameterObject.existingSearchServiceNames.Count -eq 0 -and
+            $TemplateParameterObject.eventId -eq 'test-event-123'
         }
         $credentials.Count | Should -Be 22
         $values = @{}
@@ -692,7 +698,20 @@ $global:Lab4ProvisionInputs += $Outputs
         $staged = Join-Path $TestDrive 'shared-content'
         Copy-Item (Join-Path $PSScriptRoot '..\..\labautomation') $staged -Recurse
         $global:SharedContent = $staged
+        $environmentBefore = @{
+            Path = $env:PATH
+            AzdConfigDir = $env:AZD_CONFIG_DIR
+            AzdTelemetry = $env:AZURE_DEV_COLLECT_TELEMETRY
+            Temp = $env:TEMP
+            Tmp = $env:TMP
+            TmpDir = $env:TMPDIR
+        }
         Mock Invoke-MhhDeploymentWithRegionFallback {
+            $global:RunSnapshot = $env:BOOTCAMP_CONTENT_SNAPSHOT
+            $env:PATH = 'private-run-path'
+            $env:AZD_CONFIG_DIR = 'private-run-config'
+            $env:AZURE_DEV_COLLECT_TELEMETRY = 'no'
+            $env:TMPDIR = 'private-run-temp'
             Remove-Item -LiteralPath $global:SharedContent -Recurse -Force
             & $global:ProvisioningTestCoreDeployment
         }
@@ -701,8 +720,15 @@ $global:Lab4ProvisionInputs += $Outputs
             ($credentials | Where-Object { $_.HackboxCredential.name -eq 'BaselineIndexName' }).HackboxCredential.value |
                 Should -Be 'bootcamp-baseline-v1'
             $env:BOOTCAMP_CONTENT_SNAPSHOT | Should -BeNullOrEmpty
+            Test-Path -LiteralPath $global:RunSnapshot | Should -BeFalse
+            $env:PATH | Should -Be $environmentBefore.Path
+            $env:AZD_CONFIG_DIR | Should -Be $environmentBefore.AzdConfigDir
+            $env:AZURE_DEV_COLLECT_TELEMETRY | Should -Be $environmentBefore.AzdTelemetry
+            $env:TEMP | Should -Be $environmentBefore.Temp
+            $env:TMP | Should -Be $environmentBefore.Tmp
+            $env:TMPDIR | Should -Be $environmentBefore.TmpDir
         } finally {
-            Remove-Variable SharedContent -Scope Global
+            Remove-Variable SharedContent, RunSnapshot -Scope Global -ErrorAction SilentlyContinue
         }
     }
 
@@ -727,14 +753,16 @@ $global:Lab4ProvisionInputs += $Outputs
         @{ Sku = 'basic' }
         @{ Sku = 'serverless' }
     ) {
-        Mock Get-AzResource { @{ ResourceType = 'Microsoft.Search/searchServices'; Name = 'srch-example' } }
+        Mock Get-AzResource { @{ ResourceType = 'Microsoft.Search/searchServices'; Name = 'srch-example'; Tags = @{ 'bootcamp-managed' = 'foundry-bootcamp' } } }
         Mock Invoke-AzRestMethod { @{ Content = "{`"sku`":{`"name`":`"$Sku`"}}" } }
         & $script:Hook @script:Inputs | Out-Null
         Should -Invoke Invoke-AzRestMethod -Times 1 -Exactly -ParameterFilter {
             $Method -eq 'GET' -and $Path -eq '/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/participant/providers/Microsoft.Search/searchServices/srch-example?api-version=2026-11-01'
         }
         Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
-            $Mode -eq 'Incremental' -and $TemplateParameterObject.existingSearchServiceSkus['srch-example'] -eq $Sku
+            $Mode -eq 'Incremental' -and $TemplateParameterObject.existingSearchServiceSkus['srch-example'] -eq $Sku -and
+            $TemplateParameterObject.existingSearchServiceNames.Count -eq 1 -and
+            $TemplateParameterObject.existingSearchServiceNames[0] -eq 'srch-example'
         }
         Should -Invoke Invoke-MhhDeploymentWithRegionFallback -Times 0
         Should -Invoke Remove-MhhResourceGroup -Times 0
@@ -745,11 +773,63 @@ $global:Lab4ProvisionInputs += $Outputs
         @{ Response = '{"sku":null}' }
         @{ Response = '{"sku":{}}' }
     ) {
-        Mock Get-AzResource { @{ ResourceType = 'Microsoft.Search/searchServices'; Name = 'srch-example' } }
+        Mock Get-AzResource { @{ ResourceType = 'Microsoft.Search/searchServices'; Name = 'srch-example'; Tags = @{ 'bootcamp-managed' = 'foundry-bootcamp' } } }
         Mock Invoke-AzRestMethod { @{ Content = $Response } }
         { & $script:Hook @script:Inputs } | Should -Throw '*no readable SKU*No tier change was attempted*'
         Should -Invoke New-AzResourceGroupDeployment -Times 0
         Should -Invoke Invoke-MhhDeploymentWithRegionFallback -Times 0
+    }
+
+    It 'requires an event ID for new Search and refuses an unverified existing service' {
+        $env:MHH_EVENTID = $null
+        { & $script:Hook @script:Inputs } | Should -Throw '*MHH_EVENTID is required*No resources were changed*'
+        Should -Invoke New-AzResourceGroupDeployment -Times 0
+        Should -Invoke Remove-AzRoleAssignment -Times 0
+        Should -Invoke Invoke-MhhDeploymentWithRegionFallback -Times 0
+
+        Mock Get-AzResource { @{ ResourceType = 'Microsoft.Search/searchServices'; Name = 'srch-abcdefghijklm' } }
+        { & $script:Hook @script:Inputs } | Should -Throw '*MHH_EVENTID is required*No resources were changed*'
+        Should -Invoke New-AzResourceGroupDeployment -Times 0
+        Should -Invoke Remove-AzRoleAssignment -Times 0
+
+        Mock Get-AzResource { @{ ResourceType = 'Microsoft.Search/searchServices'; Name = 'srch-abcdefghijklm'; Tags = @{ 'bootcamp-managed' = 'foundry-bootcamp' } } }
+        Mock Invoke-AzRestMethod { @{ Content = '{"sku":{"name":"basic"}}' } }
+        & $script:Hook @script:Inputs | Out-Null
+        Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
+            $TemplateParameterObject.eventId -eq '' -and
+            $TemplateParameterObject.existingSearchServiceNames[0] -eq 'srch-abcdefghijklm' -and
+            $TemplateParameterObject.ownedSearchServiceNames[0] -eq 'srch-abcdefghijklm' -and
+            $TemplateParameterObject.preservedSearchServiceName -eq 'srch-abcdefghijklm'
+        }
+    }
+
+    It 'recognizes a legacy Search service from a prior bootcamp deployment output' {
+        $env:MHH_EVENTID = $null
+        Mock Get-AzResource { @{ ResourceType = 'Microsoft.Search/searchServices'; Name = 'srch-abcdefghijklm' } }
+        Mock Invoke-AzRestMethod { @{ Content = '{"sku":{"name":"basic"}}' } }
+        Mock Get-AzResourceGroupDeployment {
+            @{ Outputs = @{ SearchEndpoint = @{ Value = 'https://srch-abcdefghijklm.search.windows.net' } } }
+        } -ParameterFilter { $Name -eq 'bootcamp-core' }
+
+        & $script:Hook @script:Inputs | Out-Null
+
+        Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
+            $TemplateParameterObject.ownedSearchServiceNames[0] -eq 'srch-abcdefghijklm' -and
+            $TemplateParameterObject.preservedSearchServiceName -eq 'srch-abcdefghijklm'
+        }
+    }
+
+    It 'passes all existing Search services without adopting an unrelated one' {
+        Mock Get-AzResource {
+            @(
+                @{ ResourceType = 'Microsoft.Search/searchServices'; Name = 'srch-one' }
+                @{ ResourceType = 'Microsoft.Search/searchServices'; Name = 'srch-two' }
+            )
+        }
+        & $script:Hook @script:Inputs | Out-Null
+        Should -Invoke New-AzResourceGroupDeployment -Times 1 -Exactly -ParameterFilter {
+            $TemplateParameterObject.existingSearchServiceNames.Count -eq 2
+        }
     }
 
     It 'keeps an existing RG in its own region when that region is a supplied preference' {
@@ -1673,13 +1753,20 @@ $global:Lab4ProvisionInputs += $Outputs
         $search.Count | Should -Be 1
         $search[0].apiVersion | Should -Be '2026-11-01'
         $arm.parameters.existingSearchServiceSkus.defaultValue.Count | Should -Be 0
+        $arm.parameters.existingSearchServiceNames.defaultValue | Should -Be @()
+        $arm.parameters.ownedSearchServiceNames.defaultValue | Should -Be @()
+        $arm.parameters.preservedSearchServiceName.defaultValue | Should -Be ''
         $arm.variables.existingSearchSku | Should -Match "contains\(parameters\('existingSearchServiceSkus'\), variables\('searchName'\)\)"
         $arm.variables.existingSearchSku | Should -Match ", 'serverless'\)"
+        $arm.variables.eventSearchName | Should -Match "uniqueString\(resourceGroup\(\)\.id, parameters\('eventId'\)\)"
+        $arm.variables.selectedSearchName | Should -Match "contains\(parameters\('ownedSearchServiceNames'\), variables\('legacySearchName'\)\)"
+        $arm.variables.searchName | Should -Match "unverified resource"
         $search[0].sku.name | Should -Be "[variables('searchSku')]"
         $search[0].properties | Should -Match "if\(equals\(variables\('searchSku'\), 'basic'\), createObject\('replicaCount', 1, 'partitionCount', 1\), createObject\(\)\)"
         $search[0].properties | Should -Match "'disableLocalAuth', true"
         $search[0].properties | Should -Not -Match 'authOptions'
         $search[0].identity.type | Should -Be 'SystemAssigned'
+        $search[0].tags.'bootcamp-managed' | Should -Be 'foundry-bootcamp'
         $storage = @($arm.resources | Where-Object type -eq 'Microsoft.Storage/storageAccounts')
         $storage.Count | Should -Be 1
         $storage[0].tags | Should -Match 'existingStorageAccountTags'

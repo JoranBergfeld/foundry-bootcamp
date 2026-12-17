@@ -25,14 +25,18 @@ function Invoke-BootcampAzd([string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "azd $($Arguments -join ' ') failed: $($output -join "`n")" }
 }
 
-function Initialize-BootcampAzd {
+function Initialize-BootcampAzd([string]$RunDirectory) {
     # An operator-installed azd keeps its own login and extensions.
     if (Get-Command azd -ErrorAction SilentlyContinue) { return }
+    if ([string]::IsNullOrWhiteSpace($RunDirectory) -or
+        -not (Test-Path -LiteralPath $RunDirectory -PathType Container)) {
+        throw 'A per-run directory is required to install azd safely.'
+    }
     $platform = Get-BootcampAzdPlatform
     if (-not $platform) {
         throw 'azd is not installed. Install azd with the Foundry extensions; automatic installation supports only the Linux MicroHack runner. No resources were changed.'
     }
-    $root = Join-Path ([IO.Path]::GetTempPath()) "bootcamp-azd-$([guid]::NewGuid().ToString('N'))"
+    $root = Join-Path $RunDirectory ".bootcamp-azd-$([guid]::NewGuid().ToString('N'))"
     $bin = Join-Path $root 'bin'
     $null = New-Item -ItemType Directory -Path $bin -Force
     $archive = Join-Path $root 'azd.tar.gz'
@@ -51,22 +55,13 @@ function Initialize-BootcampAzd {
     # Parallel labs share the runner HOME; keep azd config and extensions private to this run.
     $env:AZD_CONFIG_DIR = Join-Path $root 'config'
     $env:AZURE_DEV_COLLECT_TELEMETRY = 'no'
-    # Reuse the platform's lab-isolated Azure CLI login instead of a separate azd login.
-    Invoke-BootcampAzd @('config', 'set', 'auth.useAzCliAuth', 'true')
     # azd stages dependency archives at fixed names in the OS temp directory, not AZD_CONFIG_DIR.
     $temp = Join-Path $root 'tmp'
     $null = New-Item -ItemType Directory -Path $temp -Force
-    $previousTmpDir = $env:TMPDIR
-    $previousTmp = $env:TMP
-    $previousTemp = $env:TEMP
-    try {
-        $env:TMPDIR = $env:TMP = $env:TEMP = $temp
-        foreach ($extension in $script:BootcampAzdExtensions.GetEnumerator()) {
-            Invoke-BootcampAzd @('extension', 'install', $extension.Key, '--version', $extension.Value, '--force', '--no-prompt')
-        }
-    } finally {
-        $env:TMPDIR = $previousTmpDir
-        $env:TMP = $previousTmp
-        $env:TEMP = $previousTemp
+    $env:TMPDIR = $temp
+    # Reuse the platform's lab-isolated Azure CLI login instead of a separate azd login.
+    Invoke-BootcampAzd @('config', 'set', 'auth.useAzCliAuth', 'true')
+    foreach ($extension in $script:BootcampAzdExtensions.GetEnumerator()) {
+        Invoke-BootcampAzd @('extension', 'install', $extension.Key, '--version', $extension.Value, '--force', '--no-prompt')
     }
 }

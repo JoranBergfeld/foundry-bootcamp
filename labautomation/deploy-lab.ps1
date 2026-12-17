@@ -40,10 +40,18 @@ if (-not $env:BOOTCAMP_CONTENT_SNAPSHOT) {
         }
     }
     $env:BOOTCAMP_CONTENT_SNAPSHOT = $snapshot
+    $previousPath = $env:PATH
+    $previousAzdConfigDir = $env:AZD_CONFIG_DIR
+    $previousAzdTelemetry = $env:AZURE_DEV_COLLECT_TELEMETRY
+    $previousTmpDir = $env:TMPDIR
     try {
         & (Join-Path $snapshot 'deploy-lab.ps1') @PSBoundParameters
     } finally {
         $env:BOOTCAMP_CONTENT_SNAPSHOT = $null
+        $env:PATH = $previousPath
+        $env:AZD_CONFIG_DIR = $previousAzdConfigDir
+        $env:AZURE_DEV_COLLECT_TELEMETRY = $previousAzdTelemetry
+        $env:TMPDIR = $previousTmpDir
         Remove-Item -LiteralPath $snapshot -Recurse -Force -ErrorAction SilentlyContinue
     }
     return
@@ -67,7 +75,7 @@ if ($enableLab5) {
 }
 if ($enableLab4 -or $enableLab5) {
     . (Join-Path $PSScriptRoot 'azd-bootstrap.ps1')
-    Initialize-BootcampAzd
+    Initialize-BootcampAzd -RunDirectory $PSScriptRoot
 }
 if ($DeploymentType -eq 'subscription') {
     $stableHash = Get-MhhStableHash ($AllowedEntraUserIds | Sort-Object -Unique) -Length 24
@@ -79,19 +87,6 @@ if ($DeploymentType -eq 'subscription') {
 $context = Get-AzContext
 if (-not $context -or $context.Subscription.Id -ne $SubscriptionId) {
     throw 'The authenticated subscription must match SubscriptionId. MicroHack must supply the authenticated context.'
-}
-
-if ($DeploymentType -eq 'resourcegroup') {
-    $subscriptionScope = "/subscriptions/$SubscriptionId"
-    $readerRoleId = 'acdd72a7-3385-48ef-bd42-f606fba81ae7'
-    $participantReaderAssignments = @(Get-AzRoleAssignment -Scope $subscriptionScope | Where-Object {
-        $_.Scope -eq $subscriptionScope -and $_.ObjectId -in $AllowedEntraUserIds -and
-        ($_.RoleDefinitionId -split '/')[-1] -eq $readerRoleId
-    })
-    foreach ($assignment in $participantReaderAssignments) {
-        $null = Remove-AzRoleAssignment -ObjectId $assignment.ObjectId `
-            -RoleDefinitionId $readerRoleId -Scope $subscriptionScope
-    }
 }
 
 $armToken = (Get-AzAccessToken -ResourceUrl 'https://management.azure.com/').Token
@@ -126,7 +121,22 @@ $group = Get-AzResourceGroup | Where-Object { $_.ResourceGroupName -eq $Resource
 $resources = @(if ($group) { Get-AzResource -ResourceGroupName $ResourceGroupName })
 $existingStorageAccountTags = @{}
 $existingSearchServiceSkus = @{}
+$existingSearchServiceNames = @()
+$ownedSearchServiceNames = @()
 $existingFunctionAppTags = @{}
+$previousCoreDeployment = Get-AzResourceGroupDeployment -ResourceGroupName $ResourceGroupName `
+    -Name 'bootcamp-core' -ErrorAction SilentlyContinue
+$previousSearchEndpoint = ''
+$previousDeploymentOutputs = if ($previousCoreDeployment -and $previousCoreDeployment.PSObject.Properties['Outputs']) {
+    $previousCoreDeployment.Outputs
+} elseif ($previousCoreDeployment -is [System.Collections.IDictionary] -and $previousCoreDeployment.Contains('Outputs')) {
+    $previousCoreDeployment['Outputs']
+} else {
+    $null
+}
+if ($previousDeploymentOutputs -and $previousDeploymentOutputs.SearchEndpoint) {
+    $previousSearchEndpoint = [string]$previousDeploymentOutputs.SearchEndpoint.Value
+}
 foreach ($resource in $resources) {
     if ($resource.ResourceType -eq 'Microsoft.Web/sites') {
         $existingFunctionAppTags[$resource.Name] = $(if ($null -ne $resource.Tags) { $resource.Tags } else { @{} })
@@ -135,9 +145,21 @@ foreach ($resource in $resources) {
         if ([string]::IsNullOrWhiteSpace($resource.Name)) {
             throw 'Search service inventory contains a resource without a name.'
         }
+        $existingSearchServiceNames += $resource.Name
         $path = "/subscriptions/$SubscriptionId/resourceGroups/$ResourceGroupName/providers/Microsoft.Search/searchServices/$($resource.Name)?api-version=2026-11-01"
         $search = (Invoke-AzRestMethod -Method GET -Path $path).Content |
             ConvertFrom-Json -AsHashtable -ErrorAction Stop
+        $searchEndpoint = "https://$($resource.Name).search.windows.net"
+        $resourceTags = @{}
+        if ($resource -is [System.Collections.IDictionary] -and $resource.Contains('Tags')) {
+            $resourceTags = $resource['Tags']
+        } elseif ($resource.PSObject.Properties['Tags']) {
+            $resourceTags = $resource.Tags
+        }
+        $isBootcampSearch = ($resourceTags -and $resourceTags['bootcamp-managed'] -ceq 'foundry-bootcamp') -or
+            ($previousSearchEndpoint -and $previousSearchEndpoint.TrimEnd('/') -ieq $searchEndpoint)
+        if (-not $isBootcampSearch) { continue }
+        $ownedSearchServiceNames += $resource.Name
         if (-not $search -or -not $search.ContainsKey('sku') -or -not $search.sku -or
             -not $search.sku.ContainsKey('name') -or [string]::IsNullOrWhiteSpace($search.sku.name)) {
             throw "Existing Search service '$($resource.Name)' has no readable SKU. No tier change was attempted."
@@ -153,9 +175,22 @@ foreach ($resource in $resources) {
     }
     $existingStorageAccountTags[$resource.Name] = $tags
 }
+$eventId = if ($env:MHH_EVENTID) { $env:MHH_EVENTID.Trim() } else { '' }
+$managedSearchServiceNames = @($ownedSearchServiceNames | Where-Object { $_ -match '^srch-[a-z0-9]{13}$' })
+if ([string]::IsNullOrWhiteSpace($eventId) -and $managedSearchServiceNames.Count -gt 1) {
+    throw "Resource group '$ResourceGroupName' contains multiple bootcamp Search services, but MHH_EVENTID is unavailable to select one safely."
+}
+if ([string]::IsNullOrWhiteSpace($eventId) -and $managedSearchServiceNames.Count -eq 0) {
+    throw 'MHH_EVENTID is required to name a new Azure AI Search service. No resources were changed.'
+}
+$preservedSearchServiceName = if ([string]::IsNullOrWhiteSpace($eventId)) { $managedSearchServiceNames[0] } else { '' }
 $template = Join-Path $PSScriptRoot 'foundry-core.bicep'
 $parameters = @{
     participantObjectIds = $AllowedEntraUserIds
+    eventId = $eventId
+    existingSearchServiceNames = $existingSearchServiceNames
+    ownedSearchServiceNames = $ownedSearchServiceNames
+    preservedSearchServiceName = $preservedSearchServiceName
     provisionerObjectId = $provisionerId.ToString()
     existingStorageAccountTags = $existingStorageAccountTags
     existingSearchServiceSkus = $existingSearchServiceSkus
@@ -264,6 +299,18 @@ foreach ($key in $requiredOutputs) {
 }
 if ([string]::IsNullOrWhiteSpace($coreDeployment.LocationUsed)) {
     throw 'Foundry core deployment is missing required output Region. No credentials were published.'
+}
+if ($DeploymentType -eq 'resourcegroup') {
+    $subscriptionScope = "/subscriptions/$SubscriptionId"
+    $readerRoleId = 'acdd72a7-3385-48ef-bd42-f606fba81ae7'
+    $participantReaderAssignments = @(Get-AzRoleAssignment -Scope $subscriptionScope | Where-Object {
+        $_.Scope -eq $subscriptionScope -and $_.ObjectId -in $AllowedEntraUserIds -and
+        ($_.RoleDefinitionId -split '/')[-1] -eq $readerRoleId
+    })
+    foreach ($assignment in $participantReaderAssignments) {
+        $null = Remove-AzRoleAssignment -ObjectId $assignment.ObjectId `
+            -RoleDefinitionId $readerRoleId -Scope $subscriptionScope
+    }
 }
 
 $baselineIndexName = & (Join-Path $PSScriptRoot 'provision-baseline.ps1') `

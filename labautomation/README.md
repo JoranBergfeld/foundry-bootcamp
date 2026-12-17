@@ -31,11 +31,13 @@ Register `Microsoft.Web`, provide authenticated Azure CLI, and check
 regional Flex quota before allocation. The MicroHack runner image has no azd, so
 `azd-bootstrap.ps1` installs pinned azd 1.40.0 (SHA-256 verified from its GitHub
 release) and the `azure.ai.agents`, `azure.ai.projects`, `azure.ai.skills` and
-`azure.ai.toolboxes` extensions into a per-run temp directory. Extension installs
-also use a private `TMPDIR`/`TMP`/`TEMP`, restored afterwards: azd stages dependency
-archives at fixed filenames outside `AZD_CONFIG_DIR`, so concurrent participant
-jobs otherwise corrupt or remove each other's downloads (checksum errors,
-missing archives or `unexpected EOF`). Installs use `--force` to retain the
+`azure.ai.toolboxes` extensions under that run's private content snapshot. The
+snapshot cleanup removes the binaries, config, extensions and azd temporary
+files on success or failure. The Linux/Go `TMPDIR` stays private for the full
+run and is restored by the per-run wrapper:
+azd stages dependency archives at fixed filenames outside `AZD_CONFIG_DIR`, so
+concurrent participant jobs otherwise corrupt or remove each other's downloads
+(checksum errors, missing archives or `unexpected EOF`). Installs use `--force` to retain the
 compatible pinned versions when another extension has installed newer dependency
 versions. That azd uses the
 platform's lab-isolated Azure CLI login (`auth.useAzCliAuth`), so the runner
@@ -561,7 +563,7 @@ no-auth service; no header or token is needed.
 
 | Resource | Choice |
 |---|---|
-| AI Search | `srch-<uniqueString>`, Serverless for new environments (no replicas/partitions), existing Basic retained at 1 replica/partition; semantic ranker free tier, system-assigned identity, `disableLocalAuth` (Entra only) |
+| AI Search | `srch-<uniqueString(resourceGroup ID, event ID)>` for new allocations; the 13-character `uniqueString` suffix remains randomish and deterministic, so retries of one event reuse the name while distinct events get different names. Existing event-scoped or legacy services are reused only when marked with the bootcamp ownership tag or identified by the prior `bootcamp-core` deployment output; unrelated services are left alone, and a name collision with an unverified service fails closed. New allocations require MicroHack's stable `MHH_EVENTID`. Serverless for new environments (no replicas/partitions), existing Basic retained at 1 replica/partition; semantic ranker free tier, system-assigned identity, `disableLocalAuth` (Entra only) |
 | Storage | `st<uniqueString>`, StorageV2 Standard_LRS, public network access, `SecurityControl=Ignore`, shared key and public blob access disabled, OAuth default, TLS 1.2 |
 | Shared baseline container | `shared-baseline` (private); shared ticket dataset available to all six labs |
 | Shared articles container | `shared-articles` (private); support articles, not owned exclusively by one lab |
@@ -1005,7 +1007,11 @@ $SubscriptionId = '<subscription-id>'
 $ResourceGroupName = 'foundry-lab007'
 $PreferredLocation = @('swedencentral')
 $AllowedEntraUserIds = @('<participant-user-object-id>')
+$env:MHH_EVENTID = '<stable-event-id>'
 ```
+
+Use the same stable `MHH_EVENTID` when retrying the same event. A different
+event ID produces a different deterministic randomish Search suffix.
 
 Sign in interactively with the organizer/admin account in each tool. Do not
 put passwords, access tokens or client secrets in the command or this README:

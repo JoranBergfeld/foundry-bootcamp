@@ -11,6 +11,18 @@ param participantObjectIds array
 @description('Object ID of the authenticated MicroHack provisioner.')
 param provisionerObjectId string
 
+@description('Stable MicroHack event ID used to distinguish Search services for new allocations.')
+param eventId string = ''
+
+@description('Existing Search service names in this resource group, supplied by the provisioning hook.')
+param existingSearchServiceNames array = []
+
+@description('Existing Search services verified as bootcamp-owned by a resource tag or prior deployment output.')
+param ownedSearchServiceNames array = []
+
+@description('Validated bootcamp Search name to preserve when the MicroHack event ID is unavailable.')
+param preservedSearchServiceName string = ''
+
 @description('Existing Storage tags by account name, supplied by the provisioning hook on reruns.')
 param existingStorageAccountTags object = {}
 
@@ -85,7 +97,18 @@ var lab5 = 5
 var lab6 = 6
 var mcpEnvironmentName = 'mcp-env-${uniqueString(resourceGroup().id)}'
 var mcpAppName = 'mcp-time-${uniqueString(resourceGroup().id)}'
-var searchName = 'srch-${uniqueString(resourceGroup().id)}'
+var legacySearchName = 'srch-${uniqueString(resourceGroup().id)}'
+var eventSearchName = empty(eventId) ? legacySearchName : 'srch-${uniqueString(resourceGroup().id, eventId)}'
+var selectedSearchName = !empty(preservedSearchServiceName)
+  ? preservedSearchServiceName
+  : contains(ownedSearchServiceNames, eventSearchName)
+    ? eventSearchName
+    : contains(ownedSearchServiceNames, legacySearchName)
+      ? legacySearchName
+      : eventSearchName
+var searchName = contains(existingSearchServiceNames, selectedSearchName) && !contains(ownedSearchServiceNames, selectedSearchName)
+  ? fail('The selected Search service name is already used by an unverified resource. No existing Search service was modified.')
+  : selectedSearchName
 var existingSearchSku = contains(existingSearchServiceSkus, searchName) ? existingSearchServiceSkus[searchName] : 'serverless'
 var searchSku = contains(['basic', 'serverless'], existingSearchSku)
   ? existingSearchSku
@@ -305,6 +328,9 @@ resource projectFoundryAccess 'Microsoft.Authorization/roleAssignments@2022-04-0
 resource search 'Microsoft.Search/searchServices@2026-11-01' = {
   name: searchName
   location: location
+  tags: {
+    'bootcamp-managed': 'foundry-bootcamp'
+  }
   sku: {
     name: searchSku
   }
