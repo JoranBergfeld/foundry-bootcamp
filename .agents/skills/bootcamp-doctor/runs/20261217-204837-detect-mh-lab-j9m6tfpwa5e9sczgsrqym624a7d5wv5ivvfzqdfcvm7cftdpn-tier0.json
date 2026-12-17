@@ -1,0 +1,568 @@
+{
+  "schemaVersion": 1,
+  "verb": "detect",
+  "faults": [
+    "core-redeploy",
+    "lab6-ai-platform",
+    "mcp-image",
+    "participant-telemetry",
+    "project-storage",
+    "search-replace",
+    "subscription-reader",
+    "support-calls-seed"
+  ],
+  "ring": null,
+  "managementGroup": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+  "who": "mhh-jbergfeld@netherlands.microhack.cloud",
+  "startedAt": "2026-12-17T20:48:37.3372890+01:00",
+  "finishedAt": "2026-12-17T20:49:31.1301211+01:00",
+  "args": {
+    "ManagementGroup": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+    "Suspects": true,
+    "Verb": "detect"
+  },
+  "scope": {
+    "labs": 100,
+    "events": [
+      {
+        "name": "E1",
+        "mg": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+        "platform": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+        "labs": 100
+      }
+    ]
+  },
+  "artifacts": "C:\\Users\\jbergfeld\\AppData\\Local\\Temp\\bootcamp-doctor-20261217-204837-c07a9de60ea44694a3977c3508228e1d",
+  "results": [
+    {
+      "ResourceGroup": "rg-labuser-0477",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0435",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0466",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0465",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0485",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0475",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0355",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0436",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0474",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0486",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0483",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0473",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0479",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0472",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0387",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0480",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0424",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0478",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0482",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0439",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0481",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0476",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0484",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "mcp-image",
+      "Status": "affected",
+      "Detail": "image python:3.12.12-slim"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0387",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "lab6-ai-platform",
+      "Status": "affected",
+      "Detail": "connections missing: ai-platform-models,ai-platform-learn; project roles 0/3"
+    },
+    {
+      "ResourceGroup": "rg-labuser-0477",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0435",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0466",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0465",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0485",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0475",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0355",
+      "SubscriptionId": "14aa19da-846a-4352-89fe-660ccd65695b",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0436",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0474",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0486",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0483",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0473",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0479",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0472",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0387",
+      "SubscriptionId": "7c4117e1-73c9-4087-b434-6b8e794c728a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0480",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0424",
+      "SubscriptionId": "3140aa7a-bd3d-4e72-b41c-93e82d7d7dc9",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0478",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0482",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0439",
+      "SubscriptionId": "f3df0f2d-4ec2-46ed-aa4f-967bf7a71273",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0481",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0476",
+      "SubscriptionId": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    },
+    {
+      "ResourceGroup": "rg-labuser-0484",
+      "SubscriptionId": "ff2e6691-a4bd-4ef0-b889-b33b913cf174",
+      "Fault": "support-calls-seed",
+      "Status": "error",
+      "Detail": "Response status code does not indicate success: 403 (Forbidden)."
+    }
+  ],
+  "counts": {
+    "core-redeploy": {
+      "total": 23,
+      "ok": 23,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 23,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "lab6-ai-platform": {
+      "total": 23,
+      "ok": 22,
+      "affected": 1,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0387"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 23,
+          "affected": 1,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "mcp-image": {
+      "total": 100,
+      "ok": 77,
+      "affected": 23,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0355",
+        "rg-labuser-0387",
+        "rg-labuser-0424",
+        "rg-labuser-0435",
+        "rg-labuser-0436",
+        "rg-labuser-0439",
+        "rg-labuser-0465",
+        "rg-labuser-0466"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 100,
+          "affected": 23,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "participant-telemetry": {
+      "total": 23,
+      "ok": 23,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 23,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "project-storage": {
+      "total": 23,
+      "ok": 23,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 23,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "search-replace": {
+      "total": 100,
+      "ok": 100,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 100,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "subscription-reader": {
+      "total": 23,
+      "ok": 23,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 23,
+          "affected": 0,
+          "error": 0
+        }
+      },
+      "fleet": false
+    },
+    "support-calls-seed": {
+      "total": 23,
+      "ok": 0,
+      "affected": 0,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 23,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 23,
+          "affected": 0,
+          "error": 23
+        }
+      },
+      "fleet": false
+    }
+  },
+  "plan": [
+    {
+      "Fault": "mcp-image",
+      "Tier": 0,
+      "Scope": "all"
+    },
+    {
+      "Fault": "search-replace",
+      "Tier": 0,
+      "Scope": "all"
+    },
+    {
+      "Fault": "core-redeploy",
+      "Tier": 1,
+      "Scope": "suspects"
+    },
+    {
+      "Fault": "lab-rerun",
+      "Tier": 2,
+      "Scope": "manual"
+    },
+    {
+      "Fault": "subscription-reader",
+      "Tier": 1,
+      "Scope": "suspects"
+    },
+    {
+      "Fault": "project-storage",
+      "Tier": 1,
+      "Scope": "suspects"
+    },
+    {
+      "Fault": "participant-telemetry",
+      "Tier": 1,
+      "Scope": "suspects"
+    },
+    {
+      "Fault": "lab6-ai-platform",
+      "Tier": 1,
+      "Scope": "suspects"
+    },
+    {
+      "Fault": "support-calls-seed",
+      "Tier": 2,
+      "Scope": "suspects"
+    },
+    {
+      "Fault": "capacity",
+      "Tier": 1,
+      "Scope": "manual"
+    }
+  ]
+}
