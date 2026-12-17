@@ -89,9 +89,10 @@ if ($ProbeHealth) { Test-McpHealth $before | ConvertTo-Json | Set-Content (Join-
 if (-not $Fix) { Write-Host "Report: $OutDir"; return }
 
 # 2. Fix in parallel, with progress
+$todo = @($before | Where-Object State -eq 'at-risk')
+if (!$todo.Count) { Write-Host 'No at-risk MCP images to patch.'; return }
 $token = az account get-access-token --query accessToken -o tsv
 if (-not $token) { throw 'az login first.' }
-$todo = @($before | Where-Object State -eq 'at-risk')
 $since = (Get-Date).ToUniversalTime().AddMinutes(-$SkipActiveMinutes)
 $job = $todo | ForEach-Object -ThrottleLimit $ThrottleLimit -AsJob -Parallel {
     $h = @{ Authorization = "Bearer $using:token" }
@@ -101,7 +102,7 @@ $job = $todo | ForEach-Object -ThrottleLimit $ThrottleLimit -AsJob -Parallel {
     try {
         $active = @((Invoke-RestMethod -Headers $h "$arm$rgId/providers/Microsoft.Resources/deployments?api-version=2021-04-01").value |
             Where-Object { $_.name -notmatch 'Failure-Anomalies|PolicyDeployment' -and
-                ($_.properties.provisioningState -in 'Running', 'Accepted', 'Deploying' -or ([datetime]$_.properties.timestamp).ToUniversalTime() -gt $using:since) })
+                ($_.properties.provisioningState -in 'Running', 'Accepted', 'Deploying', 'Canceling' -or ([datetime]$_.properties.timestamp).ToUniversalTime() -gt $using:since) })
         if ($active.Count) { $out.Result = "skipped: active $($active[0].name) $($active[0].properties.provisioningState)"; return [pscustomobject]$out }
 
         $app = Invoke-RestMethod -Headers $h "$arm$($_.id)?api-version=2024-03-01"

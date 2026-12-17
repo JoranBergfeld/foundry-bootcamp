@@ -244,7 +244,7 @@ function Invoke-DetectPlan($Inventory, [object[]]$Plan, [string[]]$LabRgs) {
     $results = @(if (@($phase1).Count) { Invoke-Detection -Items @($phase1) -Inventory $Inventory -Phase 'detect' })
     $suspectPlan = @($Plan | Where-Object Scope -eq 'suspects')
     if ($suspectPlan.Count) {
-        $suspects = @($results | Where-Object Status -eq 'affected' | ForEach-Object ResourceGroup | Sort-Object -Unique)
+        $suspects = @(Get-DoctorSuspect -Results $results)
         Write-Step "Suspects from tier 0: $($suspects.Count) labs."
         if ($suspects.Count) {
             $rows = @($Inventory.Labs | Where-Object { $_.resourceGroup -in $suspects })
@@ -405,21 +405,19 @@ if ($Verb -eq 'fix') {
     $units = [Collections.Generic.List[object]]::new()
     $fixDir = Join-Path $OutDir 'fix'
     $null = New-Item -ItemType Directory -Force -Path $fixDir
-    if ($unit -eq 'event') {
-        foreach ($e in $inv.Events) {
-            $labs = @($todo | Where-Object { $_.resourceGroup -in $e.Rgs })
-            if (-not $labs.Count) { continue }
-            if (-not $e.Platform) { foreach ($l in $labs) { $skipped[$l.resourceGroup] = "event $($e.Name) has no rg-ai-platform: review a separate event-wide platform deployment" }; continue }
-            $units.Add(@{ Name = "$($f.id)-$($e.Name)"; Labs = @($labs.resourceGroup); Vars = @{ platformSubscriptionId = $e.Platform; labSubscriptionIds = $e.Subs } })
+    foreach ($batch in Get-DoctorFixBatch -Labs $todo -Fixer $f.fixer -Parallel $Parallel) {
+        $throttle = $batch.Throttle
+        $vars = @{}
+        if ($unit -eq 'event') {
+            if ($inv.Events.Count -ne 1) { throw 'Expected exactly one event for a platform repair.' }
+            $e = $inv.Events[0]
+            if (!$e.Platform) {
+                foreach ($l in $batch.Labs) { $skipped[$l.resourceGroup] = "event $($e.Name) has no rg-ai-platform: review a separate event-wide platform deployment" }
+                continue
+            }
+            $vars = @{ platformSubscriptionId = $e.Platform; labSubscriptionIds = $e.Subs }
         }
-        $throttle = [Math]::Min(3, [Math]::Max(1, $units.Count))
-    } else {
-        $size = if ($unit -eq 'batch') { [int]$f.fixer.batchSize } else { 1 }
-        for ($i = 0; $i -lt $todo.Count; $i += $size) {
-            $labs = @($todo[$i..([Math]::Min($i + $size, $todo.Count) - 1)])
-            $units.Add(@{ Name = "$($f.id)-$($units.Count + 1)"; Labs = @($labs.resourceGroup); Vars = @{} })
-        }
-        $throttle = [Math]::Max(1, [int][Math]::Floor($Parallel / $size))
+        $units.Add(@{ Name = "$($f.id)-$($units.Count + 1)"; Labs = @($batch.Labs.resourceGroup); Vars = $vars })
     }
     foreach ($u in $units) {
         $u.Dir = Join-Path $fixDir $u.Name
@@ -427,6 +425,7 @@ if ($Verb -eq 'fix') {
         $u.Vars.outDir = $u.Dir
         $s = [hashtable](ConvertTo-DoctorSplat -Arguments @($f.fixer.args) -Vars $u.Vars)
         $s.ManagementGroup = $ManagementGroup
+        if ($unit -eq 'event') { $s.ThrottleLimit = $Parallel }
         $s.ResourceGroup = @($ringLabs | Where-Object { $_.resourceGroup -in $u.Labs } | ForEach-Object { "/subscriptions/$($_.subscriptionId)/resourceGroups/$($_.resourceGroup)" })
         $u.Splat = $s
         $u.Script = Join-Path $PSScriptRoot $f.fixer.script
@@ -434,10 +433,13 @@ if ($Verb -eq 'fix') {
     $unitResults = @{}
     if ($units.Count) {
         Write-Step "Fixing $($todo.Count) lab(s) in $($units.Count) unit(s) of '$unit', $throttle at a time; progress every $ProgressSeconds s ($fixDir\progress.json)"
+        $wave = [hashtable]::Synchronized(@{ Stop = $false })
         $job = $units | ForEach-Object -ThrottleLimit $throttle -AsJob -Parallel {
             $u = $_; $splat = $u.Splat
+            $state = $using:wave
             $result = 'ran'
             $log = try {
+                if ($state.Stop) { throw 'Previous event wave did not complete safely.' }
                 Import-Module (Join-Path (Split-Path $u.Script) 'DoctorCommon.psm1')
                 Import-Module (Join-Path (Split-Path $u.Script) 'DoctorRunner.psm1')
                 foreach ($id in $splat.ResourceGroup) {
@@ -447,7 +449,10 @@ if ($Verb -eq 'fix') {
                     }
                 }
                 & $u.Script @splat *>&1 | ForEach-Object { "$_" }
-            } catch { $result = "error: $($_.Exception.Message)"; "$_" }
+            } catch {
+                if ($using:unit -eq 'event') { $state.Stop = $true }
+                $result = "error: $($_.Exception.Message)"; "$_"
+            }
             $log | Set-Content (Join-Path $u.Dir 'output.log')
             foreach ($rg in $u.Labs) { [pscustomobject]@{ ResourceGroup = $rg; Result = $result } }
         }

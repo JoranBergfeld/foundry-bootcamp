@@ -511,7 +511,10 @@ if ($submissions.Count -gt 0) {
         Write-Step "Deployments: $($accepted.Count - $rejected.Count - $pending.Count) finished, $($pending.Count) running, $($failed.Count) failed."
     }
     foreach ($f in $failed) { Write-Warning $f }
-    if ($pending.Count -gt 0) { Write-Warning "$($pending.Count) deployments still running after 30 minutes; rerun the doctor to check them." }
+    if ($pending.Count -gt 0) { throw "$($pending.Count) deployments still running after 30 minutes; stop before starting another wave." }
+    if ($results.Count -ne $submissions.Count -or $rejected.Count -or $failed.Count -or $roleFailed.Count) {
+        throw 'Lab 6 repairs failed or returned incomplete results. Check the deployment log before continuing.'
+    }
 } else {
     Write-Step 'Nothing to fix for the labs.'
 }

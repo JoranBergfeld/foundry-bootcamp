@@ -326,6 +326,32 @@ function Select-DoctorRing {
     }
 }
 
+function Get-DoctorSuspect {
+    <# Missing apps need deeper triage, not an image patch. #>
+    param([object[]]$Results)
+    $Results | Where-Object {
+        $_.Status -eq 'affected' -or ($_.Fault -eq 'mcp-image' -and $_.Status -eq 'skipped' -and $_.Detail -eq 'no mcp-time app')
+    } | ForEach-Object ResourceGroup | Sort-Object -Unique
+}
+
+function Get-DoctorFixBatch {
+    <# One lab per worker, capped catalog batches, or one full-budget event wave at a time. #>
+    param([object[]]$Labs, $Fixer, [ValidateRange(1, 50)][int]$Parallel)
+    $size = switch ($Fixer.unit) {
+        'event' { $Parallel }
+        'batch' { [Math]::Min($Parallel, [int]$Fixer.batchSize) }
+        'lab'   { 1 }
+        default { throw "Unknown fixer unit: $($Fixer.unit)" }
+    }
+    if ($size -lt 1) { throw 'Invalid fixer batch size.' }
+    for ($i = 0; $i -lt $Labs.Count; $i += $size) {
+        [pscustomobject]@{
+            Labs = @($Labs[$i..([Math]::Min($i + $size, $Labs.Count) - 1)])
+            Throttle = [int][Math]::Floor($Parallel / $size)
+        }
+    }
+}
+
 function Test-DoctorDeploymentActive {
     <#
     .SYNOPSIS
@@ -511,5 +537,5 @@ function Format-DoctorStatus {
 Export-ModuleMember -Function Get-DoctorProp, Get-DoctorCatalog, Get-DoctorFault, Test-DoctorCatalog, ConvertTo-DoctorSplat,
     Resolve-DoctorLabName, Get-DoctorEventMap, New-DoctorResult, ConvertFrom-DoctorDetector, Measure-DoctorResults, Format-DoctorMatrix,
     Get-DoctorDetectPlan, Test-DoctorApprovalGate, Test-DoctorRingGate, Select-DoctorRing, Test-DoctorDeploymentActive,
-    Resolve-DoctorFixOutcome, Get-DoctorRunRecordName, Save-DoctorRunRecord, Get-DoctorRunRecords, Format-DoctorLogSection,
+    Get-DoctorSuspect, Get-DoctorFixBatch, Resolve-DoctorFixOutcome, Get-DoctorRunRecordName, Save-DoctorRunRecord, Get-DoctorRunRecords, Format-DoctorLogSection,
     Update-DoctorLogText, Format-DoctorStatus

@@ -127,6 +127,50 @@ Describe 'Select-DoctorRing' {
     It 'all is every affected lab' { @(Select-DoctorRing -Ring 'all' -Affected $script:Affected).Count | Should -Be 4 }
 }
 
+Describe 'Doctor repair limits' {
+    It 'serializes both event and batch repairs at a one-lab budget' {
+        foreach ($fault in 'project-storage','lab6-ai-platform') {
+            $fixer = (Get-DoctorFault $script:Catalog $fault).fixer
+            $batches = @(Get-DoctorFixBatch -Labs (1..3) -Fixer $fixer -Parallel 1)
+            $batches.Count | Should -Be 3
+            $batches.Throttle | Should -Be @(1,1,1)
+            $batches.Labs | Should -Be @(1,2,3)
+        }
+    }
+    It 'holds the event budget for a complete wave, including a short final wave' {
+        $waves = @(Get-DoctorFixBatch -Labs (1..5) -Fixer @{ unit='event' } -Parallel 2)
+        $waves.Throttle | Should -Be @(1,1,1)
+        $waves[1].Labs | Should -Be @(3,4)
+        $waves[2].Labs | Should -Be @(5)
+    }
+    It 'triages absent apps without offering an image patch' {
+        $results = @(
+            New-DoctorResult 'rg-labuser-0001' 's' 'mcp-image' 'skipped' 'no mcp-time app'
+            New-DoctorResult 'rg-labuser-0002' 's' 'mcp-image' 'skipped' 'not in detector output'
+            New-DoctorResult 'rg-labuser-0003' 's' 'core-redeploy' 'affected'
+        )
+        Get-DoctorSuspect $results | Should -Be @('rg-labuser-0001','rg-labuser-0003')
+        $results[0].Status | Should -Be 'skipped'
+    }
+}
+
+Describe 'Archived status table' {
+    It 'does not trust stale output after a failed detector or missing platform' {
+        $dir = (New-Item -ItemType Directory -Path (Join-Path $TestDrive 'archive')).FullName
+        '{"Name":"E1","Mg":"event","Platform":null,"Rgs":["rg-labuser-0001"]}' | Set-Content "$dir\events.json"
+        '{"check-labs":true,"storage":true,"subreader":false}' | Set-Content "$dir\detectors.json"
+        '{"Rg":"rg-labuser-0001","Sets":{},"Issues":[],"Unverified":[]}' | Set-Content "$dir\check-labs.json"
+        'No findings' | Set-Content "$dir\storage.log"
+        'Request failed' | Set-Content "$dir\subreader.log"
+        & (Join-Path $script:Dir 'status-table.ps1') -FromOutDir -OutDir $dir 6>$null
+        $row = Import-Csv "$dir\status.csv"
+        $row.'Storage RBAC' | Should -Be '✅'
+        $row.'Sub Reader' | Should -Be '⚠️'
+        $row.Lab6 | Should -Be '⚠️'
+        $row.Ready | Should -Be '❌'
+    }
+}
+
 Describe 'Test-DoctorDeploymentActive' {
     BeforeAll {
         $script:Now = [datetime]'2026-12-10T12:00:00Z'

@@ -24,6 +24,24 @@ BeforeAll {
     $script:Req = Get-PreflightRequirement -Config $script:Config
 }
 
+Describe 'preflight-capacity management group discovery' {
+    It 'reads subscription descendants across pages and ignores nested groups' {
+        Mock Invoke-RestMethod {
+            if ($Uri -eq 'https://management.azure.com/page2') {
+                return @{ value = @(@{ type = 'Microsoft.Management/managementGroups/subscriptions'; name = 'second' }); nextLink = $null }
+            }
+            @{ value = @(@{ type = 'Microsoft.Management/managementGroups'; name = 'group' },
+                         @{ type = 'Microsoft.Management/managementGroups/subscriptions'; name = 'first' })
+               nextLink = 'https://management.azure.com/page2' }
+        }
+        @(Get-PreflightSubscription 'event' 'test') | Should -Be @('first','second')
+    }
+    It 'never reports successful preflight for an empty group' {
+        Mock Invoke-RestMethod { @{ value = @(); nextLink = $null } }
+        { Get-PreflightSubscription 'event' 'test' } | Should -Throw '*No subscriptions*'
+    }
+}
+
 Describe 'preflight-capacity risk computation' {
     It 'reads labs per subscription and per-lab model capacity from the lab config' {
         $script:Req.Labs | Should -Be 10

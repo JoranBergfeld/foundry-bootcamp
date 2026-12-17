@@ -26,7 +26,12 @@ if (-not $FromOutDir -and -not $SkipPreflight) {
     if ($LASTEXITCODE) { throw 'Auth preflight failed; fix the login above and rerun.' }
 }
 
+$completionPath = Join-Path $OutDir 'detectors.json'
+$completed = @{}
 if ($FromOutDir) {
+    if (Test-Path -LiteralPath $completionPath) {
+        $completed = Get-Content -LiteralPath $completionPath -Raw | ConvertFrom-Json -AsHashtable
+    } else { Write-Warning 'No detector completion record. Archived checks cannot be verified.' }
     $events = @(Get-Content -LiteralPath (Join-Path $OutDir 'events.json') -Raw | ConvertFrom-Json)
     $labs = @($events | ForEach-Object { $_.Rgs } | ForEach-Object { [pscustomobject]@{ rg = $_ } })
 } else {
@@ -36,7 +41,7 @@ $mgOf = @{}; Invoke-DoctorResourceGraph "resourcecontainers | where type =~ 'mic
 $platforms = @(Invoke-DoctorResourceGraph "resourcecontainers | where type =~ 'microsoft.resources/subscriptions/resourcegroups' and name =~ 'rg-ai-platform' | project subscriptionId")
 $events = @($labs | Group-Object { $mgOf[$_.subscriptionId] } | Sort-Object { @($_.Group.rg | Sort-Object)[0] } | ForEach-Object -Begin { $i = 0 } -Process {
     $mg = $_.Name; $i++
-    [pscustomobject]@{ Name = "E$i"; Mg = $mg; Platform = @($platforms | Where-Object { $mgOf[$_.subscriptionId] -eq $mg } | ForEach-Object subscriptionId)[0]
+    [pscustomobject]@{ Name = "E$i"; Mg = $mg; Platform = ($platforms | Where-Object { $mgOf[$_.subscriptionId] -eq $mg } | Select-Object -First 1 -ExpandProperty subscriptionId)
         Subs = @($_.Group.subscriptionId | Sort-Object -Unique); Rgs = @($_.Group.rg) }
 })
 }
@@ -44,6 +49,7 @@ if (!$labs.Count -or ($labs | Group-Object rg | Where-Object Count -gt 1)) { thr
 $events | Select-Object Name, Mg, Platform, @{ n = 'Labs'; e = { $_.Rgs.Count } } | Format-Table -AutoSize | Out-String | Write-Host
 
 if (-not $FromOutDir) {
+    $completed | ConvertTo-Json | Set-Content -LiteralPath $completionPath
     $events | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $OutDir 'events.json')
     $rgs = @($labs.rg)
     $jobs = @(
@@ -64,24 +70,38 @@ if (-not $FromOutDir) {
         Write-Host ("[doctor] {0:mm\:ss} running: {1}" -f $sw.Elapsed, ($running -join ', '))
         Start-Sleep 30
     }
-    foreach ($j in $jobs) { $null = Wait-Job $j; Receive-Job $j *>&1 | ForEach-Object { "$_" } | Set-Content (Join-Path $OutDir "$($j.Name).log"); Write-Host "[doctor] $($j.Name): $($j.State)"; Remove-Job $j }
+    foreach ($j in $jobs) {
+        $null = Wait-Job $j
+        $completed[$j.Name] = $j.State -eq 'Completed' -and !$j.Error.Count
+        Receive-Job $j -ErrorAction Continue *>&1 | ForEach-Object { "$_" } | Set-Content (Join-Path $OutDir "$($j.Name).log")
+        Write-Host "[doctor] $($j.Name): $($j.State)"
+        Remove-Job $j
+    }
+    $completed | ConvertTo-Json | Set-Content -LiteralPath $completionPath
 }
 
 # ---- Build the table ------------------------------------------------------------------------------------------------
 $noise = 'Failure-Anomalies|PolicyDeployment'
-$check = @{}; foreach ($r in @(Get-Content "$OutDir\check-labs.json" -Raw | ConvertFrom-Json)) { $check[$r.Rg] = $r }
-$mcp = @{}; foreach ($r in @(Get-Content "$OutDir\mcp\before.json" -Raw | ConvertFrom-Json)) { $mcp[$r.resourceGroup] = $r.State }
-$seed = @{}; foreach ($r in @(Get-Content "$OutDir\seed\results.json" -Raw | ConvertFrom-Json)) { $seed[$r.rg] = $r.Result }
+function Read-Report([string]$Detector, [string]$File) {
+    $path = Join-Path $OutDir $File
+    if ($completed[$Detector] -eq $true -and (Test-Path -LiteralPath $path)) {
+        Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+    }
+}
+$check = @{}; foreach ($r in Read-Report 'check-labs' 'check-labs.json') { $check[$r.Rg] = $r }
+$mcp = @{}; foreach ($r in Read-Report 'mcp-image' 'mcp\before.json') { $mcp[$r.resourceGroup] = $r.State }
+$seed = @{}; foreach ($r in Read-Report 'seed' 'seed\results.json') { $seed[$r.rg] = $r.Result }
 $lab6 = @{}
-foreach ($f in Get-ChildItem $OutDir -Filter 'lab6-*.json') {
-    foreach ($r in @(Get-Content $f.FullName -Raw | ConvertFrom-Json)) {
+foreach ($e in $events | Where-Object Platform) {
+    foreach ($r in Read-Report "lab6-$($e.Name)" "lab6-$($e.Name).json") {
+        if ($r.ResourceGroup -notin $e.Rgs) { continue }
         $lab6[$r.ResourceGroup] = (@($r.MissingConnections).Count -eq 0) -and ([int]$r.ProjectRoles -ge 3) -and (@($r.ViewerRolesMissing).Count -eq 0)
     }
 }
 # These two only print text; any lab they name needs a fix.
 function Get-NamedLabs([string]$Log) { if (Test-Path $Log) { , @(Select-String -Path $Log -Pattern 'rg-labuser-\d+' -AllMatches | ForEach-Object { $_.Matches.Value } | Sort-Object -Unique) } else { $null } }
-$subReader = Get-NamedLabs "$OutDir\subreader.log"
-$storage = Get-NamedLabs "$OutDir\storage.log"
+$subReader = if ($completed['subreader']) { Get-NamedLabs "$OutDir\subreader.log" }
+$storage = if ($completed['storage']) { Get-NamedLabs "$OutDir\storage.log" }
 
 $all = @($check.Values)
 $majority = @{}
@@ -98,7 +118,7 @@ function Get-Area([string]$Text) {
 function Mark($Value, $Good) { if ($null -eq $Value) { $unk } elseif ($Value -in $Good) { $ok } else { $bad } }
 
 $eventOf = @{}; foreach ($e in $events) { foreach ($g in $e.Rgs) { $eventOf[$g] = $e.Name } }
-$rows = foreach ($l in $labs | Sort-Object rg) {
+$rows = @(foreach ($l in $labs | Sort-Object rg) {
     $c = $check[$l.rg]
     $row = [ordered]@{ Lab = $l.rg -replace 'rg-labuser-', ''; Event = $eventOf[$l.rg] }
     foreach ($a in 'Core', 'Search', 'Lab1', 'Lab2', 'Lab3', 'Lab4', 'Lab5', 'Lab6') { $row[$a] = if ($c) { $ok } else { $unk } }
@@ -113,7 +133,10 @@ $rows = foreach ($l in $labs | Sort-Object rg) {
         foreach ($i in $issues) { $row[(Get-Area $i)] = $bad }
         if (@($c.Unverified).Count) { foreach ($a in 'Lab3', 'Lab4', 'Lab5') { if ($row[$a] -eq $ok) { $row[$a] = $unk } } }
     }
-    if ($lab6.ContainsKey($l.rg) -and -not $lab6[$l.rg]) { $row.Lab6 = $bad; $issues += 'lab6 platform access' }
+    if (!$lab6.ContainsKey($l.rg)) {
+        if ($row.Lab6 -eq $ok) { $row.Lab6 = $unk }
+        $issues += 'lab6 platform missing or unverified'
+    } elseif (!$lab6[$l.rg]) { $row.Lab6 = $bad; $issues += 'lab6 platform access' }
     $row['MCP image'] = Mark $mcp[$l.rg] 'ok'
     $row['Seed'] = Mark $seed[$l.rg] 'ok'
     $row['Sub Reader'] = if ($null -eq $subReader) { $unk } elseif ($l.rg -in $subReader) { $bad } else { $ok }
@@ -121,7 +144,7 @@ $rows = foreach ($l in $labs | Sort-Object rg) {
     $row['Ready'] = if (@($row.Values | Where-Object { $_ -eq $bad -or $_ -eq $unk }).Count) { $bad } else { $ok }
     $row['Issues'] = ($issues | Select-Object -First 4) -join '; '
     [pscustomobject]$row
-}
+})
 $rows | Export-Csv "$OutDir\status.csv" -NoTypeInformation -Encoding utf8
 
 $cols = @($rows[0].PSObject.Properties.Name)

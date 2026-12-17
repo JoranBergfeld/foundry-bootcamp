@@ -25,6 +25,20 @@ param(
 # `pwsh -File x.ps1 -ResourceGroup a,b` passes one string 'a,b'; split it so lists work from -File and -Command alike.
 foreach ($listParam in 'ResourceGroup', 'Only', 'Lab', 'LabSubscriptionId', 'SubscriptionId') { if ($PSBoundParameters.ContainsKey($listParam)) { Set-Variable $listParam @($PSBoundParameters[$listParam] -split ',' | ForEach-Object Trim | Where-Object { $_ }) } }
 
+function Get-PreflightSubscription {
+    <# List subscriptions across every descendants page. An empty scan cannot establish capacity. #>
+    param([string]$ManagementGroup, [string]$Token)
+    $uri = "https://management.azure.com/providers/Microsoft.Management/managementGroups/$ManagementGroup/descendants?api-version=2023-04-01"
+    $ids = while ($uri) {
+        $page = Invoke-RestMethod -Uri $uri -Headers @{ Authorization = "Bearer $Token" }
+        $page.value | Where-Object type -in 'Microsoft.Management/managementGroups/subscriptions', '/subscriptions' |
+            ForEach-Object name | Where-Object { $_ }
+        $uri = $page.nextLink
+    }
+    if (!$ids) { throw "No subscriptions discovered in $ManagementGroup." }
+    $ids
+}
+
 function Get-PreflightRequirement {
     # Per-lab requirements from lab-config.json (the file foundry-core.bicep loads for its model deployments).
     param([Parameter(Mandatory)] $Config, [int]$LabsPerSubscription, [string]$SearchSku = 'serverless', [int]$RoleAssignmentsPerLab = 60, [int]$RoleAssignmentLimit = 4000)
@@ -92,14 +106,10 @@ if (-not $token) { throw 'No ARM token; run az login (see preflight-auth.ps1).' 
 
 $subs = @($SubscriptionId | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 if ($ManagementGroup) {
-    $uri = "https://management.azure.com/providers/Microsoft.Management/managementGroups/$ManagementGroup/descendants?api-version=2023-04-01"
-    while ($uri) {
-        $page = Invoke-RestMethod -Uri $uri -Headers @{ Authorization = "Bearer $token" }
-        $subs += @($page.value | Where-Object type -eq '/subscriptions' | ForEach-Object name)
-        $uri = $page.nextLink
-    }
+    $subs += @(Get-PreflightSubscription -ManagementGroup $ManagementGroup -Token $token)
 }
 $subs = @($subs | Sort-Object -Unique)
+if (!$subs.Count) { throw 'No subscriptions to check.' }
 Write-Host "Subscriptions: $($subs.Count); regions: $($Region -join ', '); labs per subscription: $($req.Labs)"
 
 $snapshots = $subs | ForEach-Object -ThrottleLimit $Throttle -Parallel {
