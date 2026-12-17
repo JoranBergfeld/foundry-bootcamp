@@ -6,6 +6,7 @@
 # Without -Fix it only reports. Every fix is an incremental, idempotent deployment of the repository's own templates,
 # so rerunning is safe and only fills gaps.
 param(
+    [string]$ManagementGroup,
     [switch]$Fix,
 
     # Defaults to the 'ai-platform-event' tag of the existing rg-ai-platform.
@@ -33,6 +34,8 @@ param(
 
     [string]$ReportPath = (Join-Path ([IO.Path]::GetTempPath()) "bootcamp-doctor-lab6-$([DateTime]::UtcNow.ToString('yyyyMMddHHmmss')).json")
 )
+# `pwsh -File x.ps1 -ResourceGroup a,b` passes one string 'a,b'; split it so lists work from -File and -Command alike.
+foreach ($listParam in 'ResourceGroup', 'Only', 'Lab', 'LabSubscriptionId', 'SubscriptionId') { if ($PSBoundParameters.ContainsKey($listParam)) { Set-Variable $listParam @($PSBoundParameters[$listParam] -split ',' | ForEach-Object Trim | Where-Object { $_ }) } }
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -103,8 +106,10 @@ function Invoke-Graph([string]$Query) {
     do {
         $options = @{ resultFormat = 'objectArray'; '$top' = 1000 }
         if ($skipToken) { $options['$skipToken'] = $skipToken }
+        $body = @{ query = $Query; options = $options }
+        if ($ManagementGroup) { $body.subscriptions = $labScope.Subscriptions }
         $response = Invoke-Arm -Method POST -Path '/providers/Microsoft.ResourceGraph/resources?api-version=2022-10-01' `
-            -Body (@{ query = $Query; options = $options } | ConvertTo-Json -Depth 5) -Token (Get-ArmToken)
+            -Body ($body | ConvertTo-Json -Depth 5) -Token (Get-ArmToken)
         if ($response.Status -ne 200) { throw "Resource Graph query failed: HTTP $($response.Status) $($response.Content)" }
         foreach ($row in @($response.Json['data'])) { if ($null -ne $row) { $rows.Add([pscustomobject]$row) } }
         $skipToken = $response.Json['$skipToken']
@@ -142,11 +147,22 @@ function Get-PlatformDeployment([string]$SubscriptionId) {
 
 # ---------------------------------------------------------------------------------------------------------------
 Write-Step 'Discovering the AI platform, the event and its Foundry labs...'
+Import-Module (Join-Path $PSScriptRoot 'DoctorCommon.psm1')
+$labScope = Get-DoctorLabScope -ManagementGroup $ManagementGroup -ResourceGroup $ResourceGroup -Fix:$Fix
 $groups = @(Invoke-Graph @"
 resourcecontainers
 | where type =~ 'microsoft.resources/subscriptions/resourcegroups' and name =~ '$platformGroup'
 | project subscriptionId, event = tostring(tags['ai-platform-event']), state = tostring(tags['ai-platform-state'])
 "@)
+if ($ManagementGroup) {
+    $groups = @($groups | Where-Object subscriptionId -in $labScope.Subscriptions)
+    if ($groups.Count -gt 1) { throw 'Multiple platforms in the selected event.' }
+    if ($PlatformSubscriptionId -and $PlatformSubscriptionId -notin $labScope.Subscriptions) { throw 'Platform outside selected event.' }
+    if (@($LabSubscriptionId | Where-Object { $_ -and $_ -notin $labScope.Subscriptions }).Count) { throw 'Lab subscription outside selected event.' }
+    if (!$LabSubscriptionId) { $LabSubscriptionId = $labScope.Subscriptions }
+    if ($groups.Count -and $PlatformSubscriptionId -and $groups[0].subscriptionId -ne $PlatformSubscriptionId) { throw 'Platform subscription mismatch.' }
+    if ($groups.Count -and $EventName -and $groups[0].event -ne $EventName) { throw 'Platform event tag mismatch.' }
+}
 $group = $null
 if ($PlatformSubscriptionId) { $group = $groups | Where-Object subscriptionId -eq $PlatformSubscriptionId | Select-Object -First 1 }
 elseif ($EventName) { $group = $groups | Where-Object event -eq $EventName | Select-Object -First 1 }
@@ -185,8 +201,8 @@ authorizationresources
 $ownerByLab = @{}
 foreach ($owner in $owners) { $ownerByLab[$owner.key] = @(@($ownerByLab[$owner.key]) + $owner.principalId | Where-Object { $_ }) }
 foreach ($lab in $allLabs) { $lab | Add-Member -NotePropertyName participants -NotePropertyValue @($ownerByLab["$($lab.subscriptionId)/$($lab.resourceGroup)"] | Where-Object { $_ }) }
-$allViewers = @($allLabs | ForEach-Object { $_.participants } | Where-Object { $_ } | Sort-Object -Unique)
-$labs = @(if ($ResourceGroup) { $allLabs | Where-Object { $_.resourceGroup -in @($ResourceGroup | ForEach-Object { $_.ToLowerInvariant() }) } } else { $allLabs })
+$labs = @($allLabs | Select-DoctorLabRow -Scope $labScope)
+$allViewers = @($labs | ForEach-Object { $_.participants } | Where-Object { $_ } | Sort-Object -Unique)
 Write-Step "Event '$EventName'$(if ($eventSubscriptions) { " ($($eventSubscriptions.Count) lab subscriptions)" }). Foundry labs: $($allLabs.Count) ($($labs.Count) in scope); participants: $($allViewers.Count); labs without a participant: $(@($allLabs | Where-Object { $_.participants.Count -eq 0 }).Count)."
 if ($labs.Count -eq 0) { throw 'No Foundry bootcamp lab6 projects in scope.' }
 
@@ -323,6 +339,9 @@ function Get-TelemetryViewerGap {
     $component = Invoke-Arm -Path "$($insights['id'])?api-version=2020-02-02" -Token (Get-ArmToken)
     $dcr = if ($component.Status -eq 200 -and $component.Json['properties']) { "$($component.Json['properties']['DataCollectionRuleResourceId'])" } else { '' }
     if (-not $dcr) { return [pscustomobject]@{ Scope = $null; Missing = @(); Problem = 'Application Insights has no data collection rule yet' } }
+    # The linked rule can live outside rg-ai-platform. Never follow it into another subscription.
+    if ($dcr -notmatch '^/subscriptions/([^/]+)/resourceGroups/[\w.()-]+/providers/Microsoft\.Insights/dataCollectionRules/[^/]+$' -or
+        $Matches[1] -ne $PlatformSubscriptionId) { throw 'Unexpected telemetry rule outside the platform subscription.' }
     $scope = ($dcr -split '/providers/')[0]
     $filter = [uri]::EscapeDataString('atScope()')
     $listing = Invoke-Arm -Path "$scope/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01&`$filter=$filter" -Token (Get-ArmToken)
@@ -359,6 +378,9 @@ if (-not $Fix) {
 }
 
 # --- 1. Platform -----------------------------------------------------------------------------------------------
+if (!$platformUsable -and ($ResourceGroup -or $PSBoundParameters.ContainsKey('LabSubscriptionId'))) {
+    throw 'A targeted repair cannot deploy the shared platform. Review and approve a separate event-wide run.'
+}
 $platformJob = $null
 $script:platformValues = $null
 if (-not $platformUsable) {
@@ -366,7 +388,7 @@ if (-not $platformUsable) {
     Write-Step "Deploying the AI platform in the background (typically 15-40 minutes)$(if ($suffix) { ", reusing suffix $suffix" })..."
     $platformJob = Start-Job -Name 'bootcamp-doctor-ai-platform' -ScriptBlock { param($Script, $Arguments) & $Script @Arguments } -ArgumentList @(
         (Join-Path $PSScriptRoot 'invoke-ai-platform-deploy.ps1'),
-        @{ SubscriptionId = $PlatformSubscriptionId; EventName = $EventName; Regions = $Regions; ViewerObjectIds = $allViewers; NameSuffix = "$suffix" })
+        @{ ManagementGroup = $ManagementGroup; SubscriptionId = $PlatformSubscriptionId; EventName = $EventName; Regions = $Regions; ViewerObjectIds = $allViewers; NameSuffix = "$suffix" })
     $deadline = $started.AddMinutes($PlatformTimeoutMinutes)
     while ($true) {
         Start-Sleep -Seconds 30
@@ -489,7 +511,10 @@ if ($submissions.Count -gt 0) {
         Write-Step "Deployments: $($accepted.Count - $rejected.Count - $pending.Count) finished, $($pending.Count) running, $($failed.Count) failed."
     }
     foreach ($f in $failed) { Write-Warning $f }
-    if ($pending.Count -gt 0) { Write-Warning "$($pending.Count) deployments still running after 30 minutes; rerun the doctor to check them." }
+    if ($pending.Count -gt 0) { throw "$($pending.Count) deployments still running after 30 minutes; stop before starting another wave." }
+    if ($results.Count -ne $submissions.Count -or $rejected.Count -or $failed.Count -or $roleFailed.Count) {
+        throw 'Lab 6 repairs failed or returned incomplete results. Check the deployment log before continuing.'
+    }
 } else {
     Write-Step 'Nothing to fix for the labs.'
 }

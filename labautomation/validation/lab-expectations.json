@@ -1,0 +1,92 @@
+{
+  "description": "What a healthy participant lab has after deploy-lab.ps1. Single source of truth for labautomation/validation/Readiness.psm1 and .agents/skills/bootcamp-doctor/scripts/check-labs.ps1; tests/provisioning/LabExpectations.Tests.ps1 fails when provisioning adds or renames an artifact without updating this file. Model keys refer to modelDeployments in ../lab-config.json. Resource prefixes are followed by the per-group uniqueString suffix. Paths are relative to labautomation/.",
+  "modelConfig": "lab-config.json",
+  "resources": {
+    "foundry": { "type": "Microsoft.CognitiveServices/accounts", "prefix": "foundry-bootcamp-" },
+    "storage": { "type": "Microsoft.Storage/storageAccounts", "prefix": "st" },
+    "insights": { "type": "Microsoft.Insights/components", "prefix": "appi-" },
+    "logs": { "type": "Microsoft.OperationalInsights/workspaces", "prefix": "log-" },
+    "search": { "type": "Microsoft.Search/searchServices", "prefix": "srch-" },
+    "mcpEnvironment": { "type": "Microsoft.App/managedEnvironments", "prefix": "mcp-env-" },
+    "mcpApp": { "type": "Microsoft.App/containerApps", "prefix": "mcp-time-" },
+    "supportCallsPlan": { "type": "Microsoft.Web/serverFarms", "prefix": "plan-lab5-support-calls-" },
+    "supportCalls": { "type": "Microsoft.Web/sites", "prefix": "lab5-support-calls-" }
+  },
+  "labs": {
+    "1": { "projects": ["lab1"], "models": ["chat", "embedding"], "search": "baseline", "projectStorageAccess": true },
+    "2": { "projects": ["lab2"], "models": ["chat"], "search": "baseline" },
+    "3": { "projects": ["lab3"], "models": ["chat", "judge"], "projectStorageAccess": true },
+    "4": { "projects": ["lab4-dev", "lab4-prod"], "models": ["chat"] },
+    "5": { "projects": ["lab5"], "models": ["chat", "embedding", "judge", "lab5CopilotChat"], "search": "service", "policies": true, "projectStorageAccess": true },
+    "6": { "projects": ["lab6"], "models": [], "policies": true }
+  },
+  "projects": {
+    "lab1": {
+      "connections": { "tracing": "lab1-tracing", "search": "lab1-search", "dateTime": "bootcamp-date-time" }
+    },
+    "lab2": {
+      "connections": { "tracing": "lab2-tracing", "search": "lab2-search" }
+    },
+    "lab3": {
+      "connections": { "tracing": "lab3-tracing", "evalsStorage": "bootcamp-evals-storage", "evalsToolbox": "bootcamp-evals-toolbox" },
+      "agents": { "baseline": { "name": "bootcamp-support-agent", "kind": "prompt" } },
+      "datasets": {
+        "golden": {
+          "name": "lab03-support-golden-jsonl-v2", "version": "1", "connection": "evalsStorage",
+          "blobPath": "lab3-evaluation/evals/lab03-support-golden-jsonl-v2.jsonl",
+          "answerKey": "../labs/03-evaluate/dataset/lab03-support-golden-jsonl-v2.jsonl"
+        }
+      },
+      "toolboxes": { "evals": "bootcamp-support-evals" },
+      "vectorStores": { "knowledge": "bootcamp-support-knowledge-v2" }
+    },
+    "lab4-dev": {
+      "connections": { "tracing": "lab4-dev-telemetry" },
+      "agents": { "baseline": { "name": "support-agent-dev", "kind": "hosted" } }
+    },
+    "lab4-prod": {
+      "connections": { "tracing": "lab4-prod-telemetry" },
+      "agents": { "baseline": { "name": "support-agent-prod", "kind": "hosted" } }
+    },
+    "lab5": {
+      "connections": {
+        "tracing": "lab5-telemetry", "supportCalls": "lab5-support-calls", "knowledge": "lab5-support-knowledge",
+        "evalsStorage": "lab5-evals-storage", "dateTime": "lab5-bootcamp-date-time"
+      },
+      "agents": {
+        "prompt": { "name": "lab5-support-agent", "kind": "prompt", "definition": "lab5/agents/support-agent.json" },
+        "copilot": { "name": "lab5-support-agent-copilot", "kind": "prompt", "definition": "lab5/agents/support-agent-copilot.json" },
+        "hosted": { "name": "lab5-support-agent-hosted", "kind": "hosted" }
+      },
+      "datasets": {
+        "golden": {
+          "name": "lab5-support-golden-v2", "version": "1", "connection": "evalsStorage",
+          "blobPath": "lab5-evaluations/support-golden-v2.jsonl",
+          "answerKey": "../labs/05-integrate/data/support-golden-v2.jsonl"
+        }
+      },
+      "toolboxes": { "support": "support-toolbox", "hosted": "lab5-hosted-support-tools" },
+      "skills": ["servicedesk-calls", "servicedesk-triage", "servicedesk-policy", "servicedesk-export-calculation"],
+      "evaluationRules": { "continuous": { "name": "lab5-support-agent-continuous", "agent": "prompt" } }
+    },
+    "lab6": {
+      "connections": { "tracing": "lab6-tracing", "gatewayModels": "ai-platform-models", "gatewayLearn": "ai-platform-learn" }
+    }
+  },
+  "raiPolicies": { "guardrail": "customer-support-guardrail" },
+  "costControls": { "projectMonthly": "bootcamp-project-monthly-15usd" },
+  "policyAssignments": { "eligibility": "foundry-model-eligibility", "approvedModels": "foundry-approved-models" },
+  "storageContainers": [
+    "shared-baseline", "shared-articles", "lab3-evaluation",
+    "lab5-knowledge-kb", "lab5-knowledge-policies", "lab5-call-records", "lab5-function-deployments", "lab5-evaluations"
+  ],
+  "storageTables": { "supportCalls": "SupportCalls" },
+  "search": {
+    "baseline": { "index": "bootcamp-baseline-v1", "indexer": "bootcamp-baseline-v1-indexer", "documents": 100000 },
+    "knowledgeBases": { "support": "lab5-support-knowledge" },
+    "knowledgeSources": [
+      { "name": "lab5-support-kb-source", "container": "lab5-knowledge-kb" },
+      { "name": "lab5-support-policy-source", "container": "lab5-knowledge-policies" }
+    ]
+  }
+}

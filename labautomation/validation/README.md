@@ -39,6 +39,17 @@ calling PowerShell process; callers must inspect their statuses.
 | Error | The assertion could not be evaluated (access denied, network/service/API failure, malformed response or failed dependency). Never counted as compliant. |
 | Manual | Explicit remaining readiness evidence requiring a participant/portal/runtime check. Never counted as Pass. |
 
+## Lab expectations manifest
+
+The names a healthy lab must have live in one place:
+[`lab-expectations.json`](lab-expectations.json). It lists resources, models per lab,
+projects, connections, agents, datasets, toolboxes, evaluation rules, storage
+containers/tables and search assets. This validator and the bootcamp-doctor's
+`check-labs.ps1` both read it, so they cannot drift apart. Model keys resolve
+through `lab-config.json`. When provisioning adds or renames an artifact, update
+the manifest; `tests/provisioning/LabExpectations.Tests.ps1` fails until it
+matches `foundry-core.bicep` and the lab provisioning scripts.
+
 ## Inferred contracts
 
 | Lab | Provisioned expectations | Not provisioning requirements |
@@ -46,7 +57,7 @@ calling PowerShell process; callers must inspect their statuses.
 | 1 | `lab1`, chat/embedding deployments, text-only 100,000-ticket baseline, Search connection, tracing, participant and project upload/Search/Foundry permissions. | `IT-Support-Assistant`, five-tool `contoso-it-toolbox`, uploaded catalog/policies and model-router experiments are created in class. |
 | 2 | `lab2`, chat deployment, shared baseline, Search role grants and connection-creation permissions. | Suffix-named semantic configuration, source, base and grounded agent are created in class. Do not require vectors or a pre-created lab02 knowledge base. |
 | 3 | `lab3`, separate chat/judge models, registered eight-row v2 dataset and backing blob, exactly three completed knowledge files, pinned File Search toolbox/Entra connection, intentionally incorrect baseline agent. | Participant copies, routing rubric and before/after evaluations. The deliberately incorrect routing override is expected, not a provisioning defect. |
-| 4 | `lab4-dev`/`lab4-prod`, active hosted baseline agents, baseline release marker, shared chat and project telemetry. | Candidate versions, numbered traffic pins, rollback history and agent-instance telemetry grants are participant steps. Initial `@latest` is documented, not a provisioning defect. |
+| 4 | `lab4-dev`/`lab4-prod`, active hosted baseline agents `support-agent-dev`/`support-agent-prod` on the chat deployment with the Responses protocol, shared chat and project telemetry. | Candidate versions, numbered traffic pins, rollback history and agent-instance telemetry grants are participant steps. Initial `@latest` is documented, not a provisioning defect. |
 | 5 | Three active agent variants, reviewed tools/skills/approval boundaries, knowledge source ingestion and embedding indexes, six-row dataset, support Function/Table/seed records, blocking output PII guardrail, policies, tracing, enabled capped continuous evaluation and active USD 15/project/month blocking cost control. | New traffic, scored samples, cost availability, optimization dataset/run. Managed Copilot evaluation rules are unsupported. |
 | 6 | `lab6`, keyless gateway connections, shared aliases/backends/limits, Learn allow list, project runtime grants, participant read-only viewer grants, gateway inference permission and RG policy assignments. | `it-support-helper` and alias-swap history. Central gateway/Foundry live outside the participant RG and are checked by the resource IDs in the connection metadata. |
 
