@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "verb": "fix",
+  "faults": [
+    "lab6-ai-platform"
+  ],
+  "ring": "known",
+  "managementGroup": "mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191",
+  "who": "mhh-jbergfeld@netherlands.microhack.cloud",
+  "startedAt": "2026-12-17T19:46:00.0298728+01:00",
+  "finishedAt": "2026-12-17T19:47:35.2240399+01:00",
+  "args": {
+    "ManagementGroup": "mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191",
+    "Fault": "lab6-ai-platform",
+    "Ring": "known",
+    "Lab": "rg-labuser-0631",
+    "Approve": true,
+    "Parallel": 1,
+    "SkipPreflight": true,
+    "Verb": "fix"
+  },
+  "scope": {
+    "labs": 55,
+    "events": [
+      {
+        "name": "E1",
+        "mg": "mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191",
+        "platform": "3eec649f-7a5b-4322-a255-152149d37f04",
+        "labs": 55
+      }
+    ]
+  },
+  "artifacts": "C:\\Users\\jbergfeld\\AppData\\Local\\Temp\\bootcamp-doctor-20261217-194559-6de927e091aa47d293de8076deb8d63f",
+  "counts": {
+    "lab6-ai-platform": {
+      "total": 1,
+      "ok": 0,
+      "affected": 1,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0631"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 1,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "deployments": [],
+  "labs": [
+    "rg-labuser-0631"
+  ],
+  "after": {
+    "lab6-ai-platform": {
+      "total": 1,
+      "ok": 0,
+      "affected": 0,
+      "fixed": 1,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      }
+    }
+  },
+  "results": [
+    {
+      "ResourceGroup": "rg-labuser-0631",
+      "SubscriptionId": "ab4da220-c12a-44a9-8f80-88ecad8086c8",
+      "Fault": "lab6-ai-platform",
+      "Status": "fixed",
+      "Detail": ""
+    }
+  ],
+  "before": {
+    "lab6-ai-platform": {
+      "total": 1,
+      "ok": 0,
+      "affected": 1,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0631"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 1,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  }
+}

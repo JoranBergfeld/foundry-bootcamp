@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "verb": "fix",
+  "faults": [
+    "lab6-ai-platform"
+  ],
+  "ring": "known",
+  "managementGroup": "mh-lab-387743x48qzxpkwn5flzkqze8ecrcc8570xc54w0ow03aprd6v",
+  "who": "mhh-jbergfeld@netherlands.microhack.cloud",
+  "startedAt": "2026-12-17T19:41:18.5116475+01:00",
+  "finishedAt": "2026-12-17T19:45:57.6685717+01:00",
+  "args": {
+    "ManagementGroup": "mh-lab-387743x48qzxpkwn5flzkqze8ecrcc8570xc54w0ow03aprd6v",
+    "Fault": "lab6-ai-platform",
+    "Ring": "known",
+    "Lab": "rg-labuser-0314,rg-labuser-0315,rg-labuser-0316,rg-labuser-0373",
+    "Approve": true,
+    "Parallel": 1,
+    "SkipPreflight": true,
+    "Verb": "fix"
+  },
+  "scope": {
+    "labs": 90,
+    "events": [
+      {
+        "name": "E1",
+        "mg": "mh-lab-387743x48qzxpkwn5flzkqze8ecrcc8570xc54w0ow03aprd6v",
+        "platform": "053bed6d-b2ee-4752-8a7e-e7a18d0f0fc4",
+        "labs": 90
+      }
+    ]
+  },
+  "artifacts": "C:\\Users\\jbergfeld\\AppData\\Local\\Temp\\bootcamp-doctor-20261217-194118-138038793d394692ad425c67ea49749c",
+  "after": {
+    "lab6-ai-platform": {
+      "total": 4,
+      "ok": 0,
+      "affected": 0,
+      "fixed": 4,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 4,
+          "affected": 0,
+          "error": 0
+        }
+      }
+    }
+  },
+  "deployments": [],
+  "before": {
+    "lab6-ai-platform": {
+      "total": 4,
+      "ok": 0,
+      "affected": 4,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0314",
+        "rg-labuser-0315",
+        "rg-labuser-0316",
+        "rg-labuser-0373"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 4,
+          "affected": 4,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "results": [
+    {
+      "ResourceGroup": "rg-labuser-0314",
+      "SubscriptionId": "19a5ef68-86a1-4830-9248-4c98ece14b2a",
+      "Fault": "lab6-ai-platform",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0373",
+      "SubscriptionId": "f94bf5f5-e2fe-4ac2-a2de-d005ffccacfa",
+      "Fault": "lab6-ai-platform",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0315",
+      "SubscriptionId": "19a5ef68-86a1-4830-9248-4c98ece14b2a",
+      "Fault": "lab6-ai-platform",
+      "Status": "fixed",
+      "Detail": ""
+    },
+    {
+      "ResourceGroup": "rg-labuser-0316",
+      "SubscriptionId": "19a5ef68-86a1-4830-9248-4c98ece14b2a",
+      "Fault": "lab6-ai-platform",
+      "Status": "fixed",
+      "Detail": ""
+    }
+  ],
+  "counts": {
+    "lab6-ai-platform": {
+      "total": 4,
+      "ok": 0,
+      "affected": 4,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0314",
+        "rg-labuser-0315",
+        "rg-labuser-0316",
+        "rg-labuser-0373"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 4,
+          "affected": 4,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "labs": [
+    "rg-labuser-0314",
+    "rg-labuser-0315",
+    "rg-labuser-0316",
+    "rg-labuser-0373"
+  ]
+}
