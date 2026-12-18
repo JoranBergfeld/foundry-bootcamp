@@ -99,7 +99,7 @@ function Test-Lab3DatasetAccess {
 if ($MyInvocation.InvocationName -eq '.') { return }
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$ResourceGroup = @($ResourceGroup -split ',' | ForEach-Object Trim | Where-Object { $_ })
+foreach ($listParam in 'ResourceGroup') { if ($PSBoundParameters.ContainsKey($listParam)) { Set-Variable $listParam @($PSBoundParameters[$listParam] -split ',' | ForEach-Object Trim | Where-Object { $_ }) } }
 Import-Module (Join-Path $PSScriptRoot 'DoctorCommon.psm1') -Force
 $scope = Get-DoctorLabScope -ManagementGroup $ManagementGroup -ResourceGroup $ResourceGroup
 if (-not $scope.Labs.Count) { throw 'No Foundry bootcamp labs selected.' }
