@@ -54,7 +54,7 @@ if (-not $FromOutDir) {
     $rgs = @($labs.rg)
     $jobs = @(
         Start-ThreadJob -ThrottleLimit 16 -Name check-labs -ArgumentList $s, $OutDir, $rgs { param($s, $o, $g) & "$s\check-labs.ps1" -Only $g -Out "$o\check-labs.json" }
-        Start-ThreadJob -ThrottleLimit 16 -Name strict-readiness -ArgumentList $s, $OutDir, $rgs { param($s, $o, $g) & "$s\validate-labs.ps1" -ResourceGroup $g -OutDir "$o\strict-readiness" }
+        Start-ThreadJob -ThrottleLimit 16 -Name strict-readiness -ArgumentList $s, $OutDir, $labs { param($s, $o, $l) & "$s\validate-labs.ps1" -Labs $l -OutDir "$o\strict-readiness" }
         Start-ThreadJob -ThrottleLimit 16 -Name mcp-image -ArgumentList $s, $OutDir, $rgs { param($s, $o, $g) & "$s\fix-mcp-image.ps1" -ResourceGroup $g -OutDir "$o\mcp" }
         Start-ThreadJob -ThrottleLimit 16 -Name seed -ArgumentList $s, $OutDir, $rgs { param($s, $o, $g) & "$s\fix-support-calls-seed.ps1" -ResourceGroup $g -OutDir "$o\seed" }
         Start-ThreadJob -ThrottleLimit 16 -Name subreader -ArgumentList $s, $rgs { param($s, $g) & "$s\fix-subscription-reader.ps1" -ResourceGroup $g }
