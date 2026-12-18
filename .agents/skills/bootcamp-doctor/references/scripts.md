@@ -11,6 +11,7 @@ Moved from `SKILL.md`. The procedure lives in [`SKILL.md`](../SKILL.md); the fau
 | Capacity preflight (before an event) | `scripts/preflight-capacity.ps1` | Nothing; read-only. Per subscription and region (`-SubscriptionId` or `-ManagementGroup`, `-Region`): model quota vs `labsPerSubscription` × capacity from `lab-config.json`, AI Search and Container Apps environment quota, role assignments vs 4,000. Prints OK/AT-RISK, exits 1 on risk. ACA regional capacity (#92) is not queryable |
 | A few labs, quick check | `scripts/check-lab.ps1` | Nothing; read-only. All detectors and the readiness validator for a few named labs (number, `labuser-NNNN` login or resource group), in parallel, in about a minute |
 | All labs, check | `scripts/check-labs.ps1` | Nothing; read-only. Finds every gap between each lab and what `deploy-lab.ps1` provisions, on the control and data plane, so you know which `fix-*` to run or write |
+| Lab 3 dataset downloads | `scripts/test-lab3-dataset.ps1` | Read-only dataset metadata, Foundry-issued SAS downloads and answer-key checks; current caller only, not participant portal preview. See below |
 | Lab 6, AI Gateway | `scripts/fix-lab6-ai-platform.ps1` | Missing platform (`rg-ai-platform`: central Foundry and its catalog models, AI Gateway, telemetry); missing lab6 connections `ai-platform-models` / `ai-platform-learn`; missing gateway roles of each lab6 project identity; missing read-only roles of participants on the platform |
 | Core redeploy | `scripts/fix-core-redeploy.ps1` | Labs whose `bootcamp-core` deployment `Failed` or was `Canceled` (transient ARM errors: "empty or invalid content" on a project, AI Search ending `Failed`, internal errors, Container Apps capacity). Resubmits the template and parameters ARM recorded for that lab, incrementally. Does not rerun lab3/lab4/lab5 provisioning |
 | AI Search failures | `scripts/fix-search-replace.ps1` | Detect failed Search services only |
@@ -24,6 +25,36 @@ Moved from `SKILL.md`. The procedure lives in [`SKILL.md`](../SKILL.md); the fau
 | Participant telemetry (#81) | `scripts/fix-participant-telemetry.ps1` | Missing Monitoring Metrics Publisher for the participant on the lab's Application Insights; without it, saving portal trace annotations fails (401/403). **The rollout needs approval** |
 
 Later capabilities (lab3 evals toolbox, lab5 knowledge base, ...) are added as further `scripts/fix-*.ps1` with the same shape: detect, then `-Fix`, then tag the repaired resource groups `DoctorFixed=<lab>`.
+
+## Lab 3: dataset preview fails with "Failed to fetch from blob"
+
+Incident and remaining reproduction gap: [#131](https://github.com/JoranBergfeld/foundry-bootcamp/issues/131).
+Run auth preflight first. From PowerShell 7 at the repository root:
+
+```powershell
+& .\.agents\skills\bootcamp-doctor\scripts\test-lab3-dataset.ps1 -ManagementGroup mh-lab-<event> |
+    Export-Csv .\lab3-datasets.csv -NoTypeInformation
+```
+
+Omit `-ManagementGroup` to check all accessible, provisioned Foundry bootcamp labs,
+or pass `-ResourceGroup rg-labuser-0637,rg-labuser-0435`. This is a standalone diagnostic,
+not a `doctor.ps1` fault: it cannot yet reproduce the portal preview request.
+It performs dataset GET, POST credentials (temporary SAS retrieval, no dataset writes)
+and GET of each returned blob reference, comparing against the reviewed answer key.
+SAS values and response bodies stay out of reports.
+
+Interpret `DatasetAccess`: `affected` means missing/mismatched dataset data; `error`
+means an HTTP/auth/transport failure, with `Stage` and `HttpStatus` locating it.
+`ok` means only that the current az caller can fetch the correct data. These rows
+retain `Status=skipped` and `PortalPreview=unverified`: an organizer cannot impersonate
+participants or establish a portal-health verdict. Requested missing/ambiguous labs
+stop the script; unprovisioned environments without a bootcamp account are not discovered.
+
+For the preview 500, capture its exact request URL, response code/body, timestamp and
+correlation ID from an affected participant's browser, redacting credentials. Compare
+with a working participant before changing provisioning or access. Local
+`labs\03-evaluate\lab.ps1 -Action CheckDataset` can validate/inspect the supplied file
+while preview is unavailable; this does not establish that evaluation submission works.
 
 ## A few labs: quick check
 
