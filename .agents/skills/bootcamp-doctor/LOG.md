@@ -13,6 +13,14 @@ Every `doctor.ps1 detect`, `fix` and `lab` run, from [`runs/`](runs/). Hand-writ
 | 2026-12-11 14:07 +01:00 | jowylick@MngEnvMCAP975340.onmicrosoft.com | detect | mcp-image, search-replace |  | 376 | mcp-image 0/376, search-replace 0/376 | [20261211-140710-detect-tier0.json](runs/20261211-140710-detect-tier0.json) |
 <!-- doctor-runs:end -->
 
+## 2026-12-18 12:04 +01:00: Compare a possible live-only Lab 3 repair
+
+- **Who/scope:** @JoranBergfeld via Copilot; the same eleven reported labs, read-only. User reports a colleague may have repaired the live environment without a commit.
+- **Auth:** `pwsh -NoProfile -File .agents\skills\bootcamp-doctor\scripts\preflight-auth.ps1 -NoDiscovery -FoundryEndpoint https://foundry-bootcamp-wgldkv77vjn3a.services.ai.azure.com -StorageEndpoint https://stwgldkv77vjn3a.blob.core.windows.net -SearchEndpoint https://srch-whsnncumnchzq.search.windows.net` passed all five audiences.
+- **Planned check:** session `compare-lab3-live.ps1` GETs current RG role assignments, Lab 3 storage connections and storage configuration and compares with the earlier `lab3-access.json` snapshot. No participant sign-in or Azure writes.
+- **Outcome:** all eleven labs have unchanged role assignments, connection properties, storage network ACLs and public network access. Shared-key access remains disabled. No candidate fix was found in the repository's current `main`, recent PRs or incident comments. This comparison does not cover every Azure property or data-plane change.
+- **Decision:** user does not know the live change and asked not to investigate it further. Stop live investigation. Keep [PR #132](https://github.com/JoranBergfeld/foundry-bootcamp/pull/132) as the bounded dataset-access smoke check; no duplicate PR and no claim that it prevents recurrence of the portal 500. A targeted regression check remains dependent on identifying the repaired request or configuration.
+
 ## 2026-12-18 11:41 +01:00: Live Lab 3 golden dataset investigation
 
 - **Who/scope:** @JoranBergfeld via Copilot; reported participants 0637, 0435, 0406, 0622, 0641, 0550, 0442, 0598, 0594. Read-only; no repairs or grants authorized.
