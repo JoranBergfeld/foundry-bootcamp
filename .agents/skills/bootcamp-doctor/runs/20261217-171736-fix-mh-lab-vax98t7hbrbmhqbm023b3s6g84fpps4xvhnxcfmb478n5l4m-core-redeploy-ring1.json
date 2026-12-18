@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "verb": "fix",
+  "faults": [
+    "core-redeploy"
+  ],
+  "ring": "1",
+  "managementGroup": "mh-lab-vax98t7hbrbmhqbm023b3s6g84fpps4xvhnxcfmb478n5l4m",
+  "who": "mhh-jbergfeld@netherlands.microhack.cloud",
+  "startedAt": "2026-12-17T17:17:36.2247550+01:00",
+  "finishedAt": "2026-12-17T17:19:12.3750775+01:00",
+  "args": {
+    "ManagementGroup": "mh-lab-vax98t7hbrbmhqbm023b3s6g84fpps4xvhnxcfmb478n5l4m",
+    "Fault": "core-redeploy",
+    "Ring": "1",
+    "Lab": "0503",
+    "Parallel": 1,
+    "SkipPreflight": true,
+    "Verb": "fix"
+  },
+  "scope": {
+    "labs": 46,
+    "events": [
+      {
+        "name": "E1",
+        "mg": "mh-lab-vax98t7hbrbmhqbm023b3s6g84fpps4xvhnxcfmb478n5l4m",
+        "platform": "17317fd4-b1b8-463e-a7b6-6d2c984d7270",
+        "labs": 46
+      }
+    ]
+  },
+  "artifacts": "C:\\Users\\jbergfeld\\AppData\\Local\\Temp\\bootcamp-doctor-20261217-171735-77eef6fc4f58412b8f7edfc0b8ad64a9",
+  "deployments": [],
+  "after": {
+    "core-redeploy": {
+      "total": 1,
+      "ok": 0,
+      "affected": 0,
+      "fixed": 1,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      }
+    }
+  },
+  "before": {
+    "core-redeploy": {
+      "total": 1,
+      "ok": 0,
+      "affected": 1,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0503"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 1,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "labs": [
+    "rg-labuser-0503"
+  ],
+  "results": [
+    {
+      "ResourceGroup": "rg-labuser-0503",
+      "SubscriptionId": "a9517cd2-c79a-4900-9ddf-32dfd026fa64",
+      "Fault": "core-redeploy",
+      "Status": "fixed",
+      "Detail": ""
+    }
+  ],
+  "counts": {
+    "core-redeploy": {
+      "total": 1,
+      "ok": 0,
+      "affected": 1,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0503"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 1,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  }
+}

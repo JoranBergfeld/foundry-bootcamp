@@ -21,12 +21,13 @@ Part of the **Microsoft Foundry Winter Bootcamp** (MicroHack). Everything happen
   `Lab1ProjectEndpoint` and `ChatDeploymentName` on your participant dashboard;
   select the matching project and deployment, not another participant's resources.
 - A browser with access to the Foundry portal. No SDK, command line or previous lab is required.
-- **Organizer readiness check:** verify the participant portal can upload files,
-  create a new vector store, attach File Search and run each of the five toolbox
-  tools. Provisioning checks basic File Search ingestion, not this complete
-  portal workflow. The `lab1-search` connection alone does not establish
-  File Search readiness. Basic setup uses Microsoft-managed resources; standard
-  setup needs connected resources and the appropriate storage roles.
+- **Organizer readiness check:** the automated validator reads the participant's
+  Files, Vector Stores and Toolboxes APIs and verifies project/participant storage
+  and Foundry roles without changing the environment. It cannot prove a successful
+  new portal upload without creating a real file/vector store. If a live upload
+  smoke test is required, perform it in a dedicated rehearsal environment and
+  remove its artifacts afterward; do not use the bootcamp lab as a canary. The
+  `lab1-search` connection alone does not establish File Search readiness.
 - Confirm model-router availability and tracing before the session. Model calls,
   File Search storage, search tools and additional deployments can incur charges.
   The complete five-tool portal path has not been validated live for this PR.

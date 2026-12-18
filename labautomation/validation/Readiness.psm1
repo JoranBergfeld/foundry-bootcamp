@@ -38,7 +38,7 @@ function Get-ReadinessToken([hashtable]$Context, [string]$Audience) {
             return $supplied
         }
     }
-    $raw = & az account get-access-token --subscription $Context.SubscriptionId --resource $Audience -o json --only-show-errors
+    $raw = & az account get-access-token --subscription $Context.SubscriptionId --resource $Audience.TrimEnd('/') -o json --only-show-errors
     if ($LASTEXITCODE -ne 0 -or -not $raw) { throw [System.IO.IOException]::new("Could not obtain an Entra token for $Audience. Sign in with az login.") }
     $response = ($raw -join "`n") | ConvertFrom-Json
     # Expiry from the CLI's metadata: expires_on (Unix seconds) or, on older CLIs, expiresOn in local time.
@@ -121,6 +121,23 @@ function Get-ReadinessList {
         } else { return }
     }
     throw [System.IO.IOException]::new('Resource listing exceeded 100 pages.')
+}
+
+function Get-ReadinessItemOrListedMatch {
+    param(
+        [hashtable]$Context, [string]$Uri, [string]$ListUri, [string]$Audience,
+        [hashtable]$Headers = @{}, [scriptblock]$Match
+    )
+    try {
+        return Invoke-ReadinessGet $Context $Uri $Audience -Headers $Headers
+    } catch [System.IO.IOException] {
+        if ($_.Exception.Message -notmatch '\bHTTP 401\b') { throw }
+    }
+    $page = Invoke-ReadinessGet $Context $ListUri $Audience -Headers $Headers
+    $items = @($page['value']) + @($page['data'])
+    $matches = @($items | Where-Object $Match)
+    Assert-Ready ($matches.Count -eq 1) "Expected one item from $ListUri after its single-item endpoint returned HTTP 401; found $($matches.Count)."
+    $matches[0]
 }
 
 function Get-ReadyResource([hashtable]$Context, [string]$Id, [string]$Api = $script:FoundryApi) {
@@ -364,7 +381,10 @@ function Test-ReadyDataset([hashtable]$Context, [int]$Lab, [string]$Project, [Co
     $LocalPath = Join-Path $script:Root $Spec.answerKey
     Add-ReadinessCheck $Context $Lab "Dataset: $Name/$Version" {
         $endpoint = "https://$($Context.FoundryHost)/api/projects/$Project"
-        $dataset = Invoke-ReadinessGet $Context "$endpoint/datasets/$Name/versions/${Version}?api-version=v1" 'https://ai.azure.com/'
+        $dataset = Get-ReadinessItemOrListedMatch $Context "$endpoint/datasets/$Name/versions/${Version}?api-version=v1" `
+            "$endpoint/datasets?api-version=v1&limit=100" 'https://ai.azure.com/' -Match ({
+                $_.name -ceq $Name -and [string]$_.version -ceq [string]$Version
+            }.GetNewClosure())
         $blob = "https://$($Context.BlobHost)/$RelativePath"
         Assert-ReadySubset $dataset @{ type = 'uri_file'; connectionName = $Connection; dataUri = $blob } "Dataset '$Name/$Version' is missing or has the wrong backing blob/connection."
         $null = Get-ReadyConnection $Context $Project $Connection @{
@@ -403,6 +423,23 @@ function Test-ReadyPolicies([hashtable]$Context, [int]$Lab) {
         } 'Approved publishers assignment must Audit exactly OpenAI/Mistral AI without asset exceptions.'
     }
     Add-ReadinessCheck $Context $Lab 'Policy evaluation evidence' {} -Manual 'Inspect Policy Compliance state and last evaluation time, plus exemptions and inherited assignments. Assignment configuration alone does not prove evaluated compliance; RG Owner can change RG-scoped policies.'
+}
+
+function Test-ReadyLab1([hashtable]$Context) {
+    $project = $script:Expect.labs['1'].projects[0]
+    $endpoint = "https://$($Context.FoundryHost)/api/projects/$project"
+    Add-ReadinessCheck $Context 1 'Read-only File Search and Toolbox API prerequisites' {
+        foreach ($route in @(
+            'openai/v1/files?limit=1',
+            'openai/v1/vector_stores?limit=1',
+            'toolboxes?api-version=v1&limit=1'
+        )) {
+            $headers = if ($route -like 'toolboxes*') { @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' } } else { @{} }
+            $value = Invoke-ReadinessGet $Context "$endpoint/$route" 'https://ai.azure.com/' -Headers $headers
+            Assert-Ready ($null -ne $value) "Required File Search API route is unavailable: $route."
+        }
+    }
+    Add-ReadinessCheck $Context 1 'File Search, five-tool toolbox and model router availability' {} -Manual 'Without mutating the event, this validator proves project/participant Blob access and read access to the Files, Vector Stores and Toolboxes APIs. Only a paid organizer portal create can prove a new upload/index/vector store, toolbox save and all five tool invocations. IT-Support-Assistant and contoso-it-toolbox are participant-created, not provisioning requirements.'
 }
 
 function Test-ReadyLab5([hashtable]$Context) {
@@ -543,7 +580,10 @@ function Test-ReadyLab5([hashtable]$Context) {
     Add-ReadinessCheck $Context 5 'Enabled continuous evaluation rule and judge criteria' {
         $headers = @{ 'Foundry-Features' = 'Evaluations=V1Preview' }
         $ruleSpec = $spec.evaluationRules.continuous
-        $rule = Invoke-ReadinessGet $Context "$endpoint/evaluationrules/$($ruleSpec.name)?api-version=v1" 'https://ai.azure.com/' -Headers $headers
+        $rule = Get-ReadinessItemOrListedMatch $Context "$endpoint/evaluationrules/$($ruleSpec.name)?api-version=v1" `
+            "$endpoint/evaluationrules?api-version=v1" 'https://ai.azure.com/' -Headers $headers -Match ({
+                ("$($_.id)$($_.name)" -like "*$($ruleSpec.name)*")
+            }.GetNewClosure())
         Assert-ReadySubset $rule @{
             enabled = $true; eventType = 'responseCompleted'; filter = @{ agentName = $spec.agents[$ruleSpec.agent].name }
             action = @{ type = 'continuousEvaluation'; samplingRate = 100; maxHourlyRuns = 2 }
@@ -705,9 +745,7 @@ function Test-LabReadiness {
         if ($datasets) { foreach ($dataset in $datasets.Values) { Test-ReadyDataset $Context $Lab $project $dataset } }
     }
     switch ($Lab) {
-        1 {
-            Add-ReadinessCheck $Context 1 'File Search, five-tool toolbox and model router availability' {} -Manual 'Organizer must verify a NEW portal upload/store, File Search, Foundry IQ, Web search, Code Interpreter, Learn MCP and model router. IT-Support-Assistant and contoso-it-toolbox are participant-created, not provisioning requirements.'
-        }
+        1 { Test-ReadyLab1 $Context }
         2 {
             Add-ReadinessCheck $Context 2 'Agent connection creation permission' {
                 Assert-Ready (@($Context.Participants).Count -gt 0) 'Participant role discovery did not succeed.'
@@ -723,7 +761,7 @@ function Test-LabReadiness {
         3 {
             $project = $projects[0]
             $spec = $script:Expect.projects[$project]
-            Add-ReadinessCheck $Context 3 'Three ingested files and pinned evaluation toolbox' {
+            Add-ReadinessCheck $Context 3 'Three ingested knowledge files' {
                 $endpoint = "https://$($Context.FoundryHost)/api/projects/$project"
                 $storeName = $spec.vectorStores.knowledge
                 $stores = @(Get-ReadinessList $Context "$endpoint/openai/v1/vector_stores?limit=100" 'https://ai.azure.com/' 'data' |
@@ -739,6 +777,12 @@ function Test-LabReadiness {
                     $matches = @($files | Where-Object { $_.filename -ceq "bootcamp-evals-$hash-$($file.Name)" -and $_.bytes -eq $file.Length -and $_.id -in $indexed.id })
                     Assert-Ready ($matches.Count -eq 1) "Indexed knowledge file '$($file.Name)' is missing or differs in provenance/size."
                 }
+                $Context.EvalsVectorStore = $store
+            }
+            Add-ReadinessCheck $Context 3 'Pinned evaluation toolbox is present' {
+                $endpoint = "https://$($Context.FoundryHost)/api/projects/$project"
+                $store = $Context.EvalsVectorStore
+                Assert-Ready ($null -ne $store) 'The prepared evaluation vector store did not validate.'
                 $toolboxes = @(Get-ReadyVersions $Context $project 'toolboxes' $spec.toolboxes.evals)
                 $compatible = @($toolboxes | Where-Object { Test-ReadySubset $_ @{ tools = @(@{ type = 'file_search'; vector_store_ids = @($store.id); max_num_results = 20 }) } })
                 Assert-Ready ($compatible.Count -gt 0) 'No prepared File Search toolbox version is pinned to the expected store.'

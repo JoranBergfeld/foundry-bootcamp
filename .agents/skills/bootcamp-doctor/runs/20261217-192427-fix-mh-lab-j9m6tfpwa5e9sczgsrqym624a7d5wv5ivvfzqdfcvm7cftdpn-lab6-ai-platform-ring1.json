@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "verb": "fix",
+  "faults": [
+    "lab6-ai-platform"
+  ],
+  "ring": "1",
+  "managementGroup": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+  "who": "mhh-jbergfeld@netherlands.microhack.cloud",
+  "startedAt": "2026-12-17T19:24:27.0390495+01:00",
+  "finishedAt": "2026-12-17T19:26:13.3445897+01:00",
+  "args": {
+    "ManagementGroup": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+    "Fault": "lab6-ai-platform",
+    "Ring": "1",
+    "Lab": "rg-labuser-0300",
+    "Approve": true,
+    "Parallel": 1,
+    "SkipPreflight": true,
+    "Verb": "fix"
+  },
+  "scope": {
+    "labs": 88,
+    "events": [
+      {
+        "name": "E1",
+        "mg": "mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn",
+        "platform": "1288e138-1195-4c64-a9c1-999f81ebe23a",
+        "labs": 88
+      }
+    ]
+  },
+  "artifacts": "C:\\Users\\jbergfeld\\AppData\\Local\\Temp\\bootcamp-doctor-20261217-192426-b070f76f608b4f59ab953b74f10ce13f",
+  "results": [
+    {
+      "ResourceGroup": "rg-labuser-0300",
+      "SubscriptionId": "1486f3af-5b2e-4883-adae-57a2c7d684bc",
+      "Fault": "lab6-ai-platform",
+      "Status": "fixed",
+      "Detail": ""
+    }
+  ],
+  "before": {
+    "lab6-ai-platform": {
+      "total": 1,
+      "ok": 0,
+      "affected": 1,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0300"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 1,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "counts": {
+    "lab6-ai-platform": {
+      "total": 1,
+      "ok": 0,
+      "affected": 1,
+      "fixed": 0,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [
+        "rg-labuser-0300"
+      ],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 1,
+          "error": 0
+        }
+      },
+      "fleet": false
+    }
+  },
+  "after": {
+    "lab6-ai-platform": {
+      "total": 1,
+      "ok": 0,
+      "affected": 0,
+      "fixed": 1,
+      "skipped": 0,
+      "error": 0,
+      "firstAffected": [],
+      "byEvent": {
+        "E1": {
+          "total": 1,
+          "affected": 0,
+          "error": 0
+        }
+      }
+    }
+  },
+  "deployments": [],
+  "labs": [
+    "rg-labuser-0300"
+  ]
+}

@@ -19,9 +19,9 @@ Describe 'Readiness validation primitives' {
 
         It 'fetches one token per audience and reuses it' {
             Mock az { $global:LASTEXITCODE = 0; @{ accessToken = "token-$($args[5])"; expires_on = [DateTimeOffset]::UtcNow.AddMinutes(60).ToUnixTimeSeconds() } | ConvertTo-Json }
-            Get-ReadinessToken $context 'https://search.azure.com/' | Should -Be 'token-https://search.azure.com/'
-            Get-ReadinessToken $context 'https://search.azure.com/' | Should -Be 'token-https://search.azure.com/'
-            Get-ReadinessToken $context 'https://ai.azure.com/' | Should -Be 'token-https://ai.azure.com/'
+            Get-ReadinessToken $context 'https://search.azure.com/' | Should -Be 'token-https://search.azure.com'
+            Get-ReadinessToken $context 'https://search.azure.com/' | Should -Be 'token-https://search.azure.com'
+            Get-ReadinessToken $context 'https://ai.azure.com/' | Should -Be 'token-https://ai.azure.com'
             Should -Invoke az -Times 2 -Exactly
         }
 
@@ -249,6 +249,17 @@ Describe 'Documented lab-specific readiness' {
             @($results | Where-Object { $_.Check -like 'Prepared agent tools*' -and $_.Status -eq 'Fail' }).Count | Should -Be 2
         }
 
+        It 'checks Lab 1 File Search APIs read-only without creating portal artifacts' {
+            $context['Project:lab1'] = @{ id = '/account/projects/lab1' }
+            Mock Invoke-ReadinessGet {
+                @{ data = @() }
+            }
+            $results = @(Test-ReadyLab1 $context)
+            ($results | Where-Object Check -eq 'Read-only File Search and Toolbox API prerequisites').Status | Should -Be 'Pass'
+            Should -Invoke Invoke-ReadinessGet -Times 3 -Exactly
+            ($results | Where-Object Status -eq 'Manual').Count | Should -Be 1
+        }
+
         It 'reports a wrong policy effect rather than accepting assignment existence' {
             Mock Get-ReadyResource {
                 @{ properties = @{
@@ -302,6 +313,20 @@ Describe 'Documented lab-specific readiness' {
             $script:datasetText = $script:datasetText.Replace('"W1"', '"W2"')
             $result = @(Test-ReadyDataset $context 3 'lab3' $spec)
             $result.Status | Should -Be 'Fail'
+        }
+
+        It 'falls back to the dataset list when a single-item GET returns 401' {
+            $spec = $script:Expect.projects.lab3.datasets.golden
+            Mock Invoke-ReadinessGet {
+                if ($Uri -like '*versions/1*') { throw [IO.IOException]::new('GET returned HTTP 401; access unverified.') }
+                @{ data = @(@{ name = $spec.name; version = $spec.version }) }
+            }
+            $item = Get-ReadinessItemOrListedMatch $context `
+                'https://foundry/api/projects/lab3/datasets/lab03-support-golden-jsonl-v2/versions/1?api-version=v1' `
+                'https://foundry/api/projects/lab3/datasets?api-version=v1&limit=100' 'https://ai.azure.com/' `
+                -Match ({ $_.name -ceq $spec.name -and [string]$_.version -ceq [string]$spec.version }.GetNewClosure())
+            $item.name | Should -Be $spec.name
+            $item.version | Should -Be $spec.version
         }
 
         It 'fails a guardrail with any required output PII filter absent' {
