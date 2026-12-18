@@ -117,7 +117,7 @@ $swept = $todo | ForEach-Object -ThrottleLimit $Throttle -Parallel {
     }
 
     # Data plane: Foundry (needs a data-plane role such as Foundry User) --------------------------------
-    $pe = "https://$($a.J.properties.customSubDomainName).services.ai.azure.com/api/projects"; $agents = @()
+    $pe = "https://$($a.J.properties.customSubDomainName).services.ai.azure.com/api/projects"; $agents = @(); $toolboxes = @()
     $probe = Get "$pe/$(@($exp.projects.Keys)[0])/agents?api-version=v1&limit=1" 'foundry' @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' }
     $expected = [ordered]@{}
     if ($probe.S -in 401, 403) { $unv.Add("Foundry data plane $($probe.S): $(if ($probe.S -eq 403) { 'grant yourself Foundry User to check agents' } else { 'token rejected' })") } else {
@@ -128,13 +128,44 @@ $swept = $todo | ForEach-Object -ThrottleLimit $Throttle -Parallel {
         foreach ($x in @($r.J.data)) { $agents += "$p/$($x.name)"; if ($x.versions.latest.status -and $x.versions.latest.status -ne 'active') { $issues.Add("agent $p/$($x.name) $($x.versions.latest.status)") } }
         foreach ($e in $expected[$p]) { if ("$p/$e" -notin $agents) { $issues.Add("missing agent $p/$e") } }
     }
+    if ('lab1' -in $expected.Keys) {
+        foreach ($route in @(
+            'openai/v1/files?limit=1',
+            'openai/v1/vector_stores?limit=1',
+            'toolboxes?api-version=v1&limit=1'
+        )) {
+            $headers = if ($route -like 'toolboxes*') { @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' } } else { @{} }
+            $r = Get "$pe/lab1/$route" 'foundry' $headers
+            if ($r.S -in 401, 403) { $unv.Add("File Search API lab1/$route HTTP $($r.S)") }
+            elseif ($r.S -ne 200) { $issues.Add("File Search API lab1/$route HTTP $($r.S)") }
+        }
+    }
     foreach ($p in $exp.projects.Keys | Where-Object { $expected.Count }) {
         $spec = $exp.projects[$p]
         foreach ($d in @($spec['datasets'].Values | Where-Object { $_ })) {
             $r = Get "$pe/$p/datasets/$($d.name)/versions/$($d.version)?api-version=v1" 'foundry'; if ($r.S -ne 200) { $issues.Add("dataset $p/$($d.name) HTTP $($r.S)") }
         }
         foreach ($t in @($spec['toolboxes'].Values | Where-Object { $_ })) {
-            $r = Get "$pe/$p/toolboxes/$t`?api-version=v1" 'foundry'; if ($r.S -ne 200) { $issues.Add("toolbox $p/$t HTTP $($r.S)") }
+            $r = Get "$pe/$p/toolboxes/$t/versions?api-version=v1&limit=100" 'foundry' @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' }
+            if ($r.S -ne 200) { $issues.Add("toolbox $p/$t HTTP $($r.S)"); continue }
+            $versions = @($r.J.data)
+            if (-not $versions.Count) { $issues.Add("missing toolbox $p/$t"); continue }
+            $toolboxes += "$p/$t"
+            if ($p -eq 'lab3' -and $spec['vectorStores']) {
+                $stores = Get "$pe/$p/openai/v1/vector_stores?limit=100" 'foundry'
+                $store = @($stores.J.data | Where-Object name -ceq $spec.vectorStores.knowledge) | Select-Object -First 1
+                if ($stores.S -ne 200 -or -not $store -or $store.status -ne 'completed') {
+                    $issues.Add("vector store $p/$($spec.vectorStores.knowledge) missing or incomplete")
+                    continue
+                }
+                $compatible = @($versions | Where-Object {
+                    @($_.tools | Where-Object {
+                        $_.type -eq 'file_search' -and $_.vector_store_ids -contains $store.id -and
+                        $_.max_num_results -eq 20
+                    }).Count -gt 0
+                })
+                if (-not $compatible.Count) { $issues.Add("toolbox $p/$t not pinned to completed vector store") }
+            }
         }
         $rules = @($spec['evaluationRules'].Values | Where-Object { $_ })
         if (-not $rules) { continue }
@@ -146,6 +177,7 @@ $swept = $todo | ForEach-Object -ThrottleLimit $Throttle -Parallel {
         }
     }
     $sets.agents = $agents
+    $sets.toolboxes = $toolboxes
 
     [pscustomobject]@{ Rg = $lab.resourceGroup; Sub = $lab.subscriptionId; Issues = @($issues); Unverified = @($unv | Sort-Object -Unique); Sets = $sets }
 }
@@ -166,7 +198,7 @@ $results | ForEach-Object { $r = $_; $_.Issues | ForEach-Object { [pscustomobjec
 Write-Host "`n== Unverified =="
 $results | ForEach-Object { $_.Unverified } | Group-Object | ForEach-Object { '{0,4}  {1}' -f $_.Count, $_.Name }
 Write-Host "`n== Missing vs majority (item in >=90% of labs, absent here) =="
-foreach ($k in 'resources', 'rgDeployments', 'modelDeployments', 'connections', 'containers', 'indexes', 'knowledgeBases', 'agents') {
+foreach ($k in 'resources', 'rgDeployments', 'modelDeployments', 'connections', 'containers', 'indexes', 'knowledgeBases', 'agents', 'toolboxes') {
     $freq = $results | ForEach-Object { @($_.Sets[$k]) | Sort-Object -Unique } | Group-Object | Where-Object { $_.Count -ge 0.9 * $n }
     foreach ($f in $freq) {
         $miss = @($results | Where-Object { $f.Name -notin @($_.Sets[$k]) } | ForEach-Object Rg)

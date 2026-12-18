@@ -24,6 +24,15 @@ Every `doctor.ps1 detect`, `fix` and `lab` run, from [`runs/`](runs/). Hand-writ
 | 2026-12-11 14:07 +01:00 | jowylick@MngEnvMCAP975340.onmicrosoft.com | detect | mcp-image, search-replace |  | 376 | mcp-image 0/376, search-replace 0/376 | [20261211-140710-detect-tier0.json](runs/20261211-140710-detect-tier0.json) |
 <!-- doctor-runs:end -->
 
+## 2026-12-18 11:31 +01:00: read-only Lab 1 upload API and Lab 3 toolbox check
+
+- **Who/scope:** @JoranBergfeld via Copilot CLI, read-only `check-labs.ps1` across all 375 currently discoverable Foundry labs, including the 355 labs in events 1-4.
+- **Code remedy:** the strict and fast validators now make three Lab 1 GET-only checks (Files, Vector Stores, Toolboxes APIs) in addition to participant/project storage and Foundry RBAC. They do not upload a canary, create an index/store, or change the live environment. A successful create/upload remains a manual rehearsal test because that action is inherently mutating.
+- **Lab 3 remedy:** `check-labs.ps1` now lists toolbox versions, finds the named completed evaluation vector store, and requires a File Search toolbox version pinned to that exact store with `max_num_results=20`. The strict validator reports this as the separate `Pinned evaluation toolbox is present` check.
+- **Exact command:** `check-labs.ps1 -Throttle 80 -Out $env:TEMP\doctor-upload-toolbox-e124-20261218.json`.
+- **Verified findings:** Lab 1 Files/Vector Stores/Toolboxes API access had **0 issues and 0 unverified labs** out of 375. In events 1-4, Lab 3 has **24 missing toolboxes** and **11 existing toolboxes not pinned to the completed vector store**; the same all-fleet counts are 35 and 11. Missing: `0360,0375,0377-0379,0382,0384-0385,0389,0393-0395,0400,0402-0407,0535,0537,0546,0639,0643`. Mispinned: `0554-0558,0563-0568`.
+- **Follow-up:** investigate/repair the listed Lab 3 assets using the existing partial-lab rerun path only after the user approves Azure changes. Do not use the bootcamp environment to prove a portal upload; use a disposable rehearsal lab if an actual create/write smoke test is required.
+
 ## 2026-12-18 10:15 +01:00: strict Lab 5 status check across FoundryBootcamp1-4
 
 - **Who/scope:** @JoranBergfeld via Copilot CLI, signed in as `mhh-jbergfeld@netherlands.microhack.cloud`. Read-only sweep over all 355 labs in `mh-lab-j9m6tfpwa5e9sczgsrqym624a7d5wv5ivvfzqdfcvm7cftdpn` (E1, 100), `mh-lab-387743x48qzxpkwn5flzkqze8ecrcc8570xc54w0ow03aprd6v` (E2, 100), `mh-lab-vax98t7hbrbmhqbm023b3s6g84fpps4xvhnxcfmb478n5l4m` (E3, 100), and `mh-lab-29dnzcaao6ggssuwkku5f5emqj9i5h9y2dlobx2c3vksey6191` (E4, 55).

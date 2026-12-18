@@ -425,6 +425,23 @@ function Test-ReadyPolicies([hashtable]$Context, [int]$Lab) {
     Add-ReadinessCheck $Context $Lab 'Policy evaluation evidence' {} -Manual 'Inspect Policy Compliance state and last evaluation time, plus exemptions and inherited assignments. Assignment configuration alone does not prove evaluated compliance; RG Owner can change RG-scoped policies.'
 }
 
+function Test-ReadyLab1([hashtable]$Context) {
+    $project = $script:Expect.labs['1'].projects[0]
+    $endpoint = "https://$($Context.FoundryHost)/api/projects/$project"
+    Add-ReadinessCheck $Context 1 'Read-only File Search and Toolbox API prerequisites' {
+        foreach ($route in @(
+            'openai/v1/files?limit=1',
+            'openai/v1/vector_stores?limit=1',
+            'toolboxes?api-version=v1&limit=1'
+        )) {
+            $headers = if ($route -like 'toolboxes*') { @{ 'Foundry-Features' = 'MicrosoftCopilot=V1Preview' } } else { @{} }
+            $value = Invoke-ReadinessGet $Context "$endpoint/$route" 'https://ai.azure.com/' -Headers $headers
+            Assert-Ready ($null -ne $value) "Required File Search API route is unavailable: $route."
+        }
+    }
+    Add-ReadinessCheck $Context 1 'File Search, five-tool toolbox and model router availability' {} -Manual 'Without mutating the event, this validator proves project/participant Blob access and read access to the Files, Vector Stores and Toolboxes APIs. Only a paid organizer portal create can prove a new upload/index/vector store, toolbox save and all five tool invocations. IT-Support-Assistant and contoso-it-toolbox are participant-created, not provisioning requirements.'
+}
+
 function Test-ReadyLab5([hashtable]$Context) {
     $project = $script:Expect.labs['5'].projects[0]
     $spec = $script:Expect.projects[$project]
@@ -728,9 +745,7 @@ function Test-LabReadiness {
         if ($datasets) { foreach ($dataset in $datasets.Values) { Test-ReadyDataset $Context $Lab $project $dataset } }
     }
     switch ($Lab) {
-        1 {
-            Add-ReadinessCheck $Context 1 'File Search, five-tool toolbox and model router availability' {} -Manual 'Organizer must verify a NEW portal upload/store, File Search, Foundry IQ, Web search, Code Interpreter, Learn MCP and model router. IT-Support-Assistant and contoso-it-toolbox are participant-created, not provisioning requirements.'
-        }
+        1 { Test-ReadyLab1 $Context }
         2 {
             Add-ReadinessCheck $Context 2 'Agent connection creation permission' {
                 Assert-Ready (@($Context.Participants).Count -gt 0) 'Participant role discovery did not succeed.'
@@ -746,7 +761,7 @@ function Test-LabReadiness {
         3 {
             $project = $projects[0]
             $spec = $script:Expect.projects[$project]
-            Add-ReadinessCheck $Context 3 'Three ingested files and pinned evaluation toolbox' {
+            Add-ReadinessCheck $Context 3 'Three ingested knowledge files' {
                 $endpoint = "https://$($Context.FoundryHost)/api/projects/$project"
                 $storeName = $spec.vectorStores.knowledge
                 $stores = @(Get-ReadinessList $Context "$endpoint/openai/v1/vector_stores?limit=100" 'https://ai.azure.com/' 'data' |
@@ -762,6 +777,12 @@ function Test-LabReadiness {
                     $matches = @($files | Where-Object { $_.filename -ceq "bootcamp-evals-$hash-$($file.Name)" -and $_.bytes -eq $file.Length -and $_.id -in $indexed.id })
                     Assert-Ready ($matches.Count -eq 1) "Indexed knowledge file '$($file.Name)' is missing or differs in provenance/size."
                 }
+                $Context.EvalsVectorStore = $store
+            }
+            Add-ReadinessCheck $Context 3 'Pinned evaluation toolbox is present' {
+                $endpoint = "https://$($Context.FoundryHost)/api/projects/$project"
+                $store = $Context.EvalsVectorStore
+                Assert-Ready ($null -ne $store) 'The prepared evaluation vector store did not validate.'
                 $toolboxes = @(Get-ReadyVersions $Context $project 'toolboxes' $spec.toolboxes.evals)
                 $compatible = @($toolboxes | Where-Object { Test-ReadySubset $_ @{ tools = @(@{ type = 'file_search'; vector_store_ids = @($store.id); max_num_results = 20 }) } })
                 Assert-Ready ($compatible.Count -gt 0) 'No prepared File Search toolbox version is pinned to the expected store.'

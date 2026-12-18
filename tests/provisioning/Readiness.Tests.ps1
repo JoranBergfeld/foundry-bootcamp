@@ -249,6 +249,17 @@ Describe 'Documented lab-specific readiness' {
             @($results | Where-Object { $_.Check -like 'Prepared agent tools*' -and $_.Status -eq 'Fail' }).Count | Should -Be 2
         }
 
+        It 'checks Lab 1 File Search APIs read-only without creating portal artifacts' {
+            $context['Project:lab1'] = @{ id = '/account/projects/lab1' }
+            Mock Invoke-ReadinessGet {
+                @{ data = @() }
+            }
+            $results = @(Test-ReadyLab1 $context)
+            ($results | Where-Object Check -eq 'Read-only File Search and Toolbox API prerequisites').Status | Should -Be 'Pass'
+            Should -Invoke Invoke-ReadinessGet -Times 3 -Exactly
+            ($results | Where-Object Status -eq 'Manual').Count | Should -Be 1
+        }
+
         It 'reports a wrong policy effect rather than accepting assignment existence' {
             Mock Get-ReadyResource {
                 @{ properties = @{
