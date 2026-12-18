@@ -19,9 +19,9 @@ Describe 'Readiness validation primitives' {
 
         It 'fetches one token per audience and reuses it' {
             Mock az { $global:LASTEXITCODE = 0; @{ accessToken = "token-$($args[5])"; expires_on = [DateTimeOffset]::UtcNow.AddMinutes(60).ToUnixTimeSeconds() } | ConvertTo-Json }
-            Get-ReadinessToken $context 'https://search.azure.com/' | Should -Be 'token-https://search.azure.com/'
-            Get-ReadinessToken $context 'https://search.azure.com/' | Should -Be 'token-https://search.azure.com/'
-            Get-ReadinessToken $context 'https://ai.azure.com/' | Should -Be 'token-https://ai.azure.com/'
+            Get-ReadinessToken $context 'https://search.azure.com/' | Should -Be 'token-https://search.azure.com'
+            Get-ReadinessToken $context 'https://search.azure.com/' | Should -Be 'token-https://search.azure.com'
+            Get-ReadinessToken $context 'https://ai.azure.com/' | Should -Be 'token-https://ai.azure.com'
             Should -Invoke az -Times 2 -Exactly
         }
 

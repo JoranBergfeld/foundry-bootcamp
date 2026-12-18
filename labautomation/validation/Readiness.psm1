@@ -38,7 +38,7 @@ function Get-ReadinessToken([hashtable]$Context, [string]$Audience) {
             return $supplied
         }
     }
-    $raw = & az account get-access-token --subscription $Context.SubscriptionId --resource $Audience -o json --only-show-errors
+    $raw = & az account get-access-token --subscription $Context.SubscriptionId --resource $Audience.TrimEnd('/') -o json --only-show-errors
     if ($LASTEXITCODE -ne 0 -or -not $raw) { throw [System.IO.IOException]::new("Could not obtain an Entra token for $Audience. Sign in with az login.") }
     $response = ($raw -join "`n") | ConvertFrom-Json
     # Expiry from the CLI's metadata: expires_on (Unix seconds) or, on older CLIs, expiresOn in local time.

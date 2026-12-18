@@ -80,8 +80,8 @@ function Invoke-DoctorCliToken([string]$Resource) {
     $key = Resolve-DoctorResource $Resource
     $cliArgs = @('account', 'get-access-token', '-o', 'json', '--only-show-errors')
     $cliArgs += if ($key -eq 'graph') { @('--resource-type', 'ms-graph') }
-        elseif ($script:Audiences.Contains($key)) { @('--resource', $script:Audiences[$key]) }
-        else { @('--resource', $Resource) }
+        elseif ($script:Audiences.Contains($key)) { @('--resource', $script:Audiences[$key].TrimEnd('/')) }
+        else { @('--resource', $Resource.TrimEnd('/')) }
     $detail = ''
     # Parallel processes share the az CLI's MSAL cache; its lock file can briefly refuse access.
     for ($attempt = 1; $attempt -le 5; $attempt++) {

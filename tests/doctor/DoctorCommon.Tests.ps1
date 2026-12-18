@@ -80,6 +80,15 @@ Describe 'DoctorCommon tokens' {
         Get-DoctorToken graph | Should -Be 'graph'
         Should -Invoke az -ModuleName DoctorCommon -Times 1 -Exactly -ParameterFilter { ($args -join ' ') -match '--resource-type ms-graph' }
     }
+
+    It 'requests canonical audience URLs without a trailing slash' {
+        $global:DoctorTestTokens.Enqueue(@{ Token = 'storage'; ExpiresOn = [DateTimeOffset]::UtcNow.AddMinutes(60) })
+        Get-DoctorToken storage | Should -Be 'storage'
+        Should -Invoke az -ModuleName DoctorCommon -Times 1 -Exactly -ParameterFilter {
+            ($args -join ' ') -match '--resource https://storage\.azure\.com(?:\s|$)' -and
+            ($args -join ' ') -notmatch 'https://storage\.azure\.com/'
+        }
+    }
 }
 
 Describe 'Invoke-DoctorRest' {
@@ -130,7 +139,7 @@ Describe 'Invoke-DoctorRest' {
         $r.Status | Should -Be 403
         $r.Error | Should -Be 'Forbidden'
         Should -Invoke Invoke-WebRequest -ModuleName DoctorCommon -Times 1 -Exactly
-        Should -Invoke az -ModuleName DoctorCommon -Times 1 -Exactly -ParameterFilter { ($args -join ' ') -match 'https://search.azure.com/' }
+        Should -Invoke az -ModuleName DoctorCommon -Times 1 -Exactly -ParameterFilter { ($args -join ' ') -match 'https://search.azure.com(?:\s|$)' }
         $global:DoctorTestResponses.Enqueue([pscustomobject]@{ StatusCode = 403; Content = 'AuthorizationFailed'; Headers = @{} })
         { Invoke-DoctorRest 'https://management.azure.com/x' -ThrowOnError } | Should -Throw '*403 Forbidden*RBAC*'
     }
