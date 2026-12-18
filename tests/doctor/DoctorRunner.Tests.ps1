@@ -169,6 +169,25 @@ Describe 'Archived status table' {
         $row.Lab6 | Should -Be '⚠️'
         $row.Ready | Should -Be '❌'
     }
+
+    It 'requires completed strict readiness and propagates Lab 5 failures' {
+        $dir = (New-Item -ItemType Directory -Path (Join-Path $TestDrive 'strict')).FullName
+        '{"Name":"E1","Mg":"event","Platform":null,"Rgs":["rg-labuser-0001"]}' | Set-Content "$dir\events.json"
+        '{"check-labs":true,"strict-readiness":true,"storage":true,"subreader":true}' | Set-Content "$dir\detectors.json"
+        '{"Rg":"rg-labuser-0001","Sets":{},"Issues":[],"Unverified":[]}' | Set-Content "$dir\check-labs.json"
+        'No findings' | Set-Content "$dir\storage.log"
+        'No findings' | Set-Content "$dir\subreader.log"
+        $strictDir = New-Item -ItemType Directory -Path "$dir\strict-readiness"
+        @{
+            Status = 'Failed'; ResourceGroupName = 'rg-labuser-0001'
+            Checks = @(@{ Lab = 5; Check = 'Prepared agent tools'; Status = 'Fail'; Detail = 'approval drift' })
+        } | ConvertTo-Json -Depth 5 | Set-Content "$strictDir\rg-labuser-0001-sub.json"
+        & (Join-Path $script:Dir 'status-table.ps1') -FromOutDir -OutDir $dir 6>$null
+        $row = Import-Csv "$dir\status.csv"
+        $row.Lab5 | Should -Be '❌'
+        $row.Strict | Should -Be '❌'
+        $row.Ready | Should -Be '❌'
+    }
 }
 
 Describe 'Test-DoctorDeploymentActive' {

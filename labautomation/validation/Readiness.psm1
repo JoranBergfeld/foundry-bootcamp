@@ -123,6 +123,23 @@ function Get-ReadinessList {
     throw [System.IO.IOException]::new('Resource listing exceeded 100 pages.')
 }
 
+function Get-ReadinessItemOrListedMatch {
+    param(
+        [hashtable]$Context, [string]$Uri, [string]$ListUri, [string]$Audience,
+        [hashtable]$Headers = @{}, [scriptblock]$Match
+    )
+    try {
+        return Invoke-ReadinessGet $Context $Uri $Audience -Headers $Headers
+    } catch [System.IO.IOException] {
+        if ($_.Exception.Message -notmatch '\bHTTP 401\b') { throw }
+    }
+    $page = Invoke-ReadinessGet $Context $ListUri $Audience -Headers $Headers
+    $items = @($page['value']) + @($page['data'])
+    $matches = @($items | Where-Object $Match)
+    Assert-Ready ($matches.Count -eq 1) "Expected one item from $ListUri after its single-item endpoint returned HTTP 401; found $($matches.Count)."
+    $matches[0]
+}
+
 function Get-ReadyResource([hashtable]$Context, [string]$Id, [string]$Api = $script:FoundryApi) {
     $value = Invoke-ReadinessGet $Context "$script:Arm${Id}?api-version=$Api"
     Assert-Ready ($null -ne $value) "Required resource is missing: $Id."
@@ -364,7 +381,10 @@ function Test-ReadyDataset([hashtable]$Context, [int]$Lab, [string]$Project, [Co
     $LocalPath = Join-Path $script:Root $Spec.answerKey
     Add-ReadinessCheck $Context $Lab "Dataset: $Name/$Version" {
         $endpoint = "https://$($Context.FoundryHost)/api/projects/$Project"
-        $dataset = Invoke-ReadinessGet $Context "$endpoint/datasets/$Name/versions/${Version}?api-version=v1" 'https://ai.azure.com/'
+        $dataset = Get-ReadinessItemOrListedMatch $Context "$endpoint/datasets/$Name/versions/${Version}?api-version=v1" `
+            "$endpoint/datasets?api-version=v1&limit=100" 'https://ai.azure.com/' -Match ({
+                $_.name -ceq $Name -and [string]$_.version -ceq [string]$Version
+            }.GetNewClosure())
         $blob = "https://$($Context.BlobHost)/$RelativePath"
         Assert-ReadySubset $dataset @{ type = 'uri_file'; connectionName = $Connection; dataUri = $blob } "Dataset '$Name/$Version' is missing or has the wrong backing blob/connection."
         $null = Get-ReadyConnection $Context $Project $Connection @{
@@ -543,7 +563,10 @@ function Test-ReadyLab5([hashtable]$Context) {
     Add-ReadinessCheck $Context 5 'Enabled continuous evaluation rule and judge criteria' {
         $headers = @{ 'Foundry-Features' = 'Evaluations=V1Preview' }
         $ruleSpec = $spec.evaluationRules.continuous
-        $rule = Invoke-ReadinessGet $Context "$endpoint/evaluationrules/$($ruleSpec.name)?api-version=v1" 'https://ai.azure.com/' -Headers $headers
+        $rule = Get-ReadinessItemOrListedMatch $Context "$endpoint/evaluationrules/$($ruleSpec.name)?api-version=v1" `
+            "$endpoint/evaluationrules?api-version=v1" 'https://ai.azure.com/' -Headers $headers -Match ({
+                ("$($_.id)$($_.name)" -like "*$($ruleSpec.name)*")
+            }.GetNewClosure())
         Assert-ReadySubset $rule @{
             enabled = $true; eventType = 'responseCompleted'; filter = @{ agentName = $spec.agents[$ruleSpec.agent].name }
             action = @{ type = 'continuousEvaluation'; samplingRate = 100; maxHourlyRuns = 2 }

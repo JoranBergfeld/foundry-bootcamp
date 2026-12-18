@@ -304,6 +304,20 @@ Describe 'Documented lab-specific readiness' {
             $result.Status | Should -Be 'Fail'
         }
 
+        It 'falls back to the dataset list when a single-item GET returns 401' {
+            $spec = $script:Expect.projects.lab3.datasets.golden
+            Mock Invoke-ReadinessGet {
+                if ($Uri -like '*versions/1*') { throw [IO.IOException]::new('GET returned HTTP 401; access unverified.') }
+                @{ data = @(@{ name = $spec.name; version = $spec.version }) }
+            }
+            $item = Get-ReadinessItemOrListedMatch $context `
+                'https://foundry/api/projects/lab3/datasets/lab03-support-golden-jsonl-v2/versions/1?api-version=v1' `
+                'https://foundry/api/projects/lab3/datasets?api-version=v1&limit=100' 'https://ai.azure.com/' `
+                -Match ({ $_.name -ceq $spec.name -and [string]$_.version -ceq [string]$spec.version }.GetNewClosure())
+            $item.name | Should -Be $spec.name
+            $item.version | Should -Be $spec.version
+        }
+
         It 'fails a guardrail with any required output PII filter absent' {
             Mock Get-ReadyResource {
                 if ($Id -like '*/raiPolicies/customer-support-guardrail') {

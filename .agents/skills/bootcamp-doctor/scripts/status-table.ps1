@@ -1,6 +1,6 @@
 # Readiness table of every Foundry lab: one row per resource group, one column per doctor check (✅ ok, ❌ issue, ⚠️ unverified).
-# Read-only. Runs all detectors in parallel, then writes status.md and status.csv to -OutDir. About 15 minutes for 376 labs,
-# dominated by check-labs.ps1. -FromOutDir rebuilds the table from an earlier run's outputs without calling Azure.
+# Read-only. Runs all detectors and the strict validator in parallel, then writes status.md and status.csv to -OutDir.
+# -FromOutDir rebuilds the table from an earlier run's outputs without calling Azure.
 # Events are discovered, not configured: an event is the management group directly above its lab subscriptions, and its
 # rg-ai-platform lives in a subscription under the same management group.
 param(
@@ -22,7 +22,7 @@ $s = $PSScriptRoot
 Import-Module (Join-Path $PSScriptRoot 'DoctorCommon.psm1') -Force
 # Fail fast on a missing or expiring token instead of partway through a 15-minute run.
 if (-not $FromOutDir -and -not $SkipPreflight) {
-    & (Join-Path $PSScriptRoot 'preflight-auth.ps1')
+    & (Join-Path $PSScriptRoot 'preflight-auth.ps1') -Skip Graph
     if ($LASTEXITCODE) { throw 'Auth preflight failed; fix the login above and rerun.' }
 }
 
@@ -54,6 +54,7 @@ if (-not $FromOutDir) {
     $rgs = @($labs.rg)
     $jobs = @(
         Start-ThreadJob -ThrottleLimit 16 -Name check-labs -ArgumentList $s, $OutDir, $rgs { param($s, $o, $g) & "$s\check-labs.ps1" -Only $g -Out "$o\check-labs.json" }
+        Start-ThreadJob -ThrottleLimit 16 -Name strict-readiness -ArgumentList $s, $OutDir, $rgs { param($s, $o, $g) & "$s\validate-labs.ps1" -ResourceGroup $g -OutDir "$o\strict-readiness" }
         Start-ThreadJob -ThrottleLimit 16 -Name mcp-image -ArgumentList $s, $OutDir, $rgs { param($s, $o, $g) & "$s\fix-mcp-image.ps1" -ResourceGroup $g -OutDir "$o\mcp" }
         Start-ThreadJob -ThrottleLimit 16 -Name seed -ArgumentList $s, $OutDir, $rgs { param($s, $o, $g) & "$s\fix-support-calls-seed.ps1" -ResourceGroup $g -OutDir "$o\seed" }
         Start-ThreadJob -ThrottleLimit 16 -Name subreader -ArgumentList $s, $rgs { param($s, $g) & "$s\fix-subscription-reader.ps1" -ResourceGroup $g }
@@ -89,6 +90,15 @@ function Read-Report([string]$Detector, [string]$File) {
     }
 }
 $check = @{}; foreach ($r in Read-Report 'check-labs' 'check-labs.json') { $check[$r.Rg] = $r }
+$strict = @{}
+if ($completed['strict-readiness'] -eq $true) {
+    $strictDir = Join-Path $OutDir 'strict-readiness'
+    foreach ($file in @(Get-ChildItem -LiteralPath $strictDir -Filter '*.json' -File -ErrorAction SilentlyContinue |
+        Where-Object Name -notin 'summary.json', 'progress.json')) {
+        $report = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -Depth 20
+        $strict[$report.ResourceGroupName] = $report
+    }
+}
 $mcp = @{}; foreach ($r in Read-Report 'mcp-image' 'mcp\before.json') { $mcp[$r.resourceGroup] = $r.State }
 $seed = @{}; foreach ($r in Read-Report 'seed' 'seed\results.json') { $seed[$r.rg] = $r.Result }
 $lab6 = @{}
@@ -133,6 +143,20 @@ $rows = @(foreach ($l in $labs | Sort-Object rg) {
         foreach ($i in $issues) { $row[(Get-Area $i)] = $bad }
         if (@($c.Unverified).Count) { foreach ($a in 'Lab3', 'Lab4', 'Lab5') { if ($row[$a] -eq $ok) { $row[$a] = $unk } } }
     }
+    $strictReport = $strict[$l.rg]
+    if ($strictReport) {
+        $strictFailures = @($strictReport.Checks | Where-Object Status -in 'Fail', 'Error')
+        foreach ($failure in $strictFailures) {
+            if ($failure.Lab -ge 1 -and $failure.Lab -le 6) {
+                $row["Lab$($failure.Lab)"] = $bad
+            }
+            $issues += "strict Lab$($failure.Lab): $($failure.Check)"
+        }
+        $row['Strict'] = if ($strictReport.Status -in 'Passed', 'Incomplete' -and $strictFailures.Count -eq 0) { $ok } else { $bad }
+    } else {
+        $row['Strict'] = $unk
+        $issues += 'strict readiness not verified'
+    }
     if (!$lab6.ContainsKey($l.rg)) {
         if ($row.Lab6 -eq $ok) { $row.Lab6 = $unk }
         $issues += 'lab6 platform missing or unverified'
@@ -158,5 +182,5 @@ foreach ($r in $rows) { $md.Add('| ' + (($cols | ForEach-Object { "$($r.$_)" -re
 $md | Set-Content "$OutDir\status.md" -Encoding utf8
 
 foreach ($e in $events) { Write-Host ("[doctor] {0}: {1}/{2} ready" -f $e.Name, @($rows | Where-Object { $_.Event -eq $e.Name -and $_.Ready -eq $ok }).Count, $e.Rgs.Count) }
-$rows | Where-Object Ready -ne $ok | Format-Table Lab, Event, Core, Search, Lab3, Lab4, Lab5, Lab6, 'MCP image', Seed, Issues -AutoSize -Wrap | Out-String | Write-Host
+$rows | Where-Object Ready -ne $ok | Format-Table Lab, Event, Core, Search, Lab3, Lab4, Lab5, Lab6, Strict, 'MCP image', Seed, Issues -AutoSize -Wrap | Out-String | Write-Host
 Write-Host "[doctor] Table: $OutDir\status.md (and status.csv)"
